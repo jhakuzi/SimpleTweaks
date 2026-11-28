@@ -97,7 +97,7 @@ local function SetOption(setting, enabled)
         RefreshMacroNames()
     elseif setting == "hideStanceBar" then
         UpdateStanceBar()
-    elseif setting == "npcNameOnly" then
+    elseif setting == "npcNameOnly" or setting == "friendlyMinionsNameOnly" then
         RefreshNpcNameOnly()
     elseif setting == "showFps" then
         UpdateFpsCounter()
@@ -121,6 +121,7 @@ local function SetOption(setting, enabled)
         hideMacroNames = enabled and "Makronamen ausgeblendet." or "Makronamen wiederhergestellt.",
         hideStanceBar = enabled and "Haltungsanzeige ausgeblendet." or "Haltungsanzeige wiederhergestellt.",
         npcNameOnly = enabled and "Freundliche NSCs zeigen nur den Namen." or "NSC-Namensplaketten wiederhergestellt.",
+        friendlyMinionsNameOnly = enabled and "Diener und Begleiter zeigen nur den Namen." or "Diener- und Begleiter-Namensplaketten wiederhergestellt.",
         showFps = enabled and "FPS-Anzeige aktiviert." or "FPS-Anzeige ausgeblendet.",
         comboPoints = enabled and "Combo-Punkte aktiviert." or "Combo-Punkte ausgeblendet.",
         hunterRangeIndicator = enabled and "Jäger-Reichweitenindikator aktiviert." or "Jäger-Reichweitenindikator deaktiviert.",
@@ -141,7 +142,7 @@ local function CreateOptionsWindow()
     local window, nativeTitle = CreateThemedPanel("SimpleTweaksOptionsWindow")
     optionsWindow = window
     window:Hide()
-    window:SetSize(680, 568)
+    window:SetSize(680, 612)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -169,12 +170,13 @@ local function CreateOptionsWindow()
     AddOption("hunterRangeIndicator", "Jäger Reichweitenindikator", -156)
     AddOption("hideStanceBar", "Haltungsanzeige ausblenden", -200)
     AddOption("npcNameOnly", "Bei freundlichen NSCs nur Namen anzeigen", -244)
-    AddOption("showFps", "FPS-Anzeige unten rechts", -288)
-    AddOption("comboPoints", "Combo-Punkte unter feindlichen Namensplaketten", -332)
-    AddOption("swingTimer", "Schwungtimer", -376)
-    AddOption("fiveSec", "5-Sekunden-Regel", -420)
-    AddOption("farmHud", "FarmHUD", -464)
-    AddOption("instantLoot", "Sofort plündern", -508)
+    AddOption("friendlyMinionsNameOnly", "Bei freundlichen Dienern und Begleitern nur Namen anzeigen", -288)
+    AddOption("showFps", "FPS-Anzeige unten rechts", -332)
+    AddOption("comboPoints", "Combo-Punkte unter feindlichen Namensplaketten", -376)
+    AddOption("swingTimer", "Schwungtimer", -420)
+    AddOption("fiveSec", "5-Sekunden-Regel", -464)
+    AddOption("farmHud", "FarmHUD", -508)
+    AddOption("instantLoot", "Sofort plündern", -552)
 
     local widgetParent = window
 
@@ -773,9 +775,9 @@ local function CreateOptionsWindow()
         questBlobsCheck:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
         PaintFarmSize()
     end)
-    GearButton(-376, swingPopup)
-    GearButton(-420, fivePopup)
-    GearButton(-464, farmPopup)
+    GearButton(-420, swingPopup)
+    GearButton(-464, fivePopup)
+    GearButton(-508, farmPopup)
 
     return window
 end

@@ -6,14 +6,12 @@ local PlainBoolean = ST.PlainBoolean
 local activeNameplateUnits = ST.activeNameplateUnits
 local nameplateByUnit = ST.nameplateByUnit
 
-local function IsFriendlyNpc(unit)
+local function IsFriendlyUnit(unit)
     if type(UnitIsPlayer) ~= "function" then
         return false
     end
     local isPlayer
-    local ok = pcall(function()
-        isPlayer = PlainBoolean(UnitIsPlayer(unit))
-    end)
+    local ok = pcall(function() isPlayer = PlainBoolean(UnitIsPlayer(unit)) end)
     if not ok or isPlayer ~= false then
         return false
     end
@@ -53,6 +51,30 @@ local function IsFriendlyNpc(unit)
         end
     end)
     return ok and type(reaction) == "number" and reaction >= 5
+end
+
+-- UnitIsMinion deckt Begleiter, Totems und Wächter ab. Kampfhaustiere werden
+-- separat geprüft. nil bedeutet eine geheime oder nicht verfügbare Einstufung.
+local function IsFriendlyMinionType(unit)
+    local minion, battlePet
+    if type(UnitIsMinion) == "function" then
+        local ok = pcall(function() minion = PlainBoolean(UnitIsMinion(unit)) end)
+        if not ok then minion = nil end
+    end
+    if minion == true then
+        return true
+    end
+    if type(UnitIsBattlePetCompanion) == "function" then
+        local ok = pcall(function() battlePet = PlainBoolean(UnitIsBattlePetCompanion(unit)) end)
+        if not ok then battlePet = nil end
+    end
+    if battlePet == true then
+        return true
+    end
+    if minion == nil or battlePet == nil then
+        return nil
+    end
+    return false
 end
 
 local LEVEL_KEYS = { "LevelFrame", "PlayerLevelDiffFrame" }
@@ -161,7 +183,22 @@ local function ApplyNpcNameOnly(unit)
         return
     end
     nameplateByUnit[unit] = plate
-    if not IsEnabled("npcNameOnly") or not IsFriendlyNpc(unit) then
+    local npcEnabled = IsEnabled("npcNameOnly")
+    local minionEnabled = IsEnabled("friendlyMinionsNameOnly")
+    if not npcEnabled and not minionEnabled then
+        if plate.stNpcHidden or plate.stNpcState then
+            RestoreNpcPlate(plate)
+        end
+        return
+    end
+    local friendly = IsFriendlyUnit(unit)
+    local minionType
+    if friendly then
+        minionType = IsFriendlyMinionType(unit)
+    end
+    local showNpcNameOnly = npcEnabled and friendly and minionType == false
+    local showMinionNameOnly = minionEnabled and friendly and minionType == true
+    if not showNpcNameOnly and not showMinionNameOnly then
         if plate.stNpcHidden or plate.stNpcState then
             RestoreNpcPlate(plate)
         end
