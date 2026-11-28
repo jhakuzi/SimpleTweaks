@@ -13,7 +13,6 @@ ST.DEFAULTS = {
     hunterRangeIndicator = false,
     hideStanceBar = false,
     npcNameOnly = false,
-    friendlyMinionsNameOnly = false,
     showFps = false,
     instantLoot = false,
     comboPoints = false,

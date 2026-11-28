@@ -6,7 +6,6 @@ Ein kleines Addon für World of Warcraft: Forever mit einem bronzefarbenen Einst
 - Makronamen auf den Blizzard-Aktionsleisten ausblenden.
 - Die Haltungsanzeige ausblenden.
 - Bei freundlichen NSCs Lebensbalken und Stufenanzeige ausblenden. Der Name bleibt der von Blizzard. Spieler, Feinde und neutrale Einheiten bleiben unverändert.
-- Mit einer separaten Option dasselbe bei freundlichen Dienern und Begleitern ausblenden. Erkannt werden Begleiter, Totems und Wächter des Spielers oder anderer freundlicher Spieler sowie Kampfhaustier-Begleiter. Die Einstellung für NSCs bleibt davon unabhängig.
 - Einen Reichweitenpunkt am aktuellen Ziel für Jäger anzeigen.
 - Einen dauerhaften FPS-Zähler unten rechts anzeigen, den normalen von Blizzard. Im deutschen Client steht dort FPS statt BPS.
 - Combo-Punkte unter der feindlichen Namensplakette als rote Kreise mit 1px schwarzem Rand anzeigen.
@@ -14,7 +13,7 @@ Ein kleines Addon für World of Warcraft: Forever mit einem bronzefarbenen Einst
 - Einen Schwungtimer als Kreis.
 - Die 5-Sekunden-Regel als Kreis: nach einem Zauber, der Mana kostet, zählt er 5 Sekunden herunter, bis die Spirit-Regeneration wieder einsetzt. Manafreie Zauber lösen sie nicht aus.
 
-Die Karten- und Makro-Funktionen sind standardmäßig aktiv. Haltungsanzeige, NSC-Namen, Diener- und Begleiternamen, FPS-Anzeige, Combo-Punkte, Reichweitenindikator, FarmHUD, Schwungtimer, 5-Sekunden-Regel und sofortiges Plündern sind standardmäßig ausgeschaltet. Einstellungen werden gespeichert.
+Die Karten- und Makro-Funktionen sind standardmäßig aktiv. Haltungsanzeige, NSC-Namen, FPS-Anzeige, Combo-Punkte, Reichweitenindikator, FarmHUD, Schwungtimer, 5-Sekunden-Regel und sofortiges Plündern sind standardmäßig ausgeschaltet. Einstellungen werden gespeichert.
 
 ## Install
 

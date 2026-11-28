@@ -12,7 +12,7 @@ local function OnNameplateAdded(unit)
     if ST.IsEnabled("hunterRangeIndicator") then
         ST.SetNameplateIndicatorEnabled(true)
     end
-    if ST.IsEnabled("npcNameOnly") or ST.IsEnabled("friendlyMinionsNameOnly") then
+    if ST.IsEnabled("npcNameOnly") then
         ST.ApplyNpcNameOnly(unit)
     end
     if SimpleTweaksDB and SimpleTweaksDB.comboPoints then
@@ -81,7 +81,7 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         ST.RefreshMacroNames()
         ST.UpdateStanceBar()
         ST.UpdateFpsCounter()
-        if ST.IsEnabled("npcNameOnly") or ST.IsEnabled("friendlyMinionsNameOnly") then
+        if ST.IsEnabled("npcNameOnly") then
             ST.RefreshNpcNameOnly()
         end
         if SimpleTweaksDB and SimpleTweaksDB.comboPoints then
@@ -137,7 +137,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
         if ST.IsEnabled("hunterRangeIndicator") then
             ST.SetNameplateIndicatorEnabled(true)
         end
-        if ST.IsEnabled("npcNameOnly") or ST.IsEnabled("friendlyMinionsNameOnly") then
+        if ST.IsEnabled("npcNameOnly") then
             ST.RefreshNpcNameOnly()
         end
         if SimpleTweaksDB and SimpleTweaksDB.showFps then
