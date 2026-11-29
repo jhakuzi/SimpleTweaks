@@ -17,5 +17,7 @@ SimpleTweaksSwing.lua
 SimpleTweaksFiveSec.lua
 SimpleTweaksLoot.lua
 SimpleTweaksFarmHud.lua
+SimpleTweaksVistaCapture.lua
+SimpleTweaksScreenshot.lua
 SimpleTweaksOptions.lua
 SimpleTweaksEvents.lua
