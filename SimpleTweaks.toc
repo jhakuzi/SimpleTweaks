@@ -19,5 +19,6 @@ SimpleTweaksLoot.lua
 SimpleTweaksFarmHud.lua
 SimpleTweaksVistaCapture.lua
 SimpleTweaksScreenshot.lua
+SimpleTweaksAddonToasts.lua
 SimpleTweaksOptions.lua
 SimpleTweaksEvents.lua

@@ -121,7 +121,9 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
     if AddonCompartmentFrame and AddonCompartmentFrame.RegisterAddon then
         AddonCompartmentFrame:RegisterAddon({ text = "SimpleTweaks", icon = "Interface\\Icons\\INV_Misc_Gear_01", notCheckable = true, func = ST.OpenOptions })
     end
-    ST.Print("Geladen. /tweaks öffnet die Einstellungen.")
+    if not SimpleTweaksDB.suppressAddonToasts then
+        ST.Print("Geladen. /tweaks öffnet die Einstellungen.")
+    end
     frame:UnregisterEvent("ADDON_LOADED")
 end)
 frame:SetScript("OnUpdate", function(_, elapsed)
