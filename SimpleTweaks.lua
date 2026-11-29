@@ -22,6 +22,7 @@ ST.DEFAULTS = {
     farmHudQuestBlobs = true,
     hideInterfaceScreenshot = false,
     fvCaptureEnabled = false,
+    suppressAddonToasts = false,
     swingTimer = false,
     swingTimerAnchorPlayer = false,
     swingTimerFontSize = 18,

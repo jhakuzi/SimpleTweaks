@@ -132,6 +132,7 @@ local function SetOption(setting, enabled)
         hideInterfaceScreenshot = enabled and "Screenshot ohne Interface aktiviert." or "Screenshot ohne Interface deaktiviert.",
         fvCaptureEnabled = enabled and "FV Capture aktiviert." or "FV Capture deaktiviert.",
         instantLoot = enabled and "Sofortiges Plündern aktiviert." or "Sofortiges Plündern deaktiviert.",
+        suppressAddonToasts = enabled and "Addon-Meldungen werden beim nächsten Einloggen oder Neuladen unterdrückt." or "Addon-Meldungen beim Einloggen werden angezeigt.",
     }
     Print(messages[setting] or "Einstellung geändert.")
     if optionChecks[setting] then optionChecks[setting]:SetChecked(enabled) end
@@ -335,7 +336,7 @@ local function CreateOptionsWindow()
     local window, nativeTitle = CreateThemedPanel("SimpleTweaksOptionsWindow")
     optionsWindow = window
     window:Hide()
-    window:SetSize(680, 612)
+    window:SetSize(680, 656)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -371,6 +372,7 @@ local function CreateOptionsWindow()
     AddOption("instantLoot", "Sofort plündern", -508)
 
     AddOption("hideInterfaceScreenshot", "Interface ausblenden bei Screenshot", -552)
+    AddOption("suppressAddonToasts", "Addon Toasts unterdrücken", -596)
 
     local widgetParent = window
 
