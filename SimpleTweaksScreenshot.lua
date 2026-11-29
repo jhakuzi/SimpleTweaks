@@ -208,6 +208,10 @@ local function gamepadUIEnabled()
 end
 
 local function restoreCaptureUI(capture)
+    if capture.hiddenMinimap then
+        pcall(capture.hiddenMinimap.Show, capture.hiddenMinimap)
+        capture.hiddenMinimap = nil
+    end
     if capture.uiAlpha ~= nil then
         pcall(UIParent.SetAlpha, UIParent, capture.uiAlpha)
         capture.uiAlpha = nil
@@ -329,6 +333,14 @@ function ST.CleanScreenshot()
                 message("Die Spieloberfläche konnte nicht ausgeblendet werden. Screenshot abgebrochen.")
                 return false
             end
+        end
+    end
+
+    local map = Minimap
+    if hideInterface and map and not map:IsForbidden() and not map:IsProtected() and map:IsShown() then
+        -- Die nativen Minimap-Symbole und der FarmHUD-Schalter können die Deckkraft ignorieren.
+        if pcall(map.Hide, map) and not map:IsShown() then
+            capture.hiddenMinimap = map
         end
     end
 
