@@ -293,7 +293,7 @@ local function BuildScreenshotSettings(popup)
     historyButton:SetPoint("TOPRIGHT", -16, -117)
     historyButton:SetScript("OnClick", function()
         popup:Hide()
-        ST.OpenVistaHistory()
+        ST.OpenVistaHistory(optionsWindow)
     end)
 
     local function RefreshQualityButtons()

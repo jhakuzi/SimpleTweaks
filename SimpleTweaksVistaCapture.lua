@@ -8,6 +8,9 @@ local copyEdit
 local historyEmptyLabel
 local vistaUIInitialized = false
 local initializeVistaUI
+local historyPositionInitialized = false
+local copyRequestId = 0
+local copyCode
 
 local function finite(value)
     return type(value) == "number" and value == value and value > -math.huge and value < math.huge
@@ -202,6 +205,12 @@ local function locationLabel(capture)
     return name
 end
 
+local function setHistoryPosition(x, y)
+    historyWindow:ClearAllPoints()
+    historyWindow:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+    historyPositionInitialized = true
+end
+
 local function createWindow(title, width, height)
     local template = BackdropTemplateMixin and "BackdropTemplate" or nil
     local frame = CreateFrame("Frame", nil, UIParent, template)
@@ -259,12 +268,18 @@ function ST.RefreshVistaHistory()
     end
 end
 
-function ST.OpenVistaHistory()
+function ST.OpenVistaHistory(settingsWindow)
     if not vistaUIInitialized then
         initializeVistaUI()
     end
     ST.RefreshVistaHistory()
     historyEdit:SetText("")
+    if not historyPositionInitialized and settingsWindow then
+        local right, bottom = settingsWindow:GetRight(), settingsWindow:GetBottom()
+        if right and bottom then
+            setHistoryPosition(right - UIParent:GetLeft() + 8, bottom - UIParent:GetBottom())
+        end
+    end
     historyWindow:Show()
 end
 
@@ -276,6 +291,8 @@ function ST.ShowVistaCaptureCode(capture)
     if not code then
         return
     end
+    copyRequestId = copyRequestId + 1
+    copyCode = code
     copyEdit:SetText(code)
     copyWindow:Show()
     copyEdit:SetFocus()
@@ -305,6 +322,19 @@ initializeVistaUI = function()
         return
     end
     historyWindow = createWindow("Forever Vistas", 520, 312)
+    historyWindow:SetClampedToScreen(true)
+    local savedHistoryPosition = SimpleTweaksDB and SimpleTweaksDB.vistaHistoryPosition
+    if type(savedHistoryPosition) == "table" and finite(savedHistoryPosition.x) and finite(savedHistoryPosition.y) then
+        setHistoryPosition(savedHistoryPosition.x, savedHistoryPosition.y)
+    end
+    historyWindow:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local left, bottom = self:GetLeft(), self:GetBottom()
+        if left and bottom and SimpleTweaksDB then
+            SimpleTweaksDB.vistaHistoryPosition = { x = left - UIParent:GetLeft(), y = bottom - UIParent:GetBottom() }
+            historyPositionInitialized = true
+        end
+    end)
     historyRows = {}
     for index = 1, 5 do
         local rowIndex = index
@@ -340,6 +370,26 @@ initializeVistaUI = function()
     copyEdit:SetAutoFocus(false)
     copyEdit:SetScript("OnEscapePressed", function()
         copyWindow:Hide()
+    end)
+    copyEdit:SetScript("OnKeyDown", function(_, key)
+        if key ~= "C" or not copyWindow:IsShown() or not copyEdit:HasFocus()
+            or not copyCode or copyEdit:GetText() ~= copyCode
+            or not IsControlKeyDown() or IsShiftKeyDown() or IsAltKeyDown() then
+            return
+        end
+        copyEdit:HighlightText()
+        local requestId = copyRequestId
+        -- Das Eingabefeld muss sichtbar bleiben, bis WoW Strg+C verarbeitet hat.
+        C_Timer.After(0, function()
+            if requestId == copyRequestId and copyWindow:IsShown() then
+                copyWindow:Hide()
+            end
+        end)
+    end)
+    copyWindow:SetScript("OnHide", function()
+        copyRequestId = copyRequestId + 1
+        copyCode = nil
+        copyEdit:ClearFocus()
     end)
     copyWindow:Hide()
     ST.RefreshVistaHistory()
