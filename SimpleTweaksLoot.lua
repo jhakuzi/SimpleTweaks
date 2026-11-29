@@ -1,4 +1,4 @@
--- Beute direkt bei LOOT_READY anfordern und das Beutefenster ausblenden.
+-- Beute direkt bei LOOT_READY anfordern und bestätigte Beute kurz anzeigen.
 local ST = SimpleTweaks
 local frame = CreateFrame("Frame")
 local enabled = false
@@ -10,6 +10,316 @@ local hookedLootFrame
 local savedAlpha
 local visibleAlpha = 1
 local savedAnimations = {}
+local receipt
+local receiptItems = {}
+local receiptTimer = 0
+local receiptEditing = false
+local receiptDragging = false
+local receiptDefaultStrata
+local receiptUntil
+local moneySlotRequested = false
+local currencySlotRequested = false
+local lootMessagePatterns = {}
+local RECEIPT_MESSAGE_FORMATS = {
+    CHAT_MSG_LOOT = { "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_PUSHED_SELF" },
+    CHAT_MSG_CURRENCY = { "CURRENCY_GAINED_MULTIPLE", "CURRENCY_GAINED" },
+    CHAT_MSG_MONEY = { "YOU_LOOT_MONEY", "LOOT_MONEY_SPLIT" },
+}
+local MAX_RECEIPT_ITEMS = 30
+local MAX_VISIBLE_ROWS = 8
+local RECEIPT_DURATION = 4
+local RECEIPT_CAPTURE_GRACE = 1.5
+
+local function IsEditModeActive()
+    local manager = EditModeManagerFrame
+    return manager and manager.IsEditModeActive and manager:IsEditModeActive() or false
+end
+
+local function ApplyReceiptPosition(panel)
+    panel:ClearAllPoints()
+    local position = SimpleTweaksDB and SimpleTweaksDB.lootReceiptPosition
+    local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    local x = type(position) == "table" and tonumber(position.x)
+    local y = type(position) == "table" and tonumber(position.y)
+    if not x or not y or width <= 0 or height <= 0 then
+        x, y = 0, 190
+    else
+        x, y = x * width, y * height
+    end
+    panel:SetPoint("BOTTOM", UIParent, "BOTTOM", x, y)
+end
+
+local function SaveReceiptPosition(panel)
+    if not SimpleTweaksDB then
+        return
+    end
+    local centerX = panel:GetCenter()
+    local bottom = panel:GetBottom()
+    local parentWidth, parentHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    if not centerX or not bottom or parentWidth <= 0 or parentHeight <= 0 then
+        return
+    end
+    SimpleTweaksDB.lootReceiptPosition = {
+        x = (centerX - UIParent:GetCenter()) / parentWidth,
+        y = (bottom - UIParent:GetBottom()) / parentHeight,
+    }
+    if panel.SetUserPlaced then
+        panel:SetUserPlaced(false)
+    end
+    ApplyReceiptPosition(panel)
+end
+
+local function StopReceiptDrag()
+    if not receiptDragging then
+        return
+    end
+    receipt:StopMovingOrSizing()
+    receiptDragging = false
+    SaveReceiptPosition(receipt)
+end
+
+local function CreateReceipt()
+    local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    panel:SetSize(250, 42)
+    ApplyReceiptPosition(panel)
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(false)
+    panel:SetMovable(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", function(self)
+        if not receiptEditing or not IsEditModeActive() or (InCombatLockdown and InCombatLockdown()) then
+            return
+        end
+        receiptDragging = true
+        self:StartMoving()
+    end)
+    panel:SetScript("OnDragStop", StopReceiptDrag)
+    panel:SetBackdrop({
+        bgFile = "Interface/Tooltips/UI-Tooltip-Background",
+        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
+        tile = true,
+        tileSize = 16,
+        edgeSize = 12,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    panel:SetBackdropColor(0.06, 0.045, 0.03, 0.94)
+    panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+
+    panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -10)
+    panel.title:SetText("Geplündert")
+    panel.title:SetTextColor(1, 0.82, 0.35)
+
+    panel.rows = {}
+    for index = 1, MAX_VISIBLE_ROWS + 1 do
+        local row = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -5 - (index - 1) * 18)
+        row:SetWidth(222)
+        row:SetJustifyH("LEFT")
+        row:SetWordWrap(false)
+        panel.rows[index] = row
+    end
+    receiptDefaultStrata = panel:GetFrameStrata()
+    panel:Hide()
+    return panel
+end
+
+local function UpdateReceipt()
+    if receiptEditing then
+        return
+    end
+    if #receiptItems == 0 then
+        if receipt then
+            receipt:Hide()
+        end
+        return
+    end
+    if not receipt then
+        receipt = CreateReceipt()
+    end
+    local count = math.min(#receiptItems, MAX_VISIBLE_ROWS)
+    for index = 1, MAX_VISIBLE_ROWS + 1 do
+        local row = receipt.rows[index]
+        if index <= count then
+            local item = receiptItems[index]
+            local label = item.icon and ("|T" .. item.icon .. ":14:14:0:0|t ") or ""
+            label = label .. item.name
+            row:SetText(item.quantity > 1 and (label .. " x" .. item.quantity) or label)
+            row:Show()
+        elseif index == MAX_VISIBLE_ROWS + 1 and #receiptItems > MAX_VISIBLE_ROWS then
+            row:SetText("+" .. (#receiptItems - MAX_VISIBLE_ROWS) .. " weitere")
+            row:Show()
+        else
+            row:Hide()
+        end
+    end
+    local visibleRows = count + (#receiptItems > MAX_VISIBLE_ROWS and 1 or 0)
+    receipt:SetHeight(34 + visibleRows * 18)
+    receipt:Show()
+end
+
+local function SetReceiptEditMode(editing)
+    editing = editing and enabled
+    if editing == receiptEditing then
+        return
+    end
+    receiptEditing = editing
+    if not editing then
+        StopReceiptDrag()
+        receipt:EnableMouse(false)
+        receipt:SetFrameStrata(receiptDefaultStrata)
+        UpdateReceipt()
+        return
+    end
+    if not receipt then
+        receipt = CreateReceipt()
+    end
+    receipt:EnableMouse(true)
+    receipt:SetFrameStrata("TOOLTIP")
+    receipt.rows[1]:SetText("Ziehen zum Verschieben")
+    receipt.rows[1]:Show()
+    for index = 2, MAX_VISIBLE_ROWS + 1 do
+        receipt.rows[index]:Hide()
+    end
+    receipt:SetHeight(52)
+    receipt:Show()
+end
+
+local function AddReceiptItem(itemName, quantity)
+    if type(itemName) ~= "string" or itemName == "" then
+        return
+    end
+    quantity = tonumber(quantity) or 1
+    local itemKey = itemName:match("|H([^|]+)|h") or itemName
+    itemName = itemName:match("%[(.-)%]") or itemName:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    for _, item in ipairs(receiptItems) do
+        if item.key == itemKey then
+            item.quantity = item.quantity + quantity
+            UpdateReceipt()
+            return
+        end
+    end
+    if #receiptItems >= MAX_RECEIPT_ITEMS then
+        return
+    end
+    local icon
+    local itemId = tonumber(itemKey:match("^item:(%d+)"))
+    if itemId and type(GetItemInfoInstant) == "function" then
+        local ok, _, _, _, _, itemIcon = pcall(GetItemInfoInstant, itemId)
+        if ok then
+            icon = itemIcon
+        end
+    end
+    receiptItems[#receiptItems + 1] = {
+        key = itemKey,
+        name = itemName,
+        icon = icon,
+        quantity = quantity,
+    }
+    UpdateReceipt()
+end
+
+local function PatternFromFormat(format)
+    if type(format) ~= "string" or format == "" then
+        return nil
+    end
+    local pieces = { "^" }
+    local index = 1
+    local captureIndex = 0
+    local itemCapture
+    local quantityCapture
+    while index <= #format do
+        local character = format:sub(index, index)
+        if character == "%" then
+            local position, placeholder = format:sub(index):match("^%%(%d+)%$([sd])")
+            placeholder = placeholder or format:sub(index + 1, index + 1)
+            if placeholder == "s" or placeholder == "d" then
+                captureIndex = captureIndex + 1
+                if placeholder == "s" then
+                    pieces[#pieces + 1] = "(.+)"
+                    itemCapture = itemCapture or captureIndex
+                else
+                    pieces[#pieces + 1] = "(%d+)"
+                    quantityCapture = quantityCapture or captureIndex
+                end
+                index = index + (position and #position + 3 or 2)
+            else
+                pieces[#pieces + 1] = "%%"
+                index = index + (placeholder == "%" and 2 or 1)
+            end
+        else
+            if character:find("[%(%)%.%%%+%-%*%?%[%]%^%$]") then
+                pieces[#pieces + 1] = "%" .. character
+            else
+                pieces[#pieces + 1] = character
+            end
+            index = index + 1
+        end
+    end
+    pieces[#pieces + 1] = "$"
+    return table.concat(pieces), itemCapture, quantityCapture
+end
+
+local function GetLootMessagePatterns(event)
+    if lootMessagePatterns[event] then
+        return lootMessagePatterns[event]
+    end
+    local patterns = {}
+    for _, name in ipairs(RECEIPT_MESSAGE_FORMATS[event]) do
+        local format = _G[name]
+        local pattern, itemCapture, quantityCapture = PatternFromFormat(format)
+        if pattern then
+            patterns[#patterns + 1] = {
+                pattern = pattern,
+                itemCapture = itemCapture,
+                quantityCapture = quantityCapture,
+            }
+        end
+    end
+    lootMessagePatterns[event] = patterns
+    return patterns
+end
+
+local function ParseReceiptMessage(event, message)
+    if type(message) ~= "string" or (issecretvalue and issecretvalue(message)) then
+        return
+    end
+    for _, format in ipairs(GetLootMessagePatterns(event)) do
+        local captures = { message:match(format.pattern) }
+        local itemName = captures[format.itemCapture]
+        if itemName then
+            local quantity = captures[format.quantityCapture]
+            if quantity then
+                return itemName, tonumber(quantity) or 1
+            end
+            return itemName, 1
+        end
+    end
+end
+
+local function ExtendReceipt()
+    receiptTimer = receiptTimer + 1
+    local currentTimer = receiptTimer
+    C_Timer.After(RECEIPT_DURATION, function()
+        if currentTimer == receiptTimer then
+            receiptItems = {}
+            UpdateReceipt()
+        end
+    end)
+end
+
+local function AddReceiptMoney(message)
+    if #receiptItems >= MAX_RECEIPT_ITEMS then
+        return
+    end
+    receiptItems[#receiptItems + 1] = {
+        key = "money:" .. tostring(#receiptItems + 1),
+        name = message,
+        quantity = 1,
+    }
+    UpdateReceipt()
+    ExtendReceipt()
+end
 
 local function SetLootWindowHidden(hidden, showForManual)
     if not lootFrame then
@@ -52,10 +362,15 @@ local function SetLootWindowHidden(hidden, showForManual)
 end
 
 local function FinishSession(showLootWindow)
+    local wasLooting = looting
     sessionId = sessionId + 1
     looting = false
     if showLootWindow then
+        receiptUntil = nil
         SetLootWindowHidden(false, true)
+    elseif wasLooting then
+        -- Manche Beutemeldungen treffen erst nach LOOT_CLOSED ein.
+        receiptUntil = GetTime() + RECEIPT_CAPTURE_GRACE
     end
 end
 
@@ -92,11 +407,15 @@ local function OnLootReady()
 
     local ok, slotCount = pcall(GetNumLootItems)
     if not ok or type(slotCount) ~= "number" or slotCount < 1 then
+        receiptUntil = nil
         SetLootWindowHidden(false, true)
         return
     end
 
     BeginSession()
+    receiptUntil = math.huge
+    moneySlotRequested = false
+    currencySlotRequested = false
     lootHandled = true
     -- Auch bei aktivem WoW-Autoloot sofort anfordern, bevor der Client regulär plündert.
     local attempted = false
@@ -110,6 +429,11 @@ local function OnLootReady()
             return
         end
         if not locked and slotType ~= Enum.LootSlotType.None then
+            if slotType == Enum.LootSlotType.Money then
+                moneySlotRequested = true
+            elseif slotType == Enum.LootSlotType.Currency then
+                currencySlotRequested = true
+            end
             local lootOk = pcall(LootSlot, slot)
             if not lootOk then
                 FinishSession(true)
@@ -151,11 +475,27 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if looting and errorMessage == ERR_INV_FULL then
             FinishSession(true)
         end
+    elseif receiptUntil and GetTime() <= receiptUntil then
+        if event == "CHAT_MSG_LOOT" or (event == "CHAT_MSG_CURRENCY" and currencySlotRequested) then
+            local itemName, quantity = ParseReceiptMessage(event, ...)
+            if itemName then
+                AddReceiptItem(itemName, quantity)
+                ExtendReceipt()
+            end
+        elseif event == "CHAT_MSG_MONEY" and moneySlotRequested then
+            local moneyMessage = ParseReceiptMessage(event, ...)
+            if moneyMessage then
+                AddReceiptMoney(moneyMessage)
+            end
+        end
     end
 end)
 
 local function RegisterLootEvents(shouldRegister)
-    local events = { "LOOT_READY", "LOOT_CLOSED", "LOOT_BIND_CONFIRM", "UI_ERROR_MESSAGE" }
+    local events = {
+        "LOOT_READY", "LOOT_CLOSED", "LOOT_BIND_CONFIRM", "UI_ERROR_MESSAGE",
+        "CHAT_MSG_LOOT", "CHAT_MSG_CURRENCY", "CHAT_MSG_MONEY",
+    }
     for _, event in ipairs(events) do
         if shouldRegister then
             frame:RegisterEvent(event)
@@ -169,9 +509,23 @@ function ST.SetInstantLootEnabled(shouldEnable)
     enabled = shouldEnable and true or false
     if enabled then
         RegisterLootEvents(true)
+        SetReceiptEditMode(IsEditModeActive())
     else
         lootHandled = false
+        receiptTimer = receiptTimer + 1
+        receiptItems = {}
+        SetReceiptEditMode(false)
+        UpdateReceipt()
         FinishSession(true)
         RegisterLootEvents(false)
     end
+end
+
+if EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("EditMode.Enter", function()
+        SetReceiptEditMode(true)
+    end, frame)
+    EventRegistry:RegisterCallback("EditMode.Exit", function()
+        SetReceiptEditMode(false)
+    end, frame)
 end

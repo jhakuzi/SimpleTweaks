@@ -40,6 +40,8 @@ Die Funktionen liegen in eigenen Dateien: `SimpleTweaksMap`, `SimpleTweaksMacros
 - `/tweaks schwung an|aus` schaltet den Schwungtimer um.
 - `/tweaks regel an|aus` schaltet die 5-Sekunden-Regel um.
 - Die Checkbox **Sofort plündern** fordert alle verfügbaren Beuteplätze an, sobald WoW die Beute meldet. Das gilt auch bei aktivem **Automatisch plündern**. Das Beutefenster bleibt beim Einsammeln ausgeblendet. Bei vollen Taschen, einer nötigen Bindungsbestätigung oder liegen gebliebener Beute erscheint das normale Fenster. Mit der WoW-Umschalttaste für **Automatisch plündern** gilt für diesen Versuch das normale WoW-Verhalten.
+- Nach dem Sofortplündern zeigt **Geplündert** die eingesammelte Beute unten in der Bildschirmmitte. Die Übersicht blendet sich vier Sekunden nach der letzten Beutemeldung aus und fasst gleiche Gegenstände aus mehreren schnellen Plündervorgängen zusammen.
+- Bei aktivem **Sofort plündern** kannst du **Geplündert** im WoW-Bearbeitungsmodus mit der linken Maustaste verschieben. SimpleTweaks speichert die Position beim Loslassen.
 - Die Kreiseinstellungen von Schwungtimer und 5-Sekunden-Regel stehen nicht mehr im Hauptfenster. Neben der Checkbox öffnet **Einstellungen** ein kleines Fenster dafür.
 - In den Schwungtimer-Einstellungen richtet **Verankerung am Spielerframe (Levelkreis)** den Timer mittig auf dem Levelkreis aus. Die Kreisgröße bleibt frei einstellbar. Beim Ausschalten kehrt der Timer zu seiner gespeicherten freien Position zurück.
 - Im Bearbeitungsmodus erscheinen nur die aktivierten Timer.
