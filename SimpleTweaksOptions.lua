@@ -129,10 +129,204 @@ local function SetOption(setting, enabled)
         farmHudQuestBlobs = enabled and "FarmHUD folgt bei Questbereichen der WoW-Einstellung." or "Questbereiche während der Projektion ausgeblendet.",
         swingTimer = enabled and "Schwungtimer aktiviert." or "Schwungtimer deaktiviert.",
         fiveSec = enabled and "5-Sekunden-Regel aktiviert." or "5-Sekunden-Regel ausgeblendet.",
+        hideInterfaceScreenshot = enabled and "Screenshot ohne Interface aktiviert." or "Screenshot ohne Interface deaktiviert.",
+        fvCaptureEnabled = enabled and "FV Capture aktiviert." or "FV Capture deaktiviert.",
         instantLoot = enabled and "Sofortiges Plündern aktiviert." or "Sofortiges Plündern deaktiviert.",
     }
     Print(messages[setting] or "Einstellung geändert.")
     if optionChecks[setting] then optionChecks[setting]:SetChecked(enabled) end
+end
+
+local function BuildScreenshotSettings(popup)
+    popup:SetSize(540, 166)
+    popup:SetClampedToScreen(true)
+    local keybindListener = CreateFrame("Frame", nil, popup)
+    local keybindButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
+    StyleNativeButton(keybindButton, "", 508, 24)
+    keybindButton:SetPoint("TOPLEFT", 16, -43)
+
+    local listeningForCaptureKey = false
+    local captureBindingAction = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
+
+    local function captureBindingContext()
+        return C_KeyBindings.GetBindingContextForAction(captureBindingAction)
+    end
+
+    local function captureBindingKeys(context)
+        return {GetBindingKey(captureBindingAction, nil, context)}
+    end
+
+    local function refreshCaptureKeybindButton()
+        local primary = GetBindingKey(captureBindingAction, nil, captureBindingContext())
+        local shortcut = primary and (GetBindingText(primary) or primary) or "Nicht belegt"
+        keybindButton:SetText("Tastenkürzel: " .. shortcut)
+    end
+
+    local function stopCaptureKeyListening()
+        listeningForCaptureKey = false
+        keybindListener:EnableKeyboard(false)
+        refreshCaptureKeybindButton()
+    end
+
+    local function changeBinding(key, action, context)
+        local ok, changed = pcall(SetBinding, key, action, context)
+        return ok and changed
+    end
+
+    local function sameBindingKeys(actual, expected)
+        if #actual ~= #expected then return false end
+        for index, key in ipairs(expected) do
+            if actual[index] ~= key then return false end
+        end
+        return true
+    end
+
+    -- Keep alternate shortcuts when replacing the primary key.
+    local function setCaptureBindingKeys(context, keys)
+        local current = captureBindingKeys(context)
+        if sameBindingKeys(current, keys) then return true end
+        for _, key in ipairs(current) do
+            if not changeBinding(key, nil, context) then return false end
+        end
+        for _, key in ipairs(keys) do
+            if not changeBinding(key, captureBindingAction, context) then return false end
+        end
+
+        return sameBindingKeys(captureBindingKeys(context), keys)
+    end
+
+    local function assignCaptureKey(key)
+        local context = captureBindingContext()
+        local oldKeys = captureBindingKeys(context)
+        if key == oldKeys[1] then
+            stopCaptureKeyListening()
+            return
+        end
+
+        local conflict = GetBindingAction(key, nil, context)
+        local activeAction = GetBindingAction(key, true)
+        if (conflict and conflict ~= "" and conflict ~= captureBindingAction)
+            or (activeAction and activeAction ~= "" and activeAction ~= captureBindingAction) then
+            keybindButton:SetText("Taste bereits belegt. Andere Taste wählen oder Esc drücken.")
+            return
+        end
+
+        local newKeys = {key}
+        local replacesPrimary = true
+        for _, oldKey in ipairs(oldKeys) do
+            if oldKey == key then replacesPrimary = false end
+        end
+        for index, oldKey in ipairs(oldKeys) do
+            if oldKey ~= key and (index > 1 or not replacesPrimary) then
+                newKeys[#newKeys + 1] = oldKey
+            end
+        end
+
+        local bindingSet = GetCurrentBindingSet()
+        local changed = setCaptureBindingKeys(context, newKeys)
+        local saved = false
+        if changed then
+            local ok, result = pcall(SaveBindings, bindingSet)
+            saved = ok and result ~= false
+        end
+        if saved then
+            stopCaptureKeyListening()
+            return
+        end
+
+        local restored = setCaptureBindingKeys(context, oldKeys)
+        if changed and restored then pcall(SaveBindings, bindingSet) end
+        if restored then
+            keybindButton:SetText("Speichern fehlgeschlagen. Andere Taste wählen oder Esc drücken.")
+        else
+            stopCaptureKeyListening()
+            keybindButton:SetText("Wiederherstellen fehlgeschlagen. WoW-Tastenbelegung prüfen.")
+        end
+    end
+
+    local function onCaptureKeyInput(_, input)
+        if InCombatLockdown() or input == "ESCAPE" then
+            stopCaptureKeyListening()
+            return
+        end
+        local key = GetConvertedKeyOrButton(input)
+        if not IsKeyPressIgnoredForBinding(key) then
+            assignCaptureKey(CreateKeyChordStringUsingMetaKeyState(key))
+        end
+    end
+
+    local function startCaptureKeyListening()
+        if listeningForCaptureKey then
+            stopCaptureKeyListening()
+            return
+        end
+        if InCombatLockdown() then
+            keybindButton:SetText("Tastenkürzel nach dem Kampf ändern")
+            return
+        end
+        listeningForCaptureKey = true
+        keybindListener:EnableKeyboard(true)
+        keybindButton:SetText("Taste drücken oder mit Esc abbrechen")
+    end
+
+    keybindListener:SetScript("OnKeyDown", onCaptureKeyInput)
+    keybindListener:EnableKeyboard(false)
+    keybindButton:SetScript("OnClick", startCaptureKeyListening)
+
+    local optimizeButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
+    StyleNativeButton(optimizeButton, "Screenshot-Qualität optimieren", 250, 24)
+    optimizeButton:SetPoint("TOPLEFT", 16, -79)
+    local revertButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
+    StyleNativeButton(revertButton, "Originale Einstellungen wiederherstellen", 250, 24)
+    revertButton:SetPoint("TOPRIGHT", -16, -79)
+
+    local captureCheck = CreateFrame("CheckButton", nil, popup, "UICheckButtonTemplate")
+    captureCheck:SetPoint("TOPLEFT", 12, -113)
+    captureCheck.Text:SetText("FV Capture Funktionalität nutzen")
+    captureCheck.Text:SetTextColor(0.9, 0.79, 0.61)
+    captureCheck:SetScript("OnClick", function(self)
+        SetOption("fvCaptureEnabled", self:GetChecked())
+    end)
+    local historyButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
+    StyleNativeButton(historyButton, "Letzte 5 Vistas öffnen", 250, 24)
+    historyButton:SetPoint("TOPRIGHT", -16, -117)
+    historyButton:SetScript("OnClick", function()
+        popup:Hide()
+        ST.OpenVistaHistory()
+    end)
+
+    local function RefreshQualityButtons()
+        local backup = SimpleTweaksDB.screenshotQualityBackup
+        revertButton:SetEnabled(type(backup) == "table"
+            and type(backup.format) == "string" and type(backup.quality) == "string")
+    end
+    optimizeButton:SetScript("OnClick", function()
+        ST.OptimizeScreenshotQuality()
+        RefreshQualityButtons()
+    end)
+    revertButton:SetScript("OnClick", function()
+        ST.RevertScreenshotQuality()
+        RefreshQualityButtons()
+    end)
+
+    popup:SetScript("OnShow", function()
+        refreshCaptureKeybindButton()
+        RefreshQualityButtons()
+        captureCheck:SetChecked(IsEnabled("fvCaptureEnabled"))
+    end)
+    popup:SetScript("OnHide", stopCaptureKeyListening)
+    keybindListener:RegisterEvent("UPDATE_BINDINGS")
+    keybindListener:RegisterEvent("PLAYER_REGEN_DISABLED")
+    keybindListener:RegisterEvent("PLAYER_REGEN_ENABLED")
+    keybindListener:SetScript("OnEvent", function(_, event)
+        if popup:IsShown() then
+            if event == "PLAYER_REGEN_DISABLED" then
+                stopCaptureKeyListening()
+            elseif not listeningForCaptureKey then
+                refreshCaptureKeybindButton()
+            end
+        end
+    end)
 end
 
 local function CreateOptionsWindow()
@@ -141,7 +335,7 @@ local function CreateOptionsWindow()
     local window, nativeTitle = CreateThemedPanel("SimpleTweaksOptionsWindow")
     optionsWindow = window
     window:Hide()
-    window:SetSize(680, 568)
+    window:SetSize(680, 612)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -175,6 +369,8 @@ local function CreateOptionsWindow()
     AddOption("fiveSec", "5-Sekunden-Regel", -420)
     AddOption("farmHud", "FarmHUD", -464)
     AddOption("instantLoot", "Sofort plündern", -508)
+
+    AddOption("hideInterfaceScreenshot", "Interface ausblenden bei Screenshot", -552)
 
     local widgetParent = window
 
@@ -776,6 +972,10 @@ local function CreateOptionsWindow()
     GearButton(-376, swingPopup)
     GearButton(-420, fivePopup)
     GearButton(-464, farmPopup)
+    local screenshotPopup = MakeSettingsPopup("Screenshot")
+    BuildScreenshotSettings(screenshotPopup)
+    GearButton(-552, screenshotPopup)
+    window:HookScript("OnHide", function() screenshotPopup:Hide() end)
 
     return window
 end
