@@ -939,8 +939,8 @@ local function StartTicker()
     if not ticking then
         ticking = true
         refreshElapsed = REDRAW_INTERVAL
+        driver:SetScript("OnUpdate", OnSwingUpdate)
     end
-    driver:SetScript("OnUpdate", OnSwingUpdate)
 end
 
 local function StopTicker()
