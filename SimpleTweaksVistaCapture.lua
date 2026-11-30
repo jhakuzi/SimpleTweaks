@@ -216,21 +216,21 @@ local function createWindow(title, width, height)
     local frame = CreateFrame("Frame", nil, UIParent, template)
     frame:SetSize(width, height)
     frame:SetPoint("CENTER")
-    frame:SetFrameStrata("DIALOG")
+    frame:SetFrameStrata("FULLSCREEN")
+    frame:HookScript("OnShow", frame.Raise)
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
     frame:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        tile = true,
-        tileSize = 32,
+        tile = false,
         edgeSize = 32,
         insets = {left = 8, right = 8, top = 8, bottom = 8},
     })
-    frame:SetBackdropColor(0.40, 0.28, 0.18, 1)
+    frame:SetBackdropColor(0.06, 0.045, 0.03, 1)
     frame:SetBackdropBorderColor(0.78, 0.61, 0.38, 1)
     local heading = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     heading:SetPoint("TOP", 0, -14)

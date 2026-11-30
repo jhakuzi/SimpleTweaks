@@ -14,7 +14,7 @@ local UpdateFpsCounter = ST.UpdateFpsCounter
 local RefreshComboPoints = ST.RefreshComboPoints
 local SetNameplateIndicatorEnabled = ST.SetNameplateIndicatorEnabled
 
-local function CreateThemedPanel(name)
+local function CreateThemedPanel(name, alpha)
     local ok, panel = pcall(CreateFrame, "Frame", name, UIParent, "DefaultPanelTemplate")
     if not ok or not panel then
         panel = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
@@ -25,14 +25,14 @@ local function CreateThemedPanel(name)
             edgeSize = 12,
             insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        panel:SetBackdropColor(0.06, 0.045, 0.03, 0.9)
+        panel:SetBackdropColor(0.06, 0.045, 0.03, alpha or 0.9)
         panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
         return panel, false
     end
 
     local background = panel.Bg
     if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
-        background:SetColorTexture(0.06, 0.045, 0.03, 0.9)
+        background:SetColorTexture(0.06, 0.045, 0.03, alpha or 0.9)
     end
     local topTileStreaks = panel.TopTileStreaks
     if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
@@ -894,11 +894,11 @@ local function CreateOptionsWindow()
 
 
     local function MakeSettingsPopup(title)
-        local popup, nativeTitle = CreateThemedPanel(nil)
+        local popup, nativeTitle = CreateThemedPanel(nil, 1)
         popup:SetSize(700, 210)
         popup:SetPoint("CENTER")
-        popup:SetFrameStrata("DIALOG")
-        popup:SetFrameLevel(window:GetFrameLevel() + 20)
+        popup:SetFrameStrata("FULLSCREEN")
+        popup:HookScript("OnShow", popup.Raise)
         popup:Hide()
         popup:SetMovable(true)
         popup:EnableMouse(true)
