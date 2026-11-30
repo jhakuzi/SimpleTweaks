@@ -1,4 +1,4 @@
-Screenshot capture, screenshot quality handling, and Vista location/history functions in `SimpleTweaksScreenshot.lua` and `SimpleTweaksVistaCapture.lua`, along with keybinding UI in `SimpleTweaksOptions.lua`, are adapted from Forever Vistas Capture by Nachten.
+Screenshot capture, screenshot quality handling, Vista location/history functions, keybinding UI, and the Data Matrix and QR screenshot marker are adapted from Forever Vistas Capture by Nachten. The marker in `SimpleTweaksVistaMarker.lua` is based on [Forever Vistas Capture at `d5497ab`](https://github.com/jhakuzi/forever-vistas-capture/commit/d5497ab0c94ceb08b48af4b29ff6bc418f64e25a).
 
 MIT License
 

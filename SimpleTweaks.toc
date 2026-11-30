@@ -2,7 +2,7 @@
 ## Title: SimpleTweaks
 ## Notes: Small quality-of-life tweaks for World of Warcraft: Forever.
 ## Author: SimpleTweaks
-## Version: 1.2.34
+## Version: 1.2.35
 ## IconTexture: Interface\AddOns\SimpleTweaks\Media\SimpleTweaksIcon.tga
 ## Category: Miscellaneous
 ## Category-deDE: Verschiedene
@@ -21,6 +21,7 @@ SimpleTweaksFiveSec.lua
 SimpleTweaksLoot.lua
 SimpleTweaksFarmHud.lua
 SimpleTweaksVistaCapture.lua
+SimpleTweaksVistaMarker.lua
 SimpleTweaksScreenshot.lua
 SimpleTweaksAddonToasts.lua
 SimpleTweaksOptions.lua

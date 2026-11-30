@@ -273,9 +273,13 @@ local function finishCapture(capture, event)
         return
     end
     pendingCapture = nil
+    if capture.markerAttempted then
+        pcall(ST.HideVistaCaptureMarker)
+        capture.markerAttempted = nil
+    end
     restoreCaptureCVars(capture)
     restoreCaptureUI(capture)
-    if event == "SCREENSHOT_SUCCEEDED" and capture.location then
+    if event == "SCREENSHOT_SUCCEEDED" and capture.location and not capture.markerShown then
         ST.ShowVistaCaptureCode(capture.location)
     elseif event == "SCREENSHOT_FAILED" then
         if capture.location then
@@ -341,6 +345,15 @@ function ST.CleanScreenshot()
         -- Die nativen Minimap-Symbole und der FarmHUD-Schalter können die Deckkraft ignorieren.
         if pcall(map.Hide, map) and not map:IsShown() then
             capture.hiddenMinimap = map
+        end
+    end
+
+    if capture.location and type(ST.ShowVistaCaptureMarker) == "function" then
+        capture.markerAttempted = true
+        local markerCallOK, markerShown = pcall(ST.ShowVistaCaptureMarker, capture.location)
+        capture.markerShown = markerCallOK and markerShown == true
+        if not capture.markerShown then
+            pcall(ST.HideVistaCaptureMarker)
         end
     end
 
