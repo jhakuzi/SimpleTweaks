@@ -115,6 +115,8 @@ local function SetOption(setting, enabled)
         SimpleTweaksFiveSec.SetEnabled(enabled)
     elseif setting == "instantLoot" then
         ST.SetInstantLootEnabled(enabled)
+    elseif setting == "questTrackerOutline" then
+        ST.SetQuestTrackerOutline(enabled)
     end
     local messages = {
         disableMapFade = enabled and "Karten-Ausblenden deaktiviert." or "Karten-Ausblenden wiederhergestellt.",
@@ -132,6 +134,7 @@ local function SetOption(setting, enabled)
         hideInterfaceScreenshot = enabled and "Screenshot ohne Interface aktiviert." or "Screenshot ohne Interface deaktiviert.",
         fvCaptureEnabled = enabled and "FV Capture aktiviert." or "FV Capture deaktiviert.",
         instantLoot = enabled and "Sofortiges Plündern aktiviert." or "Sofortiges Plündern deaktiviert.",
+        questTrackerOutline = enabled and "Kontur für Questtexte aktiviert." or "Kontur für Questtexte deaktiviert.",
         suppressAddonToasts = enabled and "Addon-Meldungen werden beim nächsten Einloggen oder Neuladen unterdrückt." or "Addon-Meldungen beim Einloggen werden angezeigt.",
     }
     Print(messages[setting] or "Einstellung geändert.")
@@ -349,9 +352,9 @@ local function CreateOptionsWindow()
 
     AddPanelCloseButton(window)
 
-    local function AddOption(key, label, y)
+    local function AddOption(key, label, y, x)
         local check = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
-        check:SetPoint("TOPLEFT", 28, y)
+        check:SetPoint("TOPLEFT", x or 28, y)
         check:SetChecked(IsEnabled(key))
         check.Text:SetText(label)
         check.Text:SetTextColor(0.9, 0.79, 0.61)
@@ -373,6 +376,7 @@ local function CreateOptionsWindow()
 
     AddOption("hideInterfaceScreenshot", "Interface ausblenden bei Screenshot", -552)
     AddOption("suppressAddonToasts", "Addon Toasts unterdrücken", -596)
+    AddOption("questTrackerOutline", "Schwarze Kontur für Questtexte", -596, 350)
 
     local widgetParent = window
 
