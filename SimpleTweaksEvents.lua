@@ -77,7 +77,6 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         if event == "PLAYER_ENTERING_WORLD" then
             ST.UpdateFarmHud()
         end
-        ST.HookFutureMacroButtons()
         ST.RefreshMacroNames()
         ST.UpdateStanceBar()
         ST.UpdateFpsCounter()
@@ -109,7 +108,6 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
     end
 
     ST.RefreshMacroNames()
-    ST.HookFutureMacroButtons()
     ST.UpdateStanceBar()
     ST.UpdateFpsCounter()
     if SimpleTweaksSwing and SimpleTweaksSwing.Init then
