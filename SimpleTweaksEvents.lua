@@ -99,6 +99,7 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         end
     end
     ST.SetInstantLootEnabled(SimpleTweaksDB.instantLoot)
+    ST.SetQuestTrackerOutline(SimpleTweaksDB.questTrackerOutline)
 
     if ST.IsEnabled("disableMapFade") then
         ST.UpdateMapFade(true)

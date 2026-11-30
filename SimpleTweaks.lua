@@ -23,6 +23,7 @@ ST.DEFAULTS = {
     hideInterfaceScreenshot = false,
     fvCaptureEnabled = false,
     suppressAddonToasts = false,
+    questTrackerOutline = false,
     swingTimer = false,
     swingTimerAnchorPlayer = false,
     swingTimerFontSize = 18,

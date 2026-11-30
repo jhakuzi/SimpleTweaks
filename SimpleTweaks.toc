@@ -24,5 +24,6 @@ SimpleTweaksVistaCapture.lua
 SimpleTweaksVistaMarker.lua
 SimpleTweaksScreenshot.lua
 SimpleTweaksAddonToasts.lua
+SimpleTweaksQuestOutline.lua
 SimpleTweaksOptions.lua
 SimpleTweaksEvents.lua
