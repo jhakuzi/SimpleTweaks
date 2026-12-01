@@ -25,5 +25,8 @@ SimpleTweaksVistaMarker.lua
 SimpleTweaksScreenshot.lua
 SimpleTweaksAddonToasts.lua
 SimpleTweaksQuestOutline.lua
+SimpleTweaksLocalization.lua
+SimpleTweaksUI.lua
+SimpleTweaksRegistry.lua
 SimpleTweaksOptions.lua
 SimpleTweaksEvents.lua

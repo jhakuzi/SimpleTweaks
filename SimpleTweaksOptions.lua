@@ -1,10 +1,16 @@
 -- Einstellungsfenster und /tweaks.
 local ST = SimpleTweaks
+local UI = ST.UI
+local L = ST.GetUIString
+local tweaks = ST.TweakRegistry.entries
 local Print = ST.Print
 local IsEnabled = ST.IsEnabled
 local optionChecks = ST.optionChecks
+local settingsButtons = {}
 local optionsWindow
 local SWING_CIRCLE_SIZES = { 9, 12, 16, 20, 24, 32, 40, 48 }
+local FIRST_ROW_Y, ROW_SPACING = -68, 44
+local LEGACY_COLUMNS = { 28, 350 }
 
 local UpdateMapFade = ST.UpdateMapFade
 local RefreshMacroNames = ST.RefreshMacroNames
@@ -13,80 +19,6 @@ local RefreshNpcNameOnly = ST.RefreshNpcNameOnly
 local UpdateFpsCounter = ST.UpdateFpsCounter
 local RefreshComboPoints = ST.RefreshComboPoints
 local SetNameplateIndicatorEnabled = ST.SetNameplateIndicatorEnabled
-
-local function CreateThemedPanel(name, alpha)
-    local ok, panel = pcall(CreateFrame, "Frame", name, UIParent, "DefaultPanelTemplate")
-    if not ok or not panel then
-        panel = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
-        panel:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = false,
-            edgeSize = 12,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        panel:SetBackdropColor(0.06, 0.045, 0.03, alpha or 0.9)
-        panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
-        return panel, false
-    end
-
-    local background = panel.Bg
-    if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
-        background:SetColorTexture(0.06, 0.045, 0.03, alpha or 0.9)
-    end
-    local topTileStreaks = panel.TopTileStreaks
-    if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
-        topTileStreaks:Hide()
-    end
-    return panel, true
-end
-
-local function SetPanelTitle(panel, title, nativeTitle)
-    if nativeTitle and panel.SetTitle then
-        panel:SetTitle(title)
-        local titleContainer = panel.TitleContainer
-        local titleText = (type(titleContainer) == "table" or type(titleContainer) == "userdata") and titleContainer.TitleText
-        if titleText then
-            titleText:SetTextColor(1, 0.82, 0.15)
-        end
-        return
-    end
-
-    local titleText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    titleText:SetPoint("TOP", 0, -20)
-    titleText:SetText(title)
-    titleText:SetTextColor(1, 0.82, 0.15)
-end
-
-local function GetFrameLevel(frame)
-    if frame and frame.GetFrameLevel then
-        return frame:GetFrameLevel()
-    end
-    return 0
-end
-
-local function AddPanelCloseButton(panel)
-    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButtonDefaultAnchors")
-    local frameLevel = math.max(
-        panel:GetFrameLevel(),
-        GetFrameLevel(panel.TitleContainer),
-        GetFrameLevel(panel.NineSlice),
-        close:GetFrameLevel()
-    )
-    close:SetFrameLevel(frameLevel + 1)
-    close:SetScript("OnClick", function() panel:Hide() end)
-end
-
-local function StyleNativeButton(button, text, width, height)
-    button:SetSize(width, height)
-    if button.SetNormalFontObject then
-        button:SetNormalFontObject("GameFontNormalSmall")
-    end
-    if button.Text and button.Text.SetFontObject then
-        button.Text:SetFontObject("GameFontNormalSmall")
-    end
-    button:SetText(text)
-end
 
 local function SetOption(setting, enabled)
     SimpleTweaksDB[setting] = enabled
@@ -120,26 +52,8 @@ local function SetOption(setting, enabled)
     elseif setting == "questTrackerOutline" then
         ST.SetQuestTrackerOutline(enabled)
     end
-    local messages = {
-        disableMapFade = enabled and "Karten-Ausblenden deaktiviert." or "Karten-Ausblenden wiederhergestellt.",
-        hideMacroNames = enabled and "Makronamen ausgeblendet." or "Makronamen wiederhergestellt.",
-        hideStanceBar = enabled and "Haltungsanzeige ausgeblendet." or "Haltungsanzeige wiederhergestellt.",
-        npcNameOnly = enabled and "Freundliche NSCs zeigen nur den Namen." or "NSC-Namensplaketten wiederhergestellt.",
-        showFps = enabled and "FPS-Anzeige aktiviert." or "FPS-Anzeige ausgeblendet.",
-        comboPoints = enabled and "Combo-Punkte aktiviert." or "Combo-Punkte ausgeblendet.",
-        hunterRangeIndicator = enabled and "Jäger-Reichweitenindikator aktiviert." or "Jäger-Reichweitenindikator deaktiviert.",
-        farmHud = enabled and "FarmHUD-Button eingeblendet." or "FarmHUD-Button ausgeblendet.",
-        farmHudRotate = enabled and "FarmHUD-Kartendrehung aktiviert." or "FarmHUD-Kartendrehung deaktiviert.",
-        farmHudQuestBlobs = enabled and "FarmHUD folgt bei Questbereichen der WoW-Einstellung." or "Questbereiche während der Projektion ausgeblendet.",
-        swingTimer = enabled and "Schwungtimer aktiviert." or "Schwungtimer deaktiviert.",
-        fiveSec = enabled and "5-Sekunden-Regel aktiviert." or "5-Sekunden-Regel ausgeblendet.",
-        hideInterfaceScreenshot = enabled and "Screenshot ohne Interface aktiviert." or "Screenshot ohne Interface deaktiviert.",
-        fvCaptureEnabled = enabled and "FV Capture aktiviert." or "FV Capture deaktiviert.",
-        instantLoot = enabled and "Sofortiges Plündern aktiviert." or "Sofortiges Plündern deaktiviert.",
-        questTrackerOutline = enabled and "Kontur für Questtexte aktiviert." or "Kontur für Questtexte deaktiviert.",
-        suppressAddonToasts = enabled and "Addon-Meldungen werden beim nächsten Einloggen oder Neuladen unterdrückt." or "Addon-Meldungen beim Einloggen werden angezeigt.",
-    }
-    Print(messages[setting] or "Einstellung geändert.")
+    local messageKey = (enabled and "enabled." or "disabled.") .. setting
+    Print(L(messageKey, L("optionChanged")))
     if optionChecks[setting] then optionChecks[setting]:SetChecked(enabled) end
 end
 
@@ -147,8 +61,7 @@ local function BuildScreenshotSettings(popup)
     popup:SetSize(540, 166)
     popup:SetClampedToScreen(true)
     local keybindListener = CreateFrame("Frame", nil, popup)
-    local keybindButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(keybindButton, "", 508, 24)
+    local keybindButton = UI.CreateButton(popup, "", 508, 24)
     keybindButton:SetPoint("TOPLEFT", 16, -43)
 
     local listeningForCaptureKey = false
@@ -279,22 +192,17 @@ local function BuildScreenshotSettings(popup)
     keybindListener:EnableKeyboard(false)
     keybindButton:SetScript("OnClick", startCaptureKeyListening)
 
-    local optimizeButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(optimizeButton, "Screenshot-Qualität optimieren", 250, 24)
+    local optimizeButton = UI.CreateButton(popup, "Screenshot-Qualität optimieren", 250, 24)
     optimizeButton:SetPoint("TOPLEFT", 16, -79)
-    local revertButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(revertButton, "Originale Einstellungen wiederherstellen", 250, 24)
+    local revertButton = UI.CreateButton(popup, "Originale Einstellungen wiederherstellen", 250, 24)
     revertButton:SetPoint("TOPRIGHT", -16, -79)
 
-    local captureCheck = CreateFrame("CheckButton", nil, popup, "UICheckButtonTemplate")
+    local captureCheck = UI.CreateCheckbox(popup, "FV Capture Funktionalität nutzen")
     captureCheck:SetPoint("TOPLEFT", 12, -113)
-    captureCheck.Text:SetText("FV Capture Funktionalität nutzen")
-    captureCheck.Text:SetTextColor(0.9, 0.79, 0.61)
     captureCheck:SetScript("OnClick", function(self)
         SetOption("fvCaptureEnabled", self:GetChecked())
     end)
-    local historyButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(historyButton, "Letzte 5 Vistas öffnen", 250, 24)
+    local historyButton = UI.CreateButton(popup, "Letzte 5 Vistas öffnen", 250, 24)
     historyButton:SetPoint("TOPRIGHT", -16, -117)
     historyButton:SetScript("OnClick", function()
         popup:Hide()
@@ -338,7 +246,7 @@ end
 local function CreateOptionsWindow()
     if optionsWindow then return optionsWindow end
 
-    local window, nativeTitle = CreateThemedPanel("SimpleTweaksOptionsWindow")
+    local window, nativeTitle = UI.CreatePanel("SimpleTweaksOptionsWindow", UIParent)
     optionsWindow = window
     window:Hide()
     window:SetSize(680, 656)
@@ -350,35 +258,23 @@ local function CreateOptionsWindow()
     window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart", window.StartMoving)
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    SetPanelTitle(window, "SimpleTweaks", nativeTitle)
+    UI.SetPanelTitle(window, "SimpleTweaks", nativeTitle)
 
-    AddPanelCloseButton(window)
+    UI.AddPanelCloseButton(window)
 
-    local function AddOption(key, label, y, x)
-        local check = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
-        check:SetPoint("TOPLEFT", x or 28, y)
+    local row = 0
+    for _, tweak in ipairs(tweaks) do
+        local column = tweak.legacyColumn or 1
+        if column == 1 then
+            row = row + 1
+        end
+        local key = tweak.key
+        local check = UI.CreateCheckbox(window, L(tweak.label))
+        check:SetPoint("TOPLEFT", LEGACY_COLUMNS[column], FIRST_ROW_Y - (row - 1) * ROW_SPACING)
         check:SetChecked(IsEnabled(key))
-        check.Text:SetText(label)
-        check.Text:SetTextColor(0.9, 0.79, 0.61)
         check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
         optionChecks[key] = check
     end
-
-    AddOption("disableMapFade", "Karte beim Bewegen nicht ausblenden", -68)
-    AddOption("hideMacroNames", "Makronamen auf Aktionsleisten ausblenden", -112)
-    AddOption("hunterRangeIndicator", "Jäger Reichweitenindikator", -156)
-    AddOption("hideStanceBar", "Haltungsanzeige ausblenden", -200)
-    AddOption("npcNameOnly", "Bei freundlichen NSCs nur Namen anzeigen", -244)
-    AddOption("showFps", "FPS-Anzeige unten rechts", -288)
-    AddOption("comboPoints", "Combo-Punkte unter feindlichen Namensplaketten", -332)
-    AddOption("swingTimer", "Schwungtimer", -376)
-    AddOption("fiveSec", "5-Sekunden-Regel", -420)
-    AddOption("farmHud", "FarmHUD", -464)
-    AddOption("instantLoot", "Sofort plündern", -508)
-
-    AddOption("hideInterfaceScreenshot", "Interface ausblenden bei Screenshot", -552)
-    AddOption("suppressAddonToasts", "Addon Toasts unterdrücken", -596)
-    AddOption("questTrackerOutline", "Schwarze Kontur für Questtexte", -596, 350)
 
     local widgetParent = window
 
@@ -407,9 +303,7 @@ local function CreateOptionsWindow()
     end
 
     local function MakeChoice(labelText, width)
-        local button = CreateFrame("Button", nil, widgetParent, "GameMenuButtonTemplate")
-        StyleNativeButton(button, labelText, width, 22)
-        return button
+        return UI.CreateButton(widgetParent, labelText, width, 22)
     end
 
     local function OpenColor(getColor, applyColor)
@@ -618,11 +512,9 @@ local function CreateOptionsWindow()
 
     local anchorCheck
     if prefix == "swingTimer" then
-        anchorCheck = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+        anchorCheck = UI.CreateCheckbox(parent, "Verankerung am Spielerframe (Levelkreis)")
         anchorCheck:SetPoint("TOPLEFT", 10, -174)
         anchorCheck:SetChecked(SimpleTweaksDB.swingTimerAnchorPlayer)
-        anchorCheck.Text:SetText("Verankerung am Spielerframe (Levelkreis)")
-        anchorCheck.Text:SetTextColor(0.9, 0.79, 0.61)
         anchorCheck:SetScript("OnClick", function(self)
             if mod and mod.SetPlayerFrameAnchor then
                 mod.SetPlayerFrameAnchor(self:GetChecked())
@@ -759,10 +651,8 @@ local function CreateOptionsWindow()
     fillMode:SetScript("OnClick", function() SelectPie("fill") end)
     PaintPie()
 
-    local spark = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    local spark = UI.CreateCheckbox(parent, "Funke")
     spark:SetPoint("LEFT", fillMode, "RIGHT", 10, 0)
-    spark.Text:SetText("Funke")
-    spark.Text:SetTextColor(0.9, 0.79, 0.61)
     spark:SetChecked(DB("Spark") and true or false)
     spark:SetScript("OnClick", function(self)
         local on = self:GetChecked() and true or false
@@ -900,7 +790,7 @@ local function CreateOptionsWindow()
 
 
     local function MakeSettingsPopup(title)
-        local popup, nativeTitle = CreateThemedPanel(nil, 1)
+        local popup, nativeTitle = UI.CreatePanel(nil, UIParent, 1)
         popup:SetSize(700, 210)
         popup:SetPoint("CENTER")
         popup:SetFrameStrata("FULLSCREEN")
@@ -911,14 +801,13 @@ local function CreateOptionsWindow()
         popup:RegisterForDrag("LeftButton")
         popup:SetScript("OnDragStart", popup.StartMoving)
         popup:SetScript("OnDragStop", popup.StopMovingOrSizing)
-        SetPanelTitle(popup, title, nativeTitle)
-        AddPanelCloseButton(popup)
+        UI.SetPanelTitle(popup, title, nativeTitle)
+        UI.AddPanelCloseButton(popup)
         return popup
     end
-    local function GearButton(y, popup)
-        local button = CreateFrame("Button", nil, window, "GameMenuButtonTemplate")
-        StyleNativeButton(button, "Einstellungen", 118, 22)
-        button:SetPoint("TOPLEFT", 430, y + 4)
+    local function AddSettingsButton(key, popup)
+        local button = UI.CreateButton(window, L("settings"), 118, 22)
+        button:SetPoint("TOPLEFT", optionChecks[key], "TOPLEFT", 430 - LEGACY_COLUMNS[1], 4)
         button:SetScript("OnClick", function()
             if popup:IsShown() then
                 popup:Hide()
@@ -926,6 +815,7 @@ local function CreateOptionsWindow()
                 popup:Show()
             end
         end)
+        settingsButtons[#settingsButtons + 1] = button
     end
     local swingPopup = MakeSettingsPopup("Schwungtimer")
     swingPopup:SetHeight(240)
@@ -935,19 +825,15 @@ local function CreateOptionsWindow()
     local farmPopup = MakeSettingsPopup("FarmHUD")
     farmPopup:SetSize(322, 158)
     widgetParent = farmPopup
-    local rotateCheck = CreateFrame("CheckButton", nil, farmPopup, "UICheckButtonTemplate")
+    local rotateCheck = UI.CreateCheckbox(farmPopup, "Karte mit Blickrichtung drehen")
     rotateCheck:SetPoint("TOPLEFT", 10, -43)
     rotateCheck:SetChecked(SimpleTweaksDB.farmHudRotate)
-    rotateCheck.Text:SetText("Karte mit Blickrichtung drehen")
-    rotateCheck.Text:SetTextColor(0.9, 0.79, 0.61)
     rotateCheck:SetScript("OnClick", function(self)
         SetOption("farmHudRotate", self:GetChecked())
     end)
-    local questBlobsCheck = CreateFrame("CheckButton", nil, farmPopup, "UICheckButtonTemplate")
+    local questBlobsCheck = UI.CreateCheckbox(farmPopup, "Blaue Questbereiche anzeigen")
     questBlobsCheck:SetPoint("TOPLEFT", 10, -73)
     questBlobsCheck:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
-    questBlobsCheck.Text:SetText("Blaue Questbereiche anzeigen")
-    questBlobsCheck.Text:SetTextColor(0.9, 0.79, 0.61)
     questBlobsCheck:SetScript("OnClick", function(self)
         SetOption("farmHudQuestBlobs", self:GetChecked())
     end)
@@ -977,34 +863,45 @@ local function CreateOptionsWindow()
         questBlobsCheck:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
         PaintFarmSize()
     end)
-    GearButton(-376, swingPopup)
-    GearButton(-420, fivePopup)
-    GearButton(-464, farmPopup)
     local lootPopup = MakeSettingsPopup("Sofort plündern")
     lootPopup:SetSize(330, 116)
-    widgetParent = lootPopup
-    local lootReceiptCheck = CreateFrame("CheckButton", nil, lootPopup, "UICheckButtonTemplate")
+    local lootReceiptCheck = UI.CreateCheckbox(lootPopup, "Lootfenster anzeigen")
     lootReceiptCheck:SetPoint("TOPLEFT", 10, -48)
     lootReceiptCheck:SetChecked(SimpleTweaksDB.lootReceiptEnabled)
-    lootReceiptCheck.Text:SetText("Lootfenster anzeigen")
-    lootReceiptCheck.Text:SetTextColor(0.9, 0.79, 0.61)
     lootReceiptCheck:SetScript("OnClick", function(self)
         SetOption("lootReceiptEnabled", self:GetChecked())
     end)
     lootPopup:SetScript("OnShow", function()
         lootReceiptCheck:SetChecked(SimpleTweaksDB.lootReceiptEnabled)
     end)
-    GearButton(-508, lootPopup)
     local screenshotPopup = MakeSettingsPopup("Screenshot")
     BuildScreenshotSettings(screenshotPopup)
-    GearButton(-552, screenshotPopup)
     window:HookScript("OnHide", function() screenshotPopup:Hide() end)
+
+    local pages = {
+        swing = swingPopup,
+        fiveSec = fivePopup,
+        farmHud = farmPopup,
+        loot = lootPopup,
+        screenshot = screenshotPopup,
+    }
+    for _, tweak in ipairs(tweaks) do
+        if tweak.page then
+            AddSettingsButton(tweak.key, pages[tweak.page])
+        end
+    end
 
     return window
 end
 
 local function OpenOptions()
     local window = CreateOptionsWindow()
+    for _, tweak in ipairs(tweaks) do
+        optionChecks[tweak.key].Text:SetText(L(tweak.label))
+    end
+    for _, button in ipairs(settingsButtons) do
+        button:SetText(L("settings"))
+    end
     window:Show()
 end
 
