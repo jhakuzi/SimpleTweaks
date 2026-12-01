@@ -80,7 +80,29 @@ local function StopReceiptDrag()
 end
 
 local function CreateReceipt()
-    local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    local ok, panel = pcall(CreateFrame, "Frame", nil, UIParent, "DefaultPanelTemplate")
+    if not ok or not panel then
+        panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        panel:SetBackdrop({
+            bgFile = "Interface/Tooltips/UI-Tooltip-Background",
+            edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
+            tile = true,
+            tileSize = 16,
+            edgeSize = 12,
+            insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+        panel:SetBackdropColor(0.06, 0.045, 0.03, 0.65)
+        panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+    else
+        local background = panel.Bg
+        if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
+            background:SetColorTexture(0.06, 0.045, 0.03, 0.65)
+        end
+        local topTileStreaks = panel.TopTileStreaks
+        if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
+            topTileStreaks:Hide()
+        end
+    end
     panel:SetSize(264, 42)
     ApplyReceiptPosition(panel)
     panel:SetClampedToScreen(true)
@@ -95,17 +117,6 @@ local function CreateReceipt()
         self:StartMoving()
     end)
     panel:SetScript("OnDragStop", StopReceiptDrag)
-    panel:SetBackdrop({
-        bgFile = "Interface/Tooltips/UI-Tooltip-Background",
-        edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
-        tile = true,
-        tileSize = 16,
-        edgeSize = 12,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    panel:SetBackdropColor(0.035, 0.045, 0.025, 0.76)
-    panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
-
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -8)
     panel.title:SetText("Geplündert")
@@ -120,10 +131,6 @@ local function CreateReceipt()
         row.icon:SetSize(28, 28)
         row.icon:SetPoint("LEFT")
         row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        row.iconBorder = row:CreateTexture(nil, "OVERLAY")
-        row.iconBorder:SetAllPoints(row.icon)
-        row.iconBorder:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-        row.iconBorder:SetBlendMode("ADD")
         row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
         row.text:SetWidth(194)
@@ -157,17 +164,14 @@ local function UpdateReceipt()
             if item.icon then
                 row.icon:SetTexture(item.icon)
                 row.icon:Show()
-                row.iconBorder:Show()
             else
                 row.icon:Hide()
-                row.iconBorder:Hide()
             end
             local label = item.key:match("^money:") and item.name or ("+" .. item.quantity .. "  " .. item.name)
             row.text:SetText(label)
             row:Show()
         elseif index == MAX_VISIBLE_ROWS + 1 and #receiptItems > MAX_VISIBLE_ROWS then
             row.icon:Hide()
-            row.iconBorder:Hide()
             row.text:SetText("+" .. (#receiptItems - MAX_VISIBLE_ROWS) .. " weitere")
             row:Show()
         else
@@ -198,7 +202,6 @@ local function SetReceiptEditMode(editing)
     receipt:EnableMouse(true)
     receipt:SetFrameStrata("TOOLTIP")
     receipt.rows[1].icon:Hide()
-    receipt.rows[1].iconBorder:Hide()
     receipt.rows[1].text:SetText("Ziehen zum Verschieben")
     receipt.rows[1]:Show()
     for index = 2, MAX_VISIBLE_ROWS + 1 do
