@@ -15,6 +15,7 @@ ST.DEFAULTS = {
     npcNameOnly = false,
     showFps = false,
     instantLoot = false,
+    lootReceiptEnabled = true,
     comboPoints = false,
     farmHud = false,
     farmHudSize = 440,
