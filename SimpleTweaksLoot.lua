@@ -2,6 +2,7 @@
 local ST = SimpleTweaks
 local frame = CreateFrame("Frame")
 local enabled = false
+local receiptEnabled = true
 local sessionId = 0
 local looting = false
 local lootHandled = false
@@ -80,7 +81,7 @@ end
 
 local function CreateReceipt()
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    panel:SetSize(250, 42)
+    panel:SetSize(264, 42)
     ApplyReceiptPosition(panel)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(false)
@@ -102,21 +103,32 @@ local function CreateReceipt()
         edgeSize = 12,
         insets = { left = 4, right = 4, top = 4, bottom = 4 },
     })
-    panel:SetBackdropColor(0.06, 0.045, 0.03, 0.94)
-    panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+    panel:SetBackdropColor(0.035, 0.045, 0.025, 0.76)
+    panel:SetBackdropBorderColor(0.48, 0.43, 0.31, 0.72)
 
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -10)
+    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -8)
     panel.title:SetText("Geplündert")
     panel.title:SetTextColor(1, 0.82, 0.35)
 
     panel.rows = {}
     for index = 1, MAX_VISIBLE_ROWS + 1 do
-        local row = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -5 - (index - 1) * 18)
-        row:SetWidth(222)
-        row:SetJustifyH("LEFT")
-        row:SetWordWrap(false)
+        local row = CreateFrame("Frame", nil, panel)
+        row:SetSize(238, 30)
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -31 - (index - 1) * 34)
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(28, 28)
+        row.icon:SetPoint("LEFT")
+        row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        row.iconBorder = row:CreateTexture(nil, "OVERLAY")
+        row.iconBorder:SetAllPoints(row.icon)
+        row.iconBorder:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        row.iconBorder:SetBlendMode("ADD")
+        row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+        row.text:SetWidth(194)
+        row.text:SetJustifyH("LEFT")
+        row.text:SetWordWrap(false)
         panel.rows[index] = row
     end
     receiptDefaultStrata = panel:GetFrameStrata()
@@ -128,7 +140,7 @@ local function UpdateReceipt()
     if receiptEditing then
         return
     end
-    if #receiptItems == 0 then
+    if not receiptEnabled or #receiptItems == 0 then
         if receipt then
             receipt:Hide()
         end
@@ -142,24 +154,33 @@ local function UpdateReceipt()
         local row = receipt.rows[index]
         if index <= count then
             local item = receiptItems[index]
-            local label = item.icon and ("|T" .. item.icon .. ":14:14:0:0|t ") or ""
-            label = label .. item.name
-            row:SetText(item.quantity > 1 and (label .. " x" .. item.quantity) or label)
+            if item.icon then
+                row.icon:SetTexture(item.icon)
+                row.icon:Show()
+                row.iconBorder:Show()
+            else
+                row.icon:Hide()
+                row.iconBorder:Hide()
+            end
+            local label = item.key:match("^money:") and item.name or ("+" .. item.quantity .. "  " .. item.name)
+            row.text:SetText(label)
             row:Show()
         elseif index == MAX_VISIBLE_ROWS + 1 and #receiptItems > MAX_VISIBLE_ROWS then
-            row:SetText("+" .. (#receiptItems - MAX_VISIBLE_ROWS) .. " weitere")
+            row.icon:Hide()
+            row.iconBorder:Hide()
+            row.text:SetText("+" .. (#receiptItems - MAX_VISIBLE_ROWS) .. " weitere")
             row:Show()
         else
             row:Hide()
         end
     end
     local visibleRows = count + (#receiptItems > MAX_VISIBLE_ROWS and 1 or 0)
-    receipt:SetHeight(34 + visibleRows * 18)
+    receipt:SetHeight(38 + visibleRows * 34)
     receipt:Show()
 end
 
 local function SetReceiptEditMode(editing)
-    editing = editing and enabled
+    editing = editing and enabled and receiptEnabled
     if editing == receiptEditing then
         return
     end
@@ -176,7 +197,9 @@ local function SetReceiptEditMode(editing)
     end
     receipt:EnableMouse(true)
     receipt:SetFrameStrata("TOOLTIP")
-    receipt.rows[1]:SetText("Ziehen zum Verschieben")
+    receipt.rows[1].icon:Hide()
+    receipt.rows[1].iconBorder:Hide()
+    receipt.rows[1].text:SetText("Ziehen zum Verschieben")
     receipt.rows[1]:Show()
     for index = 2, MAX_VISIBLE_ROWS + 1 do
         receipt.rows[index]:Hide()
@@ -191,6 +214,9 @@ local function AddReceiptItem(itemName, quantity)
     end
     quantity = tonumber(quantity) or 1
     local itemKey = itemName:match("|H([^|]+)|h") or itemName
+    local displayName = itemName:match("|c%x%x%x%x%x%x%x%x|H.-|h%[.-%]|h|r")
+        or itemName:match("%[.-%]")
+        or itemName
     itemName = itemName:match("%[(.-)%]") or itemName:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     for _, item in ipairs(receiptItems) do
         if item.key == itemKey then
@@ -210,9 +236,16 @@ local function AddReceiptItem(itemName, quantity)
             icon = itemIcon
         end
     end
+    local currencyId = tonumber(itemKey:match("^currency:(%d+)"))
+    if currencyId and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+        local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, currencyId)
+        if ok and info then
+            icon = info.iconFileID
+        end
+    end
     receiptItems[#receiptItems + 1] = {
         key = itemKey,
-        name = itemName,
+        name = displayName,
         icon = icon,
         quantity = quantity,
     }
@@ -475,7 +508,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if looting and errorMessage == ERR_INV_FULL then
             FinishSession(true)
         end
-    elseif receiptUntil and GetTime() <= receiptUntil then
+    elseif receiptEnabled and receiptUntil and GetTime() <= receiptUntil then
         if event == "CHAT_MSG_LOOT" or (event == "CHAT_MSG_CURRENCY" and currencySlotRequested) then
             local itemName, quantity = ParseReceiptMessage(event, ...)
             if itemName then
@@ -519,6 +552,18 @@ function ST.SetInstantLootEnabled(shouldEnable)
         FinishSession(true)
         RegisterLootEvents(false)
     end
+end
+
+function ST.SetLootReceiptEnabled(shouldEnable)
+    receiptEnabled = shouldEnable and true or false
+    if not receiptEnabled then
+        receiptTimer = receiptTimer + 1
+        receiptItems = {}
+        SetReceiptEditMode(false)
+    else
+        SetReceiptEditMode(IsEditModeActive())
+    end
+    UpdateReceipt()
 end
 
 if EventRegistry and EventRegistry.RegisterCallback then
