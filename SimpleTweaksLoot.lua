@@ -164,7 +164,7 @@ local function UpdateReceipt()
             else
                 row.icon:Hide()
             end
-            local label = item.key:match("^money:") and item.name or ("+" .. item.quantity .. "  " .. item.name)
+            local label = item.key:match("^money:") and item.name or (item.quantity .. "  " .. item.name)
             row.text:SetText(label)
             row:Show()
         elseif index == MAX_VISIBLE_ROWS + 1 and #receiptItems > MAX_VISIBLE_ROWS then
