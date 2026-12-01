@@ -162,10 +162,17 @@ local function PageCheckbox(page, key, onClick)
     local check = UI.CreateCheckbox(row, "")
     PageText(page, check.Text, key)
     check:SetPoint("LEFT")
+    check.Text:ClearAllPoints()
+    check.Text:SetPoint("LEFT", check, "RIGHT", 5, 0)
+    check.Text:SetJustifyH("LEFT")
     layout.arrange = function(width)
-        local textWidth = math.max(1, width - check:GetWidth() - 6)
-        check:SetHitRectInsets(0, -textWidth, 0, 0)
-        return math.max(28, WrapText(check.Text, textWidth) + 6)
+        local textWidth = math.max(1, width - check:GetWidth() - 5)
+        check.Text:SetWidth(textWidth)
+        check.Text:SetWordWrap(true)
+        local textHeight = WrapText(check.Text, textWidth)
+        local verticalOverflow = math.max(0, (textHeight - check:GetHeight()) / 2)
+        check:SetHitRectInsets(0, -textWidth - 5, -verticalOverflow, -verticalOverflow)
+        return math.max(28, textHeight + 6)
     end
     check:SetScript("OnClick", function(self) onClick(self:GetChecked()) end)
     return check
@@ -183,9 +190,9 @@ local function BuildScreenshotSettings(page)
     PageSection(page, "section.binding")
     local bindingRow, bindingLayout = PageRow(page, 24)
     local keybindListener = CreateFrame("Frame", nil, page.frame)
-    local keybindButton = PageButton(page, bindingRow, nil, 465)
+    local keybindButton = PageButton(page, bindingRow, nil, 228)
     keybindButton:SetPoint("LEFT")
-    bindingLayout.arrange = function(width) return FitPageButton(keybindButton, width) end
+    bindingLayout.arrange = function(width) return FitPageButton(keybindButton, math.min(228, width)) end
 
     local listeningForCaptureKey = false
     local captureBindingAction = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
@@ -1004,6 +1011,7 @@ local function BuildOptionsContent(window)
 end
 
 local function FitOptionsWindow(window)
+    if UI.IsPanelResizing(window) then return end
     local defaults = ST.DEFAULTS
     local maxWidth = math.max(1, UIParent:GetWidth() - SCREEN_MARGIN)
     local maxHeight = math.max(1, UIParent:GetHeight() - SCREEN_MARGIN)
@@ -1032,18 +1040,23 @@ local function CreateOptionsWindow()
     window:SetMovable(true)
     window:EnableMouse(true)
     window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", window.StartMoving)
-    window:SetScript("OnDragStop", window.StopMovingOrSizing)
+    window:SetScript("OnDragStart", function(self)
+        if not UI.IsPanelResizing(self) then self:StartMoving() end
+    end)
+    window:SetScript("OnDragStop", function(self)
+        if not UI.IsPanelResizing(self) then self:StopMovingOrSizing() end
+    end)
     UI.SetPanelTitle(window, "SimpleTweaks", nativeTitle)
 
     UI.AddPanelCloseButton(window)
     UI.AddPanelResizeHandle(window, function(width, height)
         SimpleTweaksDB.optionsWidth, SimpleTweaksDB.optionsHeight = width, height
+        FitOptionsWindow(window)
     end)
     FitOptionsWindow(window)
     window:HookScript("OnShow", FitOptionsWindow)
     UIParent:HookScript("OnSizeChanged", function()
-        if window:IsShown() then FitOptionsWindow(window) end
+        if window:IsShown() and not UI.IsPanelResizing(window) then FitOptionsWindow(window) end
     end)
 
     BuildOptionsContent(window)

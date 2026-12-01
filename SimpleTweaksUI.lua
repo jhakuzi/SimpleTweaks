@@ -66,6 +66,15 @@ function UI.AddPanelCloseButton(panel)
     return close
 end
 
+local function ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+    if panel.SetResizeBounds then
+        panel:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+    else
+        if panel.SetMinResize then panel:SetMinResize(minWidth, minHeight) end
+        if panel.SetMaxResize then panel:SetMaxResize(maxWidth, maxHeight) end
+    end
+end
+
 function UI.AddPanelResizeHandle(panel, onStop)
     local grip = CreateFrame("Button", nil, panel)
     grip:SetSize(16, 16)
@@ -76,17 +85,52 @@ function UI.AddPanelResizeHandle(panel, onStop)
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
 
     local sizing = false
+    local originalClamped
     local function StopSizing()
         if not sizing then return end
         sizing = false
         panel:StopMovingOrSizing()
+        panel._simpleTweaksResizing = false
+        panel:RegisterForDrag("LeftButton")
+        if panel.SetClampedToScreen then panel:SetClampedToScreen(originalClamped ~= false) end
+        if panel._simpleTweaksMinWidth then
+            UI.SetPanelResizeBounds(panel, panel._simpleTweaksMinWidth, panel._simpleTweaksMinHeight,
+                panel._simpleTweaksMaxWidth, panel._simpleTweaksMaxHeight)
+        end
         onStop(panel:GetWidth(), panel:GetHeight())
     end
     panel:SetResizable(true)
     grip:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" or sizing then return end
+        local parent = panel:GetParent()
+        local left = panel.GetLeft and panel:GetLeft()
+        local top = panel.GetTop and panel:GetTop()
+        local parentWidth = parent and parent.GetWidth and parent:GetWidth()
+        local parentHeight = parent and parent.GetHeight and parent:GetHeight()
+        if not left or not top or not parentWidth or not parentHeight then return end
+
+        -- Keep the visible top-left corner fixed. A centered anchor gives native sizing
+        -- two moving corners and can make the panel jump as sizing starts.
+        panel:StopMovingOrSizing()
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", left, top)
+        originalClamped = true
+        if panel.IsClampedToScreen then originalClamped = panel:IsClampedToScreen() end
+        if panel.SetClampedToScreen then panel:SetClampedToScreen(false) end
+        panel:RegisterForDrag()
+
+        local availableWidth = math.max(1, parentWidth - left)
+        local availableHeight = math.max(1, top)
+        local minWidth = math.min(panel._simpleTweaksMinWidth or 700, availableWidth)
+        local minHeight = math.min(panel._simpleTweaksMinHeight or 400, availableHeight)
+        local maxWidth = math.min(panel._simpleTweaksMaxWidth or availableWidth, availableWidth)
+        local maxHeight = math.min(panel._simpleTweaksMaxHeight or availableHeight, availableHeight)
+        ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+
         sizing = true
-        panel:StartSizing("BOTTOMRIGHT")
+        panel._simpleTweaksResizing = true
+        -- `false` asks FrameXML to preserve the cursor's initial offset from the edge.
+        panel:StartSizing("BOTTOMRIGHT", false)
     end)
     grip:SetScript("OnMouseUp", function(_, button)
         if button == "LeftButton" then StopSizing() end
@@ -95,12 +139,13 @@ function UI.AddPanelResizeHandle(panel, onStop)
 end
 
 function UI.SetPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
-    if panel.SetResizeBounds then
-        panel:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
-    else
-        if panel.SetMinResize then panel:SetMinResize(minWidth, minHeight) end
-        if panel.SetMaxResize then panel:SetMaxResize(maxWidth, maxHeight) end
-    end
+    panel._simpleTweaksMinWidth, panel._simpleTweaksMinHeight = minWidth, minHeight
+    panel._simpleTweaksMaxWidth, panel._simpleTweaksMaxHeight = maxWidth, maxHeight
+    ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+end
+
+function UI.IsPanelResizing(panel)
+    return panel._simpleTweaksResizing == true
 end
 
 function UI.CreateButton(parent, text, width, height)

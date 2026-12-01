@@ -5,10 +5,9 @@ local fallbackDropdown = false
 local Widget = {}
 local function noOp() end
 for _, method in ipairs({
-    "SetClampedToScreen", "SetMovable", "SetHitRectInsets",
-    "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing",
+    "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing",
     "SetTextColor", "SetColorTexture", "SetFontObject", "SetNormalFontObject",
-    "SetJustifyH", "SetAllPoints", "SetBackdropColor", "SetBackdropBorderColor", "SetTexture",
+    "SetAllPoints", "SetBackdropColor", "SetBackdropBorderColor", "SetTexture",
 }) do
     Widget[method] = noOp
 end
@@ -36,6 +35,24 @@ function Widget:SetPoint(...)
     self.points[self.point[1]] = self.point
 end
 function Widget:ClearAllPoints() self.point = nil; self.points = {} end
+function Widget:GetParent() return self.owner end
+function Widget:GetLeft()
+    local point = self.point
+    if point and point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT" then return point[4] end
+    if point and point[1] == "CENTER" then return (UIParent.width - self.width) / 2 end
+end
+function Widget:GetTop()
+    local point = self.point
+    if point and point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT" then return point[5] end
+    if point and point[1] == "CENTER" then return (UIParent.height + self.height) / 2 end
+end
+function Widget:SetClampedToScreen(value) self.clamped = value end
+function Widget:IsClampedToScreen() return self.clamped end
+function Widget:RegisterForDrag(...)
+    self.registeredDrag = { ... }
+end
+function Widget:SetHitRectInsets(...) self.hitInsets = { ... } end
+function Widget:SetJustifyH(value) self.justifyH = value end
 function Widget:SetText(value)
     self.text = value
     if self.Text then self.Text:SetText(value) end
@@ -59,6 +76,7 @@ function Widget:SetSize(width, height)
     self.width, self.height = width, height
     self:Fire("OnSizeChanged", width, height)
 end
+function Widget:StartMoving() self.moving = true end
 function Widget:SetWidth(width) self:SetSize(width, self.height) end
 function Widget:SetHeight(height) self:SetSize(self.width, height) end
 function Widget:GetSize() return self.width, self.height end
@@ -88,7 +106,12 @@ function Widget:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
 end
 function Widget:SetMinResize(width, height) self.minWidth, self.minHeight = width, height end
 function Widget:SetMaxResize(width, height) self.maxWidth, self.maxHeight = width, height end
-function Widget:StartSizing(point) assert(self.resizable); self.sizing = point end
+function Widget:StartSizing(point, alwaysStartFromMouse)
+    assert(self.resizable)
+    assert(self.clamped == false and #self.registeredDrag == 0)
+    assert(self.point and self.point[1] == "TOPLEFT" and self.point[2] == UIParent and self.point[3] == "BOTTOMLEFT")
+    self.sizing, self.alwaysStartFromMouse = point, alwaysStartFromMouse
+end
 function Widget:StopMovingOrSizing() self.sizing = nil end
 function Widget:ResizeTo(width, height)
     assert(self.sizing == "BOTTOMRIGHT")
@@ -564,6 +587,15 @@ local function PageControl(page, label)
     error(label)
 end
 
+local function AssertPageCheckbox(check)
+    local point = check.Text.point
+    assert(point and point[1] == "LEFT" and point[2] == check and point[3] == "RIGHT" and point[4] == 5)
+    assert(check.Text.justifyH == "LEFT" and check.Text.wordWrap and check.Text.width > 0)
+    assert(check.hitInsets and check.hitInsets[2] == -check.Text.width - 5)
+    local overflow = math.max(0, (check.Text:GetStringHeight() - check:GetHeight()) / 2)
+    assert(check.hitInsets[3] == -overflow and check.hitInsets[4] == -overflow)
+end
+
 local pageButtons = {}
 local close = Control(window, nil)
 assert(close.template == "UIPanelCloseButtonDefaultAnchors" and close:GetFrameLevel() > window:GetFrameLevel())
@@ -648,6 +680,7 @@ assert(SimpleTweaksDB.swingTimerPie == "fill" and calls[#calls][1] == "SetPie")
 PageControl(swing, "Abnehmend"):Click()
 assert(SimpleTweaksDB.swingTimerPie == "drain" and calls[#calls][1] == "SetPie")
 PageControl(swing, "Funke"):Click()
+AssertPageCheckbox(PageControl(swing, "Funke"))
 assert(SimpleTweaksDB.swingTimerSpark and calls[#calls][1] == "SetSpark")
 ChangeTimerNumber(swing, "Randdicke", "+")
 assert(SimpleTweaksDB.swingTimerBorderThickness == 2 and calls[#calls][1] == "SetBorderThickness")
@@ -656,6 +689,7 @@ assert(SimpleTweaksDB.swingTimerLineA == 0.95 and calls[#calls][1] == "SetLineAl
 ChangeTimerNumber(swing, "Liniendicke", "+")
 assert(SimpleTweaksDB.swingTimerLineThickness == 2 and calls[#calls][1] == "SetLineThickness")
 PageControl(swing, "Am Levelkreis des Spielerfensters verankern"):Click()
+AssertPageCheckbox(PageControl(swing, "Am Levelkreis des Spielerfensters verankern"))
 assert(SimpleTweaksDB.swingTimerAnchorPlayer and calls[#calls][1] == "SetPlayerFrameAnchor")
 
 local swatchFields = {
@@ -798,8 +832,10 @@ nav[4]:Click()
 local farm = EnterPage("farmHud", "FarmHUD")
 PageRow(farm, "Minimap-Projektion")
 PageControl(farm, "Karte mit Blickrichtung drehen"):Click()
+AssertPageCheckbox(PageControl(farm, "Karte mit Blickrichtung drehen"))
 assert(SimpleTweaksDB.farmHudRotate and calls[#calls][1] == "farmHudOptions")
 PageControl(farm, "Blaue Questbereiche anzeigen"):Click()
+AssertPageCheckbox(PageControl(farm, "Blaue Questbereiche anzeigen"))
 assert(not SimpleTweaksDB.farmHudQuestBlobs and calls[#calls][1] == "farmHudOptions")
 PageControl(farm, "Groß"):Click()
 assert(SimpleTweaksDB.farmHudSize == 560 and calls[#calls][1] == "farmHudOptions")
@@ -828,6 +864,7 @@ assert(not loot:IsShown() and Region(pane, "Screenshots"):IsShown())
 local screenshot = EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
 for _, label in ipairs({ "Tastenbelegung", "Bildqualität", "Forever Vistas" }) do PageRow(screenshot, label) end
 local captureKey = PageControl(screenshot, "Tastenkürzel: F1")
+assert(captureKey.width == 228 and captureKey.Text.wordWrap)
 local listener
 for _, frame in ipairs(frames) do
     if frame.owner == screenshot and frame.events.UPDATE_BINDINGS then listener = frame end
@@ -878,6 +915,7 @@ listener:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
 assert(not listener.keyboard and not listener.scripts.OnKeyDown)
 inCombat = false
 PageControl(screenshot, "Forever Vistas Capture aktivieren"):Click()
+AssertPageCheckbox(PageControl(screenshot, "Forever Vistas Capture aktivieren"))
 assert(SimpleTweaksDB.fvCaptureEnabled)
 local optimize = PageControl(screenshot, "Screenshot-Qualität optimieren")
 local revert = PageControl(screenshot, "Originale Einstellungen wiederherstellen")
@@ -967,17 +1005,30 @@ do
     end
     assert(grip and grip.point[1] == "BOTTOMRIGHT" and window.resizable)
     assert(grip.highlightTexture:find("SizeGrabber%-Highlight") and grip.pushedTexture:find("SizeGrabber%-Down"))
-    assert(window.minWidth == 700 and window.minHeight == 400 and window.maxWidth == 1184 and window.maxHeight == 784)
+    assert(window.minWidth == 700 and window.minHeight == 400
+        and window.maxWidth == 1184 and window.maxHeight == 784)
     grip:Fire("OnMouseDown", "RightButton")
     assert(not window.sizing)
 
     local function Resize(width, height)
+        local left, top = window:GetLeft(), window:GetTop()
         grip:Fire("OnMouseDown", "LeftButton")
+        assert(window.point[1] == "TOPLEFT" and window.point[2] == UIParent and window.point[3] == "BOTTOMLEFT")
+        assert(window:GetLeft() == left and window:GetTop() == top, "resize start preserves the panel position")
+        assert(window.sizing == "BOTTOMRIGHT" and window.alwaysStartFromMouse == false)
+        assert(not window.clamped and #window.registeredDrag == 0)
+        assert(window.maxWidth <= UIParent.width - left and window.maxHeight <= top)
+        window:Fire("OnDragStart")
+        assert(not window.moving, "window drag cannot start during resizing")
+        assert(captureKey.width == math.min(228, scroll.width - 24))
         window:ResizeTo(width, height)
         assert(list.width == scroll.width and sidebar.width == 170)
         assert(scroll.offset <= list.height - scroll.height)
         grip:Fire("OnMouseUp", "LeftButton")
-        assert(not window.sizing and SimpleTweaksDB.optionsWidth == window.width and SimpleTweaksDB.optionsHeight == window.height)
+        assert(not window.sizing and window.clamped and #window.registeredDrag == 1)
+        assert(window.maxWidth == math.max(1, UIParent.width - 16))
+        assert(window.maxHeight == math.max(1, UIParent.height - 16))
+        assert(SimpleTweaksDB.optionsWidth == window.width and SimpleTweaksDB.optionsHeight == window.height)
     end
 
     nav[1]:Click()
@@ -1023,29 +1074,68 @@ do
     end
     search.clearButton:Click()
     EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
-    assert(revert.point[3] == "BOTTOMLEFT" and captureKey.width == scroll.width - 24)
+    assert(revert.point[3] == "BOTTOMLEFT" and captureKey.width == 228)
     captureKey:Click()
     Resize(900, 650)
-    assert(revert.point[3] == "TOPRIGHT" and captureKey.width == scroll.width - 24 and listener.keyboard)
+    assert(revert.point[3] == "TOPRIGHT" and captureKey.width == 228 and listener.keyboard)
     dropdown.choices[2].select("enUS")
     Resize(700, 400)
-    assert(revert.point[3] == "BOTTOMLEFT" and listener.keyboard and captureKey:GetText() == "Press a key or Esc to cancel")
+    assert(revert.point[3] == "BOTTOMLEFT" and captureKey.width == 228 and listener.keyboard and captureKey:GetText() == "Press a key or Esc to cancel")
     dropdown.choices[1].select("deDE")
     back:Click()
     AssertCaptureStopped()
 
     Resize(5000, 5000)
-    assert(window.width == 1184 and window.height == 784)
-    UIParent:SetSize(650, 390)
-    assert(window.width == 634 and window.height == 374)
-    assert(window.minWidth == window.maxWidth and window.minHeight == window.maxHeight)
-    assert(SimpleTweaksDB.optionsWidth == 1184 and SimpleTweaksDB.optionsHeight == 784)
+    local preferredWidth = math.min(1184, UIParent.width - window.point[4])
+    local preferredHeight = math.min(784, window.point[5])
+    assert(window.width == preferredWidth and window.height == preferredHeight)
+    local left, top = window:GetLeft(), window:GetTop()
+    local width, height = window:GetSize()
+    local savedWidth, savedHeight = SimpleTweaksDB.optionsWidth, SimpleTweaksDB.optionsHeight
+    grip:Fire("OnMouseDown", "LeftButton")
+    local sizingMaxWidth, sizingMaxHeight = window.maxWidth, window.maxHeight
+    window:Fire("OnDragStop")
+    assert(window.sizing == "BOTTOMRIGHT" and window.maxWidth == sizingMaxWidth and window.maxHeight == sizingMaxHeight)
+    UIParent:SetSize(800, 600)
+    assert(window.sizing == "BOTTOMRIGHT" and window.maxWidth == sizingMaxWidth and window.maxHeight == sizingMaxHeight)
+    assert(window:GetLeft() == left and window:GetTop() == top and window.width == width and window.height == height)
+    assert(SimpleTweaksDB.optionsWidth == savedWidth and SimpleTweaksDB.optionsHeight == savedHeight)
+    window:Fire("OnDragStop")
+    assert(window.sizing == "BOTTOMRIGHT", "window drag-stop cannot end the resize")
+    grip:Fire("OnMouseUp", "LeftButton")
+    local screenMaxWidth, screenMaxHeight = 784, 584
+    assert(not window.sizing and window.clamped)
+    assert(window.minWidth == 700 and window.minHeight == 400)
+    assert(window.maxWidth == screenMaxWidth and window.maxHeight == screenMaxHeight)
+    assert(window.width == screenMaxWidth and window.height == screenMaxHeight)
+    assert(SimpleTweaksDB.optionsWidth == preferredWidth and SimpleTweaksDB.optionsHeight == preferredHeight)
 
+    UIParent:SetSize(400, 390)
+    assert(window.width == 384 and window.height == 374)
+    assert(SimpleTweaksDB.optionsWidth == preferredWidth and SimpleTweaksDB.optionsHeight == preferredHeight)
+    local tinyScreenshot = EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
+    assert(captureKey.width < 228)
+    local captureCheckbox = PageControl(tinyScreenshot, "Forever Vistas Capture aktivieren")
+    AssertPageCheckbox(captureCheckbox)
+    assert(captureCheckbox.Text:GetStringHeight() > captureCheckbox:GetHeight())
+    assert(captureCheckbox.hitInsets[3] < 0 and captureCheckbox.hitInsets[4] < 0)
+    dropdown.choices[2].select("enUS")
+    captureKey:Click()
+    assert(listener.keyboard and captureKey.height > 24 and captureKey:GetText() == "Press a key or Esc to cancel")
+    listener:Fire("OnKeyDown", "ESCAPE")
+    assert(not listener.keyboard and captureKey.height >= 24)
+    dropdown.choices[1].select("deDE")
+    back:Click()
+    assert(not tinyScreenshot:IsShown())
+
+    UIParent:SetSize(1200, 800)
+    assert(window.width == preferredWidth and window.height == preferredHeight, "expanding the screen restores preferred dimensions")
+    assert(SimpleTweaksDB.optionsWidth == preferredWidth and SimpleTweaksDB.optionsHeight == preferredHeight)
     local narrowFarm = EnterPage("farmHud", "FarmHUD")
     local sizeRow = PageRow(narrowFarm, "Größe")
     local small, medium, large = Control(sizeRow, "Klein"), Control(sizeRow, "Mittel"), Control(sizeRow, "Groß")
     local normalHeight = sizeRow.height
-    UIParent:SetSize(498, 390)
+    UIParent:SetSize(500, 390)
     assert(medium.point[2] == small and medium.point[3] == "TOPRIGHT")
     assert(large.point[2] == small and large.point[3] == "TOPLEFT" and large.point[5] == -small.height - 4)
     assert(sizeRow.height > normalHeight and small.width == 78 and medium.width == 78 and large.width == 78)
@@ -1053,11 +1143,35 @@ do
     assert(medium.point[2] == small and medium.point[3] == "TOPLEFT")
     assert(large.point[2] == medium and large.point[3] == "TOPLEFT")
     assert(sizeRow.height >= 3 * large.height and large.width == 78)
-    SortPageRows(narrowFarm)
     UIParent:SetSize(1200, 800)
-    assert(window.width == 1184 and window.height == 784)
+    SortPageRows(narrowFarm)
+    assert(window.width == preferredWidth and window.height == preferredHeight)
     assert(large.point[2] == medium and large.point[3] == "TOPRIGHT" and sizeRow.height == normalHeight)
     back:Click()
+
+    local function TestFlushEdgeResize(width, height)
+        window:ClearAllPoints()
+        window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", UIParent.width - width, height)
+        window:SetSize(width, height)
+        ST.UI.SetPanelResizeBounds(window, 700, 400, 1184, 784)
+        grip:Fire("OnMouseDown", "LeftButton")
+        assert(window.width <= window.maxWidth and window.height <= window.maxHeight)
+        window:ResizeTo(width, height)
+        assert(window.width == width and window.height == height, "zero pointer movement must preserve size at the screen edge")
+        window:ResizeTo(width + 1, height + 1)
+        assert(window.width == width and window.height == height, "outward movement must stop at the screen edge")
+        window:ResizeTo(width - 1, height - 1)
+        if width == 700 then
+            assert(window.width == 700 and window.height == 400, "the minimum size must hold at the screen edge")
+        else
+            assert(window.width == width - 1 and window.height == height - 1, "inward movement should resize smoothly")
+        end
+        grip:Fire("OnMouseUp", "LeftButton")
+        assert(SimpleTweaksDB.optionsWidth == window.width and SimpleTweaksDB.optionsHeight == window.height)
+    end
+
+    TestFlushEdgeResize(700, 400)
+    TestFlushEdgeResize(900, 600)
 
     grip:Fire("OnMouseDown", "LeftButton")
     window:ResizeTo(882.5, 572.5)
