@@ -8,7 +8,7 @@ for _, method in ipairs({
     "SetClampedToScreen", "SetMovable", "SetHitRectInsets",
     "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing",
     "SetTextColor", "SetColorTexture", "SetFontObject", "SetNormalFontObject",
-    "SetJustifyH", "SetAllPoints", "SetBackdropColor", "SetBackdropBorderColor",
+    "SetJustifyH", "SetAllPoints", "SetBackdropColor", "SetBackdropBorderColor", "SetTexture",
 }) do
     Widget[method] = noOp
 end
@@ -55,6 +55,8 @@ function Widget:SetFrameStrata(strata) self.strata = strata end
 function Widget:SetSize(width, height) self.width, self.height = width, height end
 function Widget:SetWidth(width) self.width = width end
 function Widget:SetHeight(height) self.height = height end
+function Widget:GetHeight() return self.height end
+function Widget:SetVertexColor(...) self.vertexColor = { ... } end
 function Widget:SetEnabled(on) self.enabled = on end
 function Widget:EnableKeyboard(on) self.keyboard = on end
 function Widget:Raise() self.raised = true end
@@ -104,6 +106,7 @@ function Widget:CreateFontString()
 end
 function Widget:CreateTexture() return NewWidget(self) end
 function Widget:Click()
+    assert(self.enabled ~= false, "clicking a disabled widget")
     if self.template == "UICheckButtonTemplate" then self:SetChecked(not self:GetChecked()) end
     self.scripts.OnClick(self)
 end
@@ -129,10 +132,30 @@ function CreateFrame(_, name, owner, template)
     return frame
 end
 
+GameTooltip = NewWidget()
+function GameTooltip:SetOwner(owner) self.target = owner end
+function GameTooltip:IsOwned(owner) return self:IsShown() and self.target == owner end
+GameTooltip:Hide()
+
+ColorPickerFrame = NewWidget()
+ColorPickerFrame:Hide()
+function ColorPickerFrame:SetColorRGB(r, g, b) self.r, self.g, self.b = r, g, b end
+function ColorPickerFrame:GetColorRGB() return self.r, self.g, self.b end
+function ColorPickerFrame:GetColorAlpha() return self.opacity end
+function ColorPickerFrame:SetupColorPickerAndShow(info)
+    self.swatchFunc, self.opacityFunc, self.cancelFunc = info.swatchFunc, info.opacityFunc, info.cancelFunc
+    self.previousValues = { r = info.r, g = info.g, b = info.b, a = info.opacity }
+    self.opacity = info.opacity
+    self:SetColorRGB(info.r, info.g, info.b)
+    self:Show()
+end
+
 local action = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
 local context = {}
 local keys = { "F1", "F2" }
 local savedBindings = 0
+local failSaveCount, failSetKey = 0, nil
+local inCombat = false
 C_KeyBindings = { GetBindingContextForAction = function(binding)
     assert(binding == action)
     return context
@@ -144,11 +167,19 @@ end
 function GetBindingText(key) return key end
 function GetBindingAction(key) return key == "F3" and "OTHER_ACTION" or "" end
 function GetCurrentBindingSet() return 1 end
-function SaveBindings(set) assert(set == 1); savedBindings = savedBindings + 1 end
+function SaveBindings(set)
+    assert(set == 1)
+    savedBindings = savedBindings + 1
+    if failSaveCount > 0 then
+        failSaveCount = failSaveCount - 1
+        return false
+    end
+end
 function SetBinding(key, binding, requestedContext)
     assert(requestedContext == context)
     if binding then
         assert(binding == action)
+        if key == failSetKey then return false end
         keys[#keys + 1] = key
     else
         for i, current in ipairs(keys) do
@@ -160,7 +191,7 @@ function SetBinding(key, binding, requestedContext)
     end
     return true
 end
-function InCombatLockdown() return false end
+function InCombatLockdown() return inCombat end
 function GetConvertedKeyOrButton(key) return key end
 function CreateKeyChordStringUsingMetaKeyState(key) return key end
 function IsKeyPressIgnoredForBinding() return false end
@@ -198,6 +229,24 @@ ST.OptimizeScreenshotQuality = Track("optimize")
 ST.RevertScreenshotQuality = Track("revert")
 SimpleTweaksSwing = { SetEnabled = Track("swingTimer"), SetPreview = Track("swingPreview") }
 SimpleTweaksFiveSec = { SetEnabled = Track("fiveSec"), SetPreview = Track("fiveSecPreview") }
+for method, field in pairs({
+    SetCircleSize = "CircleSize", SetBorderThickness = "BorderThickness", SetPie = "Pie",
+    SetSpark = "Spark", SetLineAlpha = "LineA", SetLineThickness = "LineThickness",
+    SetPlayerFrameAnchor = "AnchorPlayer",
+}) do
+    SimpleTweaksSwing[method] = function(value)
+        SimpleTweaksDB["swingTimer" .. field] = value
+        Track(method)(value)
+    end
+end
+for method, field in pairs({ SetCircleColor = "Circle", SetBorderColor = "Border", SetBackColor = "Back" }) do
+    SimpleTweaksSwing[method] = function(r, g, b, a)
+        local prefix = "swingTimer" .. field
+        SimpleTweaksDB[prefix .. "R"], SimpleTweaksDB[prefix .. "G"] = r, g
+        SimpleTweaksDB[prefix .. "B"], SimpleTweaksDB[prefix .. "A"] = b, a
+        Track(method)(r, g, b, a)
+    end
+end
 
 local toc = assert(io.open("SimpleTweaks.toc"))
 local settingsFiles = {
@@ -325,7 +374,7 @@ local expectedKeys = {
 }
 local pageTitles = {
     swing = "Schwungtimer", fiveSec = "5-Sekunden-Regel", farmHud = "FarmHUD",
-    loot = "Sofort plündern", screenshot = "Screenshot",
+    loot = "Sofort plündern", screenshot = "Screenshots und Forever Vistas",
 }
 local categories = {}
 for _, category in ipairs(ST.TweakRegistry.categories) do
@@ -415,93 +464,316 @@ search:Fire("OnEscapePressed")
 AssertVisible(expectedKeys)
 assert(scroll.offset == 130 and search.Instructions:IsShown())
 
-local pageButtons, pages, closeButtons = {}, {}, {}
+local function SortPageRows(page)
+    local rows = {}
+    local bottom = 0
+    for _, frame in ipairs(frames) do
+        if frame.owner == page and frame.points.TOPLEFT then
+            local top = -frame.points.TOPLEFT[3]
+            assert(top > bottom and frame.height > 0)
+            bottom = top + frame.height
+            assert(bottom < page.height)
+            rows[#rows + 1] = frame
+        end
+    end
+    return rows
+end
+
+local function PageRow(page, label)
+    for _, row in ipairs(SortPageRows(page)) do
+        for _, region in ipairs(row.fontStrings) do
+            if region.text == label then return row end
+        end
+    end
+    error(label)
+end
+
+local function PageControl(page, label)
+    for _, frame in ipairs(frames) do
+        if frame.owner and frame.owner.owner == page
+            and (frame.text == label or frame.Text and frame.Text.text == label) then
+            return frame
+        end
+    end
+    error(label)
+end
+
+local pageButtons = {}
+local close = Control(window, nil)
+assert(close.template == "UIPanelCloseButtonDefaultAnchors" and close:GetFrameLevel() > window:GetFrameLevel())
 for _, frame in ipairs(frames) do
     if frame.owner and frame.owner.owner == list and frame.text == "Einstellungen" then
         assert(frame.width == 108 and frame.height == 22)
         assert(frame.point[1] == "TOPRIGHT" and frame.point[2] == -8 and frame.point[3] == -6)
         pageButtons[frame.owner] = frame
-    elseif frame.owner == UIParent and frame.title and frame ~= window then
-        pages[frame.title] = frame
-    elseif frame.template == "UIPanelCloseButtonDefaultAnchors" then
-        closeButtons[frame.owner] = frame
-        assert(frame:GetFrameLevel() > frame.owner:GetFrameLevel())
     end
 end
+local back = Control(pane, "Zurück")
+assert(back.template == "GameMenuButtonTemplate" and not back:IsShown())
+
+local pages = {}
+local function EnterPage(key, title)
+    local button = assert(pageButtons[ST.optionChecks[key].owner])
+    assert(button.owner:IsShown())
+    button:Click()
+    assert(back:IsShown() and not search:IsShown() and Region(pane, title):IsShown())
+    AssertVisible({})
+    local page
+    for _, frame in ipairs(frames) do
+        assert(frame.owner ~= UIParent or not frame.title or frame == window, "separate configuration window")
+        if frame.owner == list and frame:IsShown() then
+            assert(not page, "multiple settings pages visible")
+            page = frame
+        end
+    end
+    assert(page and #SortPageRows(page) >= 2)
+    assert(list.height == math.max(scroll.height, page.height) and scroll.offset == 0)
+    if pages[key] then assert(page == pages[key], "page is reused") end
+    pages[key] = page
+    return page
+end
+
 for _, entry in ipairs(entries) do
     local button = pageButtons[ST.optionChecks[entry.key].owner]
     if not entry.page then
         assert(not button)
     else
-        local popup = assert(pages[pageTitles[entry.page]])
-        assert(button and not popup:IsShown())
-        button:Click()
-        assert(popup:IsShown() and popup.raised and popup.strata == "FULLSCREEN")
+        local page = EnterPage(entry.key, pageTitles[entry.page])
         if entry.page == "swing" or entry.page == "fiveSec" then
-            assert(calls[#calls][1] == entry.page .. "Preview" and calls[#calls][3] == true)
+            assert(calls[#calls][1] == entry.page .. "Preview" and calls[#calls][3] == true and scroll.scrollRange > 0)
         end
-        button:Click()
-        assert(not popup:IsShown())
+        back:Click()
+        assert(not page:IsShown() and not back:IsShown() and search:IsShown() and scroll.offset == 130)
         if entry.page == "swing" or entry.page == "fiveSec" then
             assert(calls[#calls][1] == entry.page .. "Preview" and calls[#calls][3] == false)
         end
     end
 end
 
-local farm = pages.FarmHUD
-pageButtons[ST.optionChecks.farmHud.owner]:Click()
-Control(farm, "Karte mit Blickrichtung drehen"):Click()
-assert(SimpleTweaksDB.farmHudRotate and calls[#calls][1] == "farmHudOptions")
-Control(farm, "Blaue Questbereiche anzeigen"):Click()
-assert(not SimpleTweaksDB.farmHudQuestBlobs and calls[#calls][1] == "farmHudOptions")
-Control(farm, "Groß"):Click()
-assert(SimpleTweaksDB.farmHudSize == 560 and calls[#calls][1] == "farmHudOptions")
-closeButtons[farm]:Click()
-assert(not farm:IsShown())
+nav[2]:Click()
+search:SetText("  E  ")
+assert(scroll.scrollRange >= 75)
+scroll:SetVerticalScroll(75)
+local matchingRows = {}
+for _, key in ipairs(expectedKeys) do
+    if ST.optionChecks[key].owner:IsShown() then matchingRows[#matchingRows + 1] = key end
+end
+local swing = EnterPage("swingTimer", "Schwungtimer")
+scroll:SetVerticalScroll(scroll.scrollRange)
+assert(scroll.offset > 0)
+back:Click()
+assert(nav[2].selected and search:GetText() == "  E  " and scroll.offset == 75 and Region(pane, "Suchergebnisse"):IsShown())
+AssertVisible(matchingRows)
+search.clearButton:Click()
+assert(scroll.offset == 0 and Region(pane, "Oberfläche"):IsShown())
 
-local loot = pages["Sofort plündern"]
-pageButtons[ST.optionChecks.instantLoot.owner]:Click()
-Control(loot, "Lootfenster anzeigen"):Click()
+nav[3]:Click()
+EnterPage("swingTimer", "Schwungtimer")
+for _, label in ipairs({ "Live-Vorschau", "Kreisanzeige", "Farben und Deckkraft", "Radiuslinie", "Position" }) do
+    PageRow(swing, label)
+end
+local function ChangeTimerNumber(page, label, direction)
+    Control(PageRow(page, label), direction):Click()
+end
+ChangeTimerNumber(swing, "Größe", "+")
+assert(SimpleTweaksDB.swingTimerCircleSize == 12 and calls[#calls][1] == "SetCircleSize")
+PageControl(swing, "Zunehmend"):Click()
+assert(SimpleTweaksDB.swingTimerPie == "fill" and calls[#calls][1] == "SetPie")
+PageControl(swing, "Abnehmend"):Click()
+assert(SimpleTweaksDB.swingTimerPie == "drain" and calls[#calls][1] == "SetPie")
+PageControl(swing, "Funke"):Click()
+assert(SimpleTweaksDB.swingTimerSpark and calls[#calls][1] == "SetSpark")
+ChangeTimerNumber(swing, "Randdicke", "+")
+assert(SimpleTweaksDB.swingTimerBorderThickness == 2 and calls[#calls][1] == "SetBorderThickness")
+ChangeTimerNumber(swing, "Deckkraft der Linie", "-")
+assert(SimpleTweaksDB.swingTimerLineA == 0.95 and calls[#calls][1] == "SetLineAlpha")
+ChangeTimerNumber(swing, "Liniendicke", "+")
+assert(SimpleTweaksDB.swingTimerLineThickness == 2 and calls[#calls][1] == "SetLineThickness")
+PageControl(swing, "Am Levelkreis des Spielerfensters verankern"):Click()
+assert(SimpleTweaksDB.swingTimerAnchorPlayer and calls[#calls][1] == "SetPlayerFrameAnchor")
+
+local swatchFields = {
+    { "Füllfarbe und Deckkraft", "Fill color and opacity", "Circle", "SetCircleColor" },
+    { "Randfarbe und Deckkraft", "Border color and opacity", "Border", "SetBorderColor" },
+    { "Hintergrundfarbe und Deckkraft", "Background color and opacity", "Back", "SetBackColor" },
+}
+for _, swatch in ipairs(swatchFields) do
+    local button = Control(PageRow(swing, swatch[1]), "")
+    button:Fire("OnEnter")
+    assert(GameTooltip:IsOwned(button) and GameTooltip:GetText() == swatch[1])
+    button:Click()
+    assert(ColorPickerFrame:IsShown() and ColorPickerFrame.raised)
+    ColorPickerFrame:SetColorRGB(0.2, 0.3, 0.4)
+    ColorPickerFrame.opacity = 0.5
+    ColorPickerFrame.opacityFunc()
+    assert(calls[#calls][1] == swatch[4] and SimpleTweaksDB["swingTimer" .. swatch[3] .. "A"] == 0.5)
+end
+local previousCalls = #calls
+dropdown.choices[2].select("enUS")
+assert(back:GetText() == "Back" and GameTooltip:GetText() == swatchFields[3][2])
+assert(Region(pane, "Swing timer"):IsShown() and #calls == previousCalls and swing:IsShown())
+for _, label in ipairs({ "Live preview", "Circle display", "Colors and opacity", "Radius line", "Position",
+    "Size", "Fill direction", "Border thickness", "Line opacity", "Line thickness" }) do PageRow(swing, label) end
+for _, label in ipairs({ "Filling", "Draining", "Spark", "Anchor to the player frame's level circle" }) do PageControl(swing, label) end
+for _, swatch in ipairs(swatchFields) do PageRow(swing, swatch[2]) end
+dropdown.choices[1].select("deDE")
+nav[3]:Click()
+assert(not swing:IsShown() and not ColorPickerFrame:IsShown() and not GameTooltip:IsShown())
+assert(calls[#calls][1] == "swingPreview" and calls[#calls][3] == false)
+previousCalls = #calls
+ColorPickerFrame.swatchFunc()
+assert(#calls == previousCalls, "hidden page's picker callback is inert")
+local five = EnterPage("fiveSec", "5-Sekunden-Regel")
+assert(calls[#calls][1] == "fiveSecPreview" and calls[#calls][3] == true)
+assert(not pcall(PageRow, five, "Position"))
+ChangeTimerNumber(five, "Größe", "+")
+assert(SimpleTweaksDB.fiveSecCircleSize == 12)
+PageControl(five, "Zunehmend"):Click()
+assert(SimpleTweaksDB.fiveSecPie == "fill")
+PageControl(five, "Funke"):Click()
+assert(SimpleTweaksDB.fiveSecSpark)
+ChangeTimerNumber(five, "Randdicke", "+")
+ChangeTimerNumber(five, "Deckkraft der Linie", "-")
+ChangeTimerNumber(five, "Liniendicke", "+")
+assert(SimpleTweaksDB.fiveSecBorderThickness == 2 and SimpleTweaksDB.fiveSecLineA == 0.95 and SimpleTweaksDB.fiveSecLineThickness == 2)
+
+local fill = Control(PageRow(five, swatchFields[1][1]), "")
+local originalRed, originalAlpha = SimpleTweaksDB.fiveSecCircleR, SimpleTweaksDB.fiveSecCircleA
+fill:Click()
+ColorPickerFrame:SetColorRGB(0, 0, 0)
+ColorPickerFrame.opacity = 0
+ColorPickerFrame.swatchFunc()
+assert(SimpleTweaksDB.fiveSecCircleR == 0 and SimpleTweaksDB.fiveSecCircleA == 0)
+ColorPickerFrame.cancelFunc(ColorPickerFrame.previousValues)
+assert(SimpleTweaksDB.fiveSecCircleR == originalRed and SimpleTweaksDB.fiveSecCircleA == originalAlpha)
+dropdown.choices[2].select("enUS")
+assert(Region(pane, "Five-second rule"):IsShown() and five:IsShown())
+PageRow(five, "Live preview")
+dropdown.choices[1].select("deDE")
+close:Click()
+assert(not window:IsShown() and not five:IsShown() and not ColorPickerFrame:IsShown())
+assert(calls[#calls][1] == "fiveSecPreview" and calls[#calls][3] == false)
+SlashCmdList.SIMPLETWEAKS("optionen")
+assert(Region(pane, "Kampf"):IsShown() and not back:IsShown())
+
+nav[4]:Click()
+local farm = EnterPage("farmHud", "FarmHUD")
+PageRow(farm, "Minimap-Projektion")
+PageControl(farm, "Karte mit Blickrichtung drehen"):Click()
+assert(SimpleTweaksDB.farmHudRotate and calls[#calls][1] == "farmHudOptions")
+PageControl(farm, "Blaue Questbereiche anzeigen"):Click()
+assert(not SimpleTweaksDB.farmHudQuestBlobs and calls[#calls][1] == "farmHudOptions")
+PageControl(farm, "Groß"):Click()
+assert(SimpleTweaksDB.farmHudSize == 560 and calls[#calls][1] == "farmHudOptions")
+dropdown.choices[2].select("enUS")
+PageRow(farm, "Minimap projection")
+for _, label in ipairs({ "Rotate the map with your facing", "Show blue quest areas", "Small", "Medium", "Large" }) do
+    PageControl(farm, label)
+end
+assert(farm:IsShown() and PageControl(farm, "Large").selected)
+dropdown.choices[1].select("deDE")
+back:Click()
+
+local loot = EnterPage("instantLoot", "Sofort plündern")
+PageRow(loot, "Beuteanzeige")
+PageControl(loot, "Lootfenster anzeigen"):Click()
 assert(not SimpleTweaksDB.lootReceiptEnabled and calls[#calls][1] == "lootReceiptEnabled" and calls[#calls][2] == false)
 assert(messages[#messages]:find("Einstellung geändert.", 1, true))
-closeButtons[loot]:Click()
+dropdown.choices[2].select("enUS")
+assert(Region(pane, "Instant loot"):IsShown())
+PageRow(loot, "Loot display")
+assert(not PageControl(loot, "Show loot receipt"):GetChecked())
+dropdown.choices[1].select("deDE")
+nav[5]:Click()
+assert(not loot:IsShown() and Region(pane, "Screenshots"):IsShown())
 
-local screenshot = pages.Screenshot
-pageButtons[ST.optionChecks.hideInterfaceScreenshot.owner]:Click()
-local captureKey = Control(screenshot, "Tastenkürzel: F1")
+local screenshot = EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
+for _, label in ipairs({ "Tastenbelegung", "Bildqualität", "Forever Vistas" }) do PageRow(screenshot, label) end
+local captureKey = PageControl(screenshot, "Tastenkürzel: F1")
 local listener
 for _, frame in ipairs(frames) do
     if frame.owner == screenshot and frame.events.UPDATE_BINDINGS then listener = frame end
 end
-assert(listener and not listener.keyboard)
+assert(listener and not listener.keyboard and listener.events.PLAYER_REGEN_DISABLED and listener.events.PLAYER_REGEN_ENABLED)
+inCombat = true
 captureKey:Click()
-assert(listener.keyboard)
-listener.scripts.OnKeyDown(listener, "F3")
+assert(not listener.keyboard and captureKey:GetText() == ST.GetUIString("binding.combat"))
+inCombat = false
+listener:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+assert(captureKey:GetText() == "Tastenkürzel: F1")
+captureKey:Click()
+assert(listener.keyboard and captureKey:GetText() == ST.GetUIString("binding.listening"))
+listener:Fire("OnKeyDown", "F3")
 assert(listener.keyboard and keys[1] == "F1" and savedBindings == 0)
-listener.scripts.OnKeyDown(listener, "F4")
+assert(captureKey:GetText() == ST.GetUIString("binding.conflict"))
+dropdown.choices[2].select("enUS")
+assert(back:GetText() == "Back" and Region(pane, "Screenshots and Forever Vistas"):IsShown())
+assert(screenshot:IsShown() and listener.keyboard and captureKey:GetText() == "Key already in use. Choose another key or press Esc.")
+for _, label in ipairs({ "Key binding", "Image quality", "Forever Vistas" }) do PageRow(screenshot, label) end
+for _, label in ipairs({ "Enable Forever Vistas Capture", "Open last 5 Vistas", "Optimize screenshot quality",
+    "Restore original settings" }) do PageControl(screenshot, label) end
+dropdown.choices[1].select("deDE")
+listener:Fire("OnKeyDown", "F4")
 assert(not listener.keyboard and keys[1] == "F4" and keys[2] == "F2" and savedBindings == 1)
 assert(captureKey.text == "Tastenkürzel: F4")
-Control(screenshot, "FV Capture Funktionalität nutzen"):Click()
+failSaveCount = 1
+captureKey:Click()
+listener:Fire("OnKeyDown", "F5")
+assert(listener.keyboard and keys[1] == "F4" and keys[2] == "F2" and savedBindings == 3)
+assert(captureKey:GetText() == ST.GetUIString("binding.saveFailed"))
+listener:Fire("OnKeyDown", "ESCAPE")
+assert(not listener.keyboard and not listener.scripts.OnKeyDown and captureKey:GetText() == "Tastenkürzel: F4")
+
+failSaveCount, failSetKey = 1, "F4"
+captureKey:Click()
+listener:Fire("OnKeyDown", "F6")
+assert(not listener.keyboard and captureKey:GetText() == ST.GetUIString("binding.restoreFailed"))
+failSetKey = nil
+keys = {}
+listener:Fire("OnEvent", "UPDATE_BINDINGS")
+assert(captureKey:GetText() == "Tastenkürzel: Nicht belegt")
+keys = { "F4", "F2" }
+listener:Fire("OnEvent", "UPDATE_BINDINGS")
+captureKey:Click()
+inCombat = true
+listener:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+assert(not listener.keyboard and not listener.scripts.OnKeyDown)
+inCombat = false
+PageControl(screenshot, "Forever Vistas Capture aktivieren"):Click()
 assert(SimpleTweaksDB.fvCaptureEnabled)
-Control(screenshot, "Screenshot-Qualität optimieren"):Click()
+local optimize = PageControl(screenshot, "Screenshot-Qualität optimieren")
+local revert = PageControl(screenshot, "Originale Einstellungen wiederherstellen")
+assert(not revert.enabled)
+optimize:Click()
 assert(calls[#calls][1] == "optimize")
 SimpleTweaksDB.screenshotQualityBackup = { format = "jpg", quality = "8" }
-Control(screenshot, "Screenshot-Qualität optimieren"):Click()
-local revert = Control(screenshot, "Originale Einstellungen wiederherstellen")
+optimize:Click()
 assert(revert.enabled)
 revert:Click()
 assert(calls[#calls][1] == "revert")
-Control(screenshot, "Letzte 5 Vistas öffnen"):Click()
-assert(not screenshot:IsShown() and calls[#calls][1] == "history" and calls[#calls][2] == window)
-pageButtons[ST.optionChecks.hideInterfaceScreenshot.owner]:Click()
 captureKey:Click()
-local swing = pages.Schwungtimer
-pageButtons[ST.optionChecks.swingTimer.owner]:Click()
-closeButtons[window]:Click()
-assert(not window:IsShown() and not screenshot:IsShown() and not listener.keyboard)
-assert(swing:IsShown() and calls[#calls][1] == "swingPreview" and calls[#calls][3] == true)
-closeButtons[swing]:Click()
-assert(calls[#calls][1] == "swingPreview" and calls[#calls][3] == false)
+PageControl(screenshot, "Letzte 5 Vistas öffnen"):Click()
+assert(screenshot:IsShown() and not listener.keyboard and calls[#calls][1] == "history" and calls[#calls][2] == window)
+
+local function AssertCaptureStopped()
+    assert(not screenshot:IsShown() and not listener.keyboard and not listener.scripts.OnKeyDown and not next(listener.events))
+    assert(captureKey:GetText() == "Tastenkürzel: F4")
+end
+captureKey:Click()
+back:Click()
+AssertCaptureStopped()
+EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
+captureKey:Click()
+nav[3]:Click()
+AssertCaptureStopped()
+assert(nav[3].selected and Region(pane, "Kampf"):IsShown())
+
+nav[5]:Click()
+EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
+captureKey:Click()
+close:Click()
+AssertCaptureStopped()
+assert(not window:IsShown() and not back:IsShown())
 
 SlashCmdList.SIMPLETWEAKS("optionen")
 nav[4]:Click()
@@ -548,4 +820,4 @@ SlashCmdList.SIMPLETWEAKS("makros aus")
 assert(not SimpleTweaksDB.hideMacroNames and not ST.optionChecks.hideMacroNames:GetChecked())
 assert(messages[#messages]:find("Makronamen wiederhergestellt.", 1, true))
 
-print("native settings layout, registry, categories, global search, scrolling, locales, callbacks, popups, bindings, and slash commands passed")
+print("native settings layout, registry, search, integrated pages, navigation, locales, previews, bindings, and slash commands passed")

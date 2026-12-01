@@ -14,17 +14,27 @@ Players open settings during a game session to find a tweak, check or change its
 | Native buttons and checkboxes | Inherit the client's interaction states and keep a toggle visually distinct from opening a configuration page. |
 | Tight label and description pairs, with space between categories | Keep the explanation with its checkbox. A wider gap and a gold heading mark the next group. |
 | Two inset columns | Keep categories and language visible while the tweak list scrolls. A thin bronze border separates the two tasks. |
-| Native feedback and no added motion | A checkmark or the opening of a configuration panel already confirms the action. |
+| Native feedback and no added motion | Checkmarks and page changes confirm actions. The timer preview uses the existing timer motion. |
 
 `SimpleTweaksUI.lua` uses `DefaultPanelTemplate` where available. Its `BackdropTemplate` fallback and the column insets use the built-in white texture and tooltip border. Close buttons use `UIPanelCloseButtonDefaultAnchors`. Rows use `UICheckButtonTemplate`, and navigation and settings use `GameMenuButtonTemplate` with `GameFontNormalSmall`. The selected category keeps the button's native highlight. All visuals come from the client.
 
-## Phase 2 settings window
+## Settings window
 
 The 780 × 540 UI-unit window has a 170-unit sidebar. It opens on **Alle Tweaks** on the first visit. The sidebar lists the four categories and keeps the language selector at the bottom. The right pane keeps its heading and search field fixed and uses `UIPanelScrollFrameTemplate` for the list.
 
-**Alle Tweaks** and search results group their rows under category headings. A single category uses the pane heading and shows only its own rows. Each row pairs a native checkbox and a short description, with an **Einstellungen** button at the right for the tweaks that have configuration popups.
+**Alle Tweaks** and search results group their rows under category headings. A single category uses the pane heading and shows only its own rows. Each row pairs a native checkbox and a short description, with an **Einstellungen** button at the right for tweaks with settings pages.
 
 The search field uses `SearchBoxTemplate` and preserves its native clear button. `InputBoxTemplate` is the fallback. Search checks the localized name and description in every category. It trims surrounding whitespace and ignores letter case, including German umlauts. Clearing the query restores the selected category and its previous scroll position. Choosing a different category clears the query and starts that category at the top. A localized message appears when nothing matches.
+
+## Phase 3 settings pages
+
+The swing timer, five-second rule, FarmHUD, instant loot, and screenshots each have a settings page. A row’s settings button replaces the list in the right pane with that page. The sidebar stays visible, and the pane heading and native **Zurück** button stay fixed above the same scroll frame. The page starts at the top.
+
+**Zurück** returns to the selected category with the exact search text and scroll offset from before the page opened. Clicking a sidebar category from a page clears the search and opens the chosen category at the top. Closing the window returns it to its previous list state for the next open.
+
+Pages are built on first use and reused. The layout stacks native sections and control rows, advancing the scroll height from each row’s height. Labels and controls share a horizontal grid. The timer builder places the live preview first, then groups circle, color and opacity, and radius-line controls. The swing timer also has a position section for its player-frame anchor.
+
+The screenshot page has separate sections for the shortcut, image quality, and Forever Vistas. Opening Vista history stops shortcut capture and invokes the existing history utility alongside the main window. The history and capture-code utility windows remain available outside the settings route.
 
 ### Architecture
 
@@ -33,32 +43,30 @@ The search field uses `SearchBoxTemplate` and preserves its native clear button.
 | `SimpleTweaksLocalization.lua` | German and English strings, active locale, and preference changes. |
 | `SimpleTweaksUI.lua` | Native frame, input, scroll, dropdown, button, and checkbox constructors. Callers own most layout and events. |
 | `SimpleTweaksRegistry.lua` | Ordered categories and tweak entries with a label, description, and optional configuration page. |
-| `SimpleTweaksOptions.lua` | Search and category state, generated rows, existing configuration popups, slash routing, and toggle dispatch. |
+| `SimpleTweaksOptions.lua` | List and settings-page routes, sequential page layout, page entry and exit, slash routing, and toggle dispatch. |
 | `SimpleTweaks.lua` and `SimpleTweaksEvents.lua` | Saved defaults and locale initialization when the addon's saved variables load. |
 
 ### Registry
 
 Categories have an `id` and a localization `label` key. A tweak entry has its existing `SimpleTweaksDB` `key`, a `category` ID, localized `label` and `description` keys, and an optional `page` ID. Category order comes from the registry, as does the order of the tweaks within a category. The renderer creates the row frames once and recomputes their positions and scroll range from the visible list. Adding a tweak to the list requires a registry entry and its translations. The renderer has no per-tweak coordinates.
 
-Page IDs point to the existing swing timer, five-second rule, FarmHUD, instant loot, and screenshot configuration popups. Controls found only inside these popups continue to use their existing setting keys and handlers.
+Page IDs point to the integrated page builders. Each builder receives a frame under the shared scroll child and defines entry behavior to refresh saved values. A builder can also define exit behavior for temporary UI state. Timer pages start and stop their existing preview on entry and exit. Leaving the screenshot page disables its key handler and unregisters its binding and combat event listeners. Timer pages close the native color picker on exit when they still own its active callbacks.
 
 ### Localization
 
 Choose **Deutsch** or **English** at the bottom of the sidebar. The Classic `WowStyle1DropdownTemplate` supplies the menu. If the client exposes only `UIDropDownMenuTemplate` and its APIs, the selector uses those. If neither dropdown is available, a native button cycles the available choices.
 
-The selector writes `SimpleTweaksDB.uiLanguage`. German (`deDE`) is the default on every client and the fallback for invalid saved values. The open main window updates in place, including the heading, row descriptions, settings buttons, search matches, and empty state. A language change keeps the selected category and search text.
+The selector writes `SimpleTweaksDB.uiLanguage`. German (`deDE`) is the default on every client and the fallback for invalid saved values. The open window updates in place. The list recalculates search matches, while a settings page updates its heading, sections, labels, tooltips, and shortcut status without leaving that page. Switching languages keeps the selected category, search text, and active settings page.
 
-`GetUIString` falls back to German when the English entry is absent. Fully unknown keys return an explicit caller-supplied fallback or the key itself. Option-change feedback follows the selected language. Configuration popup text, binding display names, slash help, and messages from individual gameplay modules retain their existing copy.
+`GetUIString` falls back to German when the English entry is absent. Fully unknown keys return an explicit caller-supplied fallback or the key itself. Option-change feedback follows the selected language. Blizzard supplies key names and native color picker text in the client language. Slash help, gameplay messages, and the separate Vista history and copy utilities retain their existing copy.
 
 ### Behavior to preserve
 
 - The addon compartment and `/tweaks` open the current settings window. Existing slash subcommands and their accepted arguments stay as they were.
 - A toggle writes the existing key and invokes its existing callback. The registry does not own defaults, migrations, or gameplay state.
-- The timer previews, FarmHUD controls, loot receipt control, and screenshot settings keep their current popup behavior and lifecycle.
+- Timer preview and Edit Mode placement continue to call the existing timer APIs. FarmHUD, the loot receipt, and the screenshot quality controls use their existing callbacks.
 - The screenshot binding keeps the same WoW action ID, conflict checks, combat restriction, alternate shortcuts, and rollback path. The current binding IDs and saved position, timer, and capture data formats stay in place.
 
-## Phase 3 and client checks
+## Client checks
 
-Phase 3 can move the configuration pages into the content pane. Keep a direct route back to the enclosing category. Move each page separately and preserve its preview and key-capture cleanup when the page is left.
-
-In WoW Forever, check that labels and descriptions fit at different UI scales, that the scroll child clips and responds to the wheel and scrollbar, and that the language menu opens above the panel. Check both locales, the search clear button and Escape, all five popup layers, and screenshot key capture in and out of combat. The Lua regression covers the script wiring and saves, category and search states, row placement, and scrollbar offsets. It does not render FrameXML.
+In WoW Forever, check text fit at different UI scales, mouse wheel and scrollbar input, native color picker placement, and preview clipping while scrolling. Check both locales with a page open. Check screenshot key capture in and out of combat, and confirm the timers and loot receipt still move in Edit Mode. The Lua regression exercises route restoration, page layout, callbacks, localized controls and binding states, and preview and key-capture cleanup. It does not render FrameXML.
