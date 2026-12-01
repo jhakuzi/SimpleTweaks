@@ -32,24 +32,17 @@ local RECEIPT_DURATION = 4
 local RECEIPT_CAPTURE_GRACE = 1.5
 local RECEIPT_ROW_HEIGHT = 30
 local RECEIPT_ROW_STEP = 34
-local RECEIPT_VERTICAL_PADDING = 24
+local RECEIPT_PADDING = 10
 -- Die oberen Panel-Atlanten enthalten die Titelleiste. Die gespiegelte Unterkante hat nur den Rahmen.
 local RECEIPT_BORDER = {
-    TopLeftCorner = { atlas = "UI-Frame-Metal-CornerBottomLeft", flipVertical = true },
-    TopRightCorner = { atlas = "UI-Frame-Metal-CornerBottomRight", flipVertical = true },
+    TopLeftCorner = { atlas = "UI-Frame-Metal-CornerBottomLeft", cropCorner = true, flipVertical = true },
+    TopRightCorner = { atlas = "UI-Frame-Metal-CornerBottomRight", cropCorner = true, flipVertical = true },
     TopEdge = { atlas = "_UI-Frame-Metal-EdgeBottom", flipVertical = true },
-    BottomLeftCorner = { atlas = "UI-Frame-Metal-CornerBottomLeft" },
-    BottomRightCorner = { atlas = "UI-Frame-Metal-CornerBottomRight" },
+    BottomLeftCorner = { atlas = "UI-Frame-Metal-CornerBottomLeft", cropCorner = true },
+    BottomRightCorner = { atlas = "UI-Frame-Metal-CornerBottomRight", cropCorner = true },
     BottomEdge = { atlas = "_UI-Frame-Metal-EdgeBottom" },
     LeftEdge = { atlas = "!UI-Frame-Metal-EdgeLeft" },
     RightEdge = { atlas = "!UI-Frame-Metal-EdgeRight" },
-    setupPieceVisualsFunction = function(_, texture, _, style)
-        local atlas = C_Texture.GetAtlasInfo(style.atlas)
-        texture:SetHorizTile(atlas.tilesHorizontally or false)
-        texture:SetVertTile(atlas.tilesVertically or false)
-        texture:SetTexCoord(0, 1, style.flipVertical and 1 or 0, style.flipVertical and 0 or 1)
-        texture:SetAtlas(style.atlas, true)
-    end,
 }
 
 local function IsEditModeActive()
@@ -102,34 +95,63 @@ end
 
 local function ApplyReceiptBorder(panel)
     if not NineSliceUtil or not C_Texture or not C_Texture.GetAtlasInfo then
-        return false
+        return
     end
+    local atlases = {}
     for _, piece in pairs(RECEIPT_BORDER) do
-        if type(piece) == "table" and not C_Texture.GetAtlasInfo(piece.atlas) then
-            return false
+        local atlas = atlases[piece.atlas] or C_Texture.GetAtlasInfo(piece.atlas)
+        if not atlas or (piece.cropCorner and not (atlas.file or atlas.filename)) then
+            return
+        end
+        atlases[piece.atlas] = atlas
+    end
+    local left = atlases[RECEIPT_BORDER.LeftEdge.atlas].width
+    local right = atlases[RECEIPT_BORDER.RightEdge.atlas].width
+    local edgeHeight = atlases[RECEIPT_BORDER.BottomEdge.atlas].height
+    local layout = {}
+    for name, piece in pairs(RECEIPT_BORDER) do
+        layout[name] = piece
+    end
+    layout.setupPieceVisualsFunction = function(_, texture, _, style)
+        local atlas = atlases[style.atlas]
+        if style.cropCorner then
+            -- Nur das Ende mit der Ecke behalten. Der Mittelteil kommt aus der Seitenkante.
+            local height = math.min(atlas.height, edgeHeight + RECEIPT_PADDING)
+            local bottom = atlas.bottomTexCoord
+            local top = bottom - (bottom - atlas.topTexCoord) * height / atlas.height
+            texture:SetTexture(atlas.file or atlas.filename)
+            if style.flipVertical then
+                top, bottom = bottom, top
+            end
+            texture:SetTexCoord(atlas.leftTexCoord, atlas.rightTexCoord, top, bottom)
+            texture:SetSize(atlas.width, height)
+        else
+            texture:SetHorizTile(atlas.tilesHorizontally or false)
+            texture:SetVertTile(atlas.tilesVertically or false)
+            texture:SetTexCoord(0, 1, style.flipVertical and 1 or 0, style.flipVertical and 0 or 1)
+            texture:SetAtlas(style.atlas, true)
         end
     end
-    local left = C_Texture.GetAtlasInfo(RECEIPT_BORDER.BottomLeftCorner.atlas)
-    local right = C_Texture.GetAtlasInfo(RECEIPT_BORDER.BottomRightCorner.atlas)
-    panel.minHeight = 2 * math.max(left.height, right.height) + 2
-    NineSliceUtil.ApplyLayout(panel, RECEIPT_BORDER)
+    NineSliceUtil.ApplyLayout(panel, layout)
+
     local background = panel:CreateTexture(nil, "BACKGROUND")
-    background:SetPoint("TOPLEFT", panel, "TOPLEFT", 5, -5)
-    background:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -5, 5)
+    background:SetPoint("LEFT", panel.LeftEdge, "RIGHT", -2, 0)
+    background:SetPoint("RIGHT", panel.RightEdge, "LEFT", 2, 0)
+    background:SetPoint("TOP", panel.TopEdge, "BOTTOM", 0, 2)
+    background:SetPoint("BOTTOM", panel.BottomEdge, "TOP", 0, -2)
     background:SetColorTexture(0.06, 0.045, 0.03, 0.65)
-    return true
+    return left, right, edgeHeight
 end
 
 local function SizeReceipt(panel, rowCount)
     local contentHeight = RECEIPT_ROW_HEIGHT + (rowCount - 1) * RECEIPT_ROW_STEP
-    panel.content:SetHeight(contentHeight)
-    panel:SetHeight(math.max(panel.minHeight, contentHeight + RECEIPT_VERTICAL_PADDING))
+    panel:SetHeight(contentHeight + 2 * panel.contentInsetY)
 end
 
 local function CreateReceipt()
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    panel.minHeight = 0
-    if not ApplyReceiptBorder(panel) then
+    local left, right, edgeHeight = ApplyReceiptBorder(panel)
+    if not left then
         panel:SetBackdrop({
             bgFile = "Interface/Tooltips/UI-Tooltip-Background",
             edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
@@ -140,6 +162,7 @@ local function CreateReceipt()
         })
         panel:SetBackdropColor(0.06, 0.045, 0.03, 0.65)
         panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+        left, right, edgeHeight = 8, 8, 8
     end
     panel:SetWidth(264)
     ApplyReceiptPosition(panel)
@@ -155,21 +178,24 @@ local function CreateReceipt()
         self:StartMoving()
     end)
     panel:SetScript("OnDragStop", StopReceiptDrag)
+    panel.contentInsetY = edgeHeight + RECEIPT_PADDING
     panel.content = CreateFrame("Frame", nil, panel)
-    panel.content:SetWidth(230)
-    panel.content:SetPoint("LEFT", panel, "LEFT", 18, 0)
+    panel.content:SetPoint("TOPLEFT", panel, "TOPLEFT", left + RECEIPT_PADDING, -panel.contentInsetY)
+    panel.content:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -right - RECEIPT_PADDING, panel.contentInsetY)
     panel.rows = {}
     for index = 1, MAX_VISIBLE_ROWS + 1 do
         local row = CreateFrame("Frame", nil, panel.content)
-        row:SetSize(230, RECEIPT_ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -(index - 1) * RECEIPT_ROW_STEP)
+        local offset = -(index - 1) * RECEIPT_ROW_STEP
+        row:SetHeight(RECEIPT_ROW_HEIGHT)
+        row:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, offset)
+        row:SetPoint("TOPRIGHT", panel.content, "TOPRIGHT", 0, offset)
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(28, 28)
         row.icon:SetPoint("LEFT")
         row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-        row.text:SetWidth(186)
+        row.text:SetPoint("RIGHT", row, "RIGHT")
         row.text:SetJustifyH("LEFT")
         row.text:SetWordWrap(false)
         panel.rows[index] = row
