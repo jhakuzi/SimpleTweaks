@@ -85,3 +85,102 @@ function UI.CreateCheckbox(parent, text)
     check.Text:SetTextColor(0.9, 0.79, 0.61)
     return check
 end
+
+function UI.CreateInset(parent)
+    local inset = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    inset:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    inset:SetBackdropColor(0.08, 0.06, 0.045, 0.97)
+    inset:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.9)
+    return inset
+end
+
+function UI.CreateSearchBox(parent, name)
+    local ok, box = pcall(CreateFrame, "EditBox", name, parent, "SearchBoxTemplate")
+    if not ok or not box then
+        box = CreateFrame("EditBox", name, parent, "InputBoxTemplate")
+    end
+    box:SetAutoFocus(false)
+    box:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+    end)
+    box:SetScript("OnEnterPressed", box.ClearFocus)
+    return box
+end
+
+function UI.CreateScrollFrame(parent, name, width, height, step)
+    local frame = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
+    frame:SetSize(width, height)
+    frame:EnableMouseWheel(true)
+    frame.ScrollBar.scrollStep = step
+
+    local content = CreateFrame("Frame", nil, frame)
+    content:SetSize(width, height)
+    content:SetPoint("TOPLEFT", frame, "TOPLEFT")
+    frame:SetScrollChild(content)
+    return frame, content
+end
+
+function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)
+    local function IsSelected(value)
+        return getValue() == value
+    end
+
+    local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    if ok and dropdown and dropdown.SetupMenu and dropdown.SignalUpdate and dropdown.CloseMenu then
+        dropdown:SetWidth(width)
+        dropdown:SetupMenu(function(_, menu)
+            for _, choice in ipairs(choices) do
+                menu:CreateRadio(choice.label, IsSelected, setValue, choice.value)
+            end
+        end)
+        dropdown:HookScript("OnHide", dropdown.CloseMenu)
+        return dropdown, function() dropdown:SignalUpdate() end
+    end
+    if ok and dropdown then dropdown:Hide() end
+
+    if UIDropDownMenu_Initialize and UIDropDownMenu_CreateInfo and UIDropDownMenu_AddButton
+        and UIDropDownMenu_SetWidth and UIDropDownMenu_SetText then
+        dropdown = CreateFrame("Frame", name, parent, "UIDropDownMenuTemplate")
+        UIDropDownMenu_SetWidth(dropdown, width - 32)
+        UIDropDownMenu_Initialize(dropdown, function(_, level)
+            for _, choice in ipairs(choices) do
+                local info = UIDropDownMenu_CreateInfo()
+                info.text = choice.label
+                info.arg1 = choice.value
+                info.checked = IsSelected(choice.value)
+                info.func = function(_, value) setValue(value) end
+                UIDropDownMenu_AddButton(info, level)
+            end
+        end)
+        return dropdown, function()
+            for _, choice in ipairs(choices) do
+                if IsSelected(choice.value) then
+                    UIDropDownMenu_SetText(dropdown, choice.label)
+                    return
+                end
+            end
+        end
+    end
+
+    -- Forever loads Blizzard_Menu before addons. Keep selection usable if neither dropdown API is available.
+    local button = UI.CreateButton(parent, "", width, 24)
+    local function FindChoice()
+        for index, choice in ipairs(choices) do
+            if IsSelected(choice.value) then return index end
+        end
+        return 1
+    end
+    button:SetScript("OnClick", function()
+        local nextChoice = FindChoice() % #choices + 1
+        setValue(choices[nextChoice].value)
+    end)
+    return button, function()
+        button:SetText(choices[FindChoice()].label)
+    end
+end

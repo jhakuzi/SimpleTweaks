@@ -98,6 +98,7 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
             SimpleTweaksDB[key] = value
         end
     end
+    ST.SetUILocale(SimpleTweaksDB.uiLanguage)
     ST.SetInstantLootEnabled(SimpleTweaksDB.instantLoot)
     ST.SetLootReceiptEnabled(SimpleTweaksDB.lootReceiptEnabled)
     ST.SetQuestTrackerOutline(SimpleTweaksDB.questTrackerOutline)

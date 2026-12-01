@@ -2,15 +2,25 @@
 local ST = SimpleTweaks
 local UI = ST.UI
 local L = ST.GetUIString
-local tweaks = ST.TweakRegistry.entries
+local registry = ST.TweakRegistry
 local Print = ST.Print
 local IsEnabled = ST.IsEnabled
 local optionChecks = ST.optionChecks
-local settingsButtons = {}
 local optionsWindow
 local SWING_CIRCLE_SIZES = { 9, 12, 16, 20, 24, 32, 40, 48 }
-local FIRST_ROW_Y, ROW_SPACING = -68, 44
-local LEGACY_COLUMNS = { 28, 350 }
+local WINDOW_WIDTH, WINDOW_HEIGHT = 780, 540
+local SIDEBAR_WIDTH = 170
+local WINDOW_INSET, COLUMN_GAP = 14, 12
+local CONTENT_WIDTH = WINDOW_WIDTH - WINDOW_INSET * 2 - SIDEBAR_WIDTH - COLUMN_GAP
+local BODY_TOP, BODY_BOTTOM = 44, 16
+local LIST_TOP, LIST_BOTTOM = 69, 10
+local ROW_HEIGHT, GROUP_HEADING_HEIGHT = 51, 26
+local ALL_CATEGORY = { id = "all", label = "category.all" }
+local LANGUAGES = {
+    { value = "deDE", label = "Deutsch" },
+    { value = "enUS", label = "English" },
+}
+local SEARCH_FOLDS = { ["Ä"] = "ä", ["Ö"] = "ö", ["Ü"] = "ü", ["ẞ"] = "ß" }
 
 local UpdateMapFade = ST.UpdateMapFade
 local RefreshMacroNames = ST.RefreshMacroNames
@@ -243,13 +253,217 @@ local function BuildScreenshotSettings(popup)
     end)
 end
 
+local function FoldSearch(text)
+    for upper, lower in pairs(SEARCH_FOLDS) do
+        text = text:gsub(upper, lower)
+    end
+    return text:lower()
+end
+
+local function BuildOptionsContent(window, pages)
+    local sidebar = UI.CreateInset(window)
+    sidebar:SetWidth(SIDEBAR_WIDTH)
+    sidebar:SetPoint("TOPLEFT", WINDOW_INSET, -BODY_TOP)
+    sidebar:SetPoint("BOTTOMLEFT", WINDOW_INSET, BODY_BOTTOM)
+
+    local pane = UI.CreateInset(window)
+    pane:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", COLUMN_GAP, 0)
+    pane:SetPoint("BOTTOMRIGHT", -WINDOW_INSET, BODY_BOTTOM)
+    local heading = pane:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    heading:SetPoint("TOPLEFT", 14, -10)
+
+    local searchLabel = pane:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    searchLabel:SetPoint("TOPLEFT", 14, -43)
+    local search = UI.CreateSearchBox(pane, "SimpleTweaksOptionsSearch")
+    search:SetPoint("TOPLEFT", searchLabel, "TOPRIGHT", 12, 5)
+    search:SetPoint("TOPRIGHT", -17, -38)
+    search:SetHeight(22)
+    search:SetMaxLetters(80)
+
+    local viewWidth = CONTENT_WIDTH - 40
+    local viewHeight = WINDOW_HEIGHT - BODY_TOP - BODY_BOTTOM - LIST_TOP - LIST_BOTTOM
+    local scroll, list = UI.CreateScrollFrame(pane, "SimpleTweaksOptionsScroll", viewWidth, viewHeight, ROW_HEIGHT)
+    scroll:SetPoint("TOPLEFT", 10, -LIST_TOP)
+
+    local empty = list:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    empty:SetPoint("TOPLEFT", 8, -14)
+    empty:SetPoint("TOPRIGHT", -8, -14)
+    empty:SetJustifyH("LEFT")
+
+    local groups, groupsById = {}, {}
+    for _, category in ipairs(registry.categories) do
+        local title = list:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        local group = { category = category, title = title, rows = {} }
+        groups[#groups + 1] = group
+        groupsById[category.id] = group
+    end
+
+    local textWidth = viewWidth - 166
+    for _, tweak in ipairs(registry.entries) do
+        local key = tweak.key
+        local row = CreateFrame("Frame", nil, list)
+        row:SetHeight(ROW_HEIGHT)
+
+        local check = UI.CreateCheckbox(row, "")
+        check:SetPoint("TOPLEFT", 8, -1)
+        check.Text:ClearAllPoints()
+        check.Text:SetPoint("LEFT", check, "RIGHT", 3, 0)
+        check.Text:SetWidth(textWidth)
+        check.Text:SetJustifyH("LEFT")
+        check:SetHitRectInsets(0, -textWidth, 0, 0)
+        check:SetChecked(IsEnabled(key))
+        check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
+        optionChecks[key] = check
+
+        local description = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        description:SetPoint("TOPLEFT", check.Text, "BOTTOMLEFT", 0, -2)
+        description:SetWidth(textWidth)
+        description:SetJustifyH("LEFT")
+        description:SetTextColor(0.79, 0.73, 0.63)
+
+        local settings
+        if tweak.page then
+            local popup = pages[tweak.page]
+            settings = UI.CreateButton(row, "", 108, 22)
+            settings:SetPoint("TOPRIGHT", -8, -6)
+            settings:SetScript("OnClick", function()
+                if popup:IsShown() then
+                    popup:Hide()
+                else
+                    search:ClearFocus()
+                    popup:Show()
+                end
+            end)
+        end
+        local rows = groupsById[tweak.category].rows
+        rows[#rows + 1] = { frame = row, tweak = tweak, check = check, description = description, settings = settings }
+    end
+
+    local selected, query, previousScroll = ALL_CATEGORY, "", 0
+    local navigation = {}
+    local viewOffset = 0
+
+    local function RenderContent(offset)
+        local searching = query ~= ""
+        heading:SetText(L(searching and "searchResults" or selected.label))
+        local grouped = searching or selected == ALL_CATEGORY
+        local y = 0
+        for _, group in ipairs(groups) do
+            local available = grouped or selected == group.category
+            local showTitle = false
+            for _, row in ipairs(group.rows) do
+                local matches = available and (not searching or row.searchText:find(query, 1, true))
+                row.frame:SetShown(not not matches)
+                if matches then
+                    if grouped and not showTitle then
+                        if y > 0 then y = y + 8 end
+                        group.title:ClearAllPoints()
+                        group.title:SetPoint("TOPLEFT", 9, -y - 5)
+                        showTitle = true
+                        y = y + GROUP_HEADING_HEIGHT
+                    end
+                    row.frame:ClearAllPoints()
+                    row.frame:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
+                    row.frame:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -y)
+                    y = y + ROW_HEIGHT
+                end
+            end
+            group.title:SetShown(showTitle)
+        end
+        empty:SetShown(y == 0)
+        empty:SetText(L(searching and "searchEmpty" or "categoryEmpty"))
+        local height = math.max(viewHeight, y + 6)
+        list:SetHeight(height)
+        scroll:UpdateScrollChildRect()
+        scroll:SetVerticalScroll(math.min(offset, height - viewHeight))
+    end
+
+    local function RefreshSelection()
+        for _, item in ipairs(navigation) do
+            if item.category == selected then
+                item.button:LockHighlight()
+            else
+                item.button:UnlockHighlight()
+            end
+        end
+    end
+
+    local function AddCategory(category)
+        local button = UI.CreateButton(sidebar, "", SIDEBAR_WIDTH - 20, 26)
+        button:SetPoint("TOPLEFT", 10, -12 - #navigation * 31)
+        button:SetScript("OnClick", function()
+            local changed = selected ~= category
+            selected = category
+            if query ~= "" then
+                if changed then previousScroll = 0 end
+                search:SetText("")
+            elseif changed then
+                RenderContent(0)
+            end
+            search:ClearFocus()
+            RefreshSelection()
+        end)
+        navigation[#navigation + 1] = { category = category, button = button }
+    end
+    AddCategory(ALL_CATEGORY)
+    for _, category in ipairs(registry.categories) do AddCategory(category) end
+
+    local language = sidebar:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    language:SetPoint("BOTTOMLEFT", 15, 47)
+    local dropdown, refreshDropdown = UI.CreateDropdown(sidebar, "SimpleTweaksOptionsLanguage", 122,
+        LANGUAGES, ST.GetUILocale, function(value)
+            search:ClearFocus()
+            ST.SetUILocale(value)
+        end)
+    dropdown:SetPoint("BOTTOMLEFT", 19, 13)
+
+    scroll:HookScript("OnVerticalScroll", function(_, offset) viewOffset = offset end)
+    search:HookScript("OnTextChanged", function(self)
+        local nextQuery = FoldSearch(self:GetText():match("^%s*(.-)%s*$"))
+        if nextQuery == query then return end
+        if query == "" then previousScroll = viewOffset end
+        query = nextQuery
+        RenderContent(query == "" and previousScroll or 0)
+    end)
+    window:HookScript("OnHide", function() search:ClearFocus() end)
+
+    local function RefreshLocale()
+        for _, item in ipairs(navigation) do
+            item.button:SetText(L(item.category.label))
+        end
+        language:SetText(L("language"))
+        searchLabel:SetText(L("search"))
+        if search.Instructions then
+            search.instructionText = L("searchPlaceholder")
+            search.Instructions:SetText(search.instructionText)
+            search.Instructions:SetTextColor(0.72, 0.66, 0.56)
+        end
+        refreshDropdown()
+        for _, group in ipairs(groups) do
+            group.title:SetText(L(group.category.label))
+            for _, row in ipairs(group.rows) do
+                local label, description = L(row.tweak.label), L(row.tweak.description)
+                row.check.Text:SetText(label)
+                row.description:SetText(description)
+                row.searchText = FoldSearch(label .. "\n" .. description)
+                if row.settings then row.settings:SetText(L("settings")) end
+            end
+        end
+        RenderContent(viewOffset)
+    end
+
+    ST.RefreshOptionsLocale = RefreshLocale
+    RefreshSelection()
+    RefreshLocale()
+end
+
 local function CreateOptionsWindow()
     if optionsWindow then return optionsWindow end
 
     local window, nativeTitle = UI.CreatePanel("SimpleTweaksOptionsWindow", UIParent)
     optionsWindow = window
     window:Hide()
-    window:SetSize(680, 656)
+    window:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -261,20 +475,6 @@ local function CreateOptionsWindow()
     UI.SetPanelTitle(window, "SimpleTweaks", nativeTitle)
 
     UI.AddPanelCloseButton(window)
-
-    local row = 0
-    for _, tweak in ipairs(tweaks) do
-        local column = tweak.legacyColumn or 1
-        if column == 1 then
-            row = row + 1
-        end
-        local key = tweak.key
-        local check = UI.CreateCheckbox(window, L(tweak.label))
-        check:SetPoint("TOPLEFT", LEGACY_COLUMNS[column], FIRST_ROW_Y - (row - 1) * ROW_SPACING)
-        check:SetChecked(IsEnabled(key))
-        check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
-        optionChecks[key] = check
-    end
 
     local widgetParent = window
 
@@ -805,18 +1005,6 @@ local function CreateOptionsWindow()
         UI.AddPanelCloseButton(popup)
         return popup
     end
-    local function AddSettingsButton(key, popup)
-        local button = UI.CreateButton(window, L("settings"), 118, 22)
-        button:SetPoint("TOPLEFT", optionChecks[key], "TOPLEFT", 430 - LEGACY_COLUMNS[1], 4)
-        button:SetScript("OnClick", function()
-            if popup:IsShown() then
-                popup:Hide()
-            else
-                popup:Show()
-            end
-        end)
-        settingsButtons[#settingsButtons + 1] = button
-    end
     local swingPopup = MakeSettingsPopup("Schwungtimer")
     swingPopup:SetHeight(240)
     BuildCircleSettings(swingPopup, "swingTimer", "SimpleTweaksSwing")
@@ -885,23 +1073,13 @@ local function CreateOptionsWindow()
         loot = lootPopup,
         screenshot = screenshotPopup,
     }
-    for _, tweak in ipairs(tweaks) do
-        if tweak.page then
-            AddSettingsButton(tweak.key, pages[tweak.page])
-        end
-    end
+    BuildOptionsContent(window, pages)
 
     return window
 end
 
 local function OpenOptions()
     local window = CreateOptionsWindow()
-    for _, tweak in ipairs(tweaks) do
-        optionChecks[tweak.key].Text:SetText(L(tweak.label))
-    end
-    for _, button in ipairs(settingsButtons) do
-        button:SetText(L("settings"))
-    end
     window:Show()
 end
 

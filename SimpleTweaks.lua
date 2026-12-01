@@ -8,6 +8,7 @@ ST.optionChecks = {}
 ST.activeNameplateUnits = {}
 ST.nameplateByUnit = {}
 ST.DEFAULTS = {
+    uiLanguage = "deDE",
     disableMapFade = true,
     hideMacroNames = true,
     hunterRangeIndicator = false,

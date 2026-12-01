@@ -1,12 +1,12 @@
 local ST = SimpleTweaks
 
-local function Tweak(key, category, page, legacyColumn)
+local function Tweak(key, category, page)
     return {
         key = key,
         category = category,
         label = "tweak." .. key,
+        description = "description." .. key,
         page = page,
-        legacyColumn = legacyColumn,
     }
 end
 
@@ -31,6 +31,6 @@ ST.TweakRegistry = {
         Tweak("instantLoot", "world", "loot"),
         Tweak("hideInterfaceScreenshot", "screenshot", "screenshot"),
         Tweak("suppressAddonToasts", "interface"),
-        Tweak("questTrackerOutline", "interface", nil, 2),
+        Tweak("questTrackerOutline", "interface"),
     },
 }
