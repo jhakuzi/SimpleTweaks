@@ -348,6 +348,7 @@ local function AddReceiptMoney(message)
     receiptItems[#receiptItems + 1] = {
         key = "money:" .. tostring(#receiptItems + 1),
         name = message,
+        icon = "Interface\\Icons\\INV_Misc_Coin_01",
         quantity = 1,
     }
     UpdateReceipt()
