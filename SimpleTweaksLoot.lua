@@ -30,6 +30,27 @@ local MAX_RECEIPT_ITEMS = 30
 local MAX_VISIBLE_ROWS = 8
 local RECEIPT_DURATION = 4
 local RECEIPT_CAPTURE_GRACE = 1.5
+local RECEIPT_ROW_HEIGHT = 30
+local RECEIPT_ROW_STEP = 34
+local RECEIPT_VERTICAL_PADDING = 24
+-- Die oberen Panel-Atlanten enthalten die Titelleiste. Die gespiegelte Unterkante hat nur den Rahmen.
+local RECEIPT_BORDER = {
+    TopLeftCorner = { atlas = "UI-Frame-Metal-CornerBottomLeft", flipVertical = true },
+    TopRightCorner = { atlas = "UI-Frame-Metal-CornerBottomRight", flipVertical = true },
+    TopEdge = { atlas = "_UI-Frame-Metal-EdgeBottom", flipVertical = true },
+    BottomLeftCorner = { atlas = "UI-Frame-Metal-CornerBottomLeft" },
+    BottomRightCorner = { atlas = "UI-Frame-Metal-CornerBottomRight" },
+    BottomEdge = { atlas = "_UI-Frame-Metal-EdgeBottom" },
+    LeftEdge = { atlas = "!UI-Frame-Metal-EdgeLeft" },
+    RightEdge = { atlas = "!UI-Frame-Metal-EdgeRight" },
+    setupPieceVisualsFunction = function(_, texture, _, style)
+        local atlas = C_Texture.GetAtlasInfo(style.atlas)
+        texture:SetHorizTile(atlas.tilesHorizontally or false)
+        texture:SetVertTile(atlas.tilesVertically or false)
+        texture:SetTexCoord(0, 1, style.flipVertical and 1 or 0, style.flipVertical and 0 or 1)
+        texture:SetAtlas(style.atlas, true)
+    end,
+}
 
 local function IsEditModeActive()
     local manager = EditModeManagerFrame
@@ -79,10 +100,36 @@ local function StopReceiptDrag()
     SaveReceiptPosition(receipt)
 end
 
+local function ApplyReceiptBorder(panel)
+    if not NineSliceUtil or not C_Texture or not C_Texture.GetAtlasInfo then
+        return false
+    end
+    for _, piece in pairs(RECEIPT_BORDER) do
+        if type(piece) == "table" and not C_Texture.GetAtlasInfo(piece.atlas) then
+            return false
+        end
+    end
+    local left = C_Texture.GetAtlasInfo(RECEIPT_BORDER.BottomLeftCorner.atlas)
+    local right = C_Texture.GetAtlasInfo(RECEIPT_BORDER.BottomRightCorner.atlas)
+    panel.minHeight = 2 * math.max(left.height, right.height) + 2
+    NineSliceUtil.ApplyLayout(panel, RECEIPT_BORDER)
+    local background = panel:CreateTexture(nil, "BACKGROUND")
+    background:SetPoint("TOPLEFT", panel, "TOPLEFT", 5, -5)
+    background:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -5, 5)
+    background:SetColorTexture(0.06, 0.045, 0.03, 0.65)
+    return true
+end
+
+local function SizeReceipt(panel, rowCount)
+    local contentHeight = RECEIPT_ROW_HEIGHT + (rowCount - 1) * RECEIPT_ROW_STEP
+    panel.content:SetHeight(contentHeight)
+    panel:SetHeight(math.max(panel.minHeight, contentHeight + RECEIPT_VERTICAL_PADDING))
+end
+
 local function CreateReceipt()
-    local ok, panel = pcall(CreateFrame, "Frame", nil, UIParent, "DefaultPanelTemplate")
-    if not ok or not panel then
-        panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    panel.minHeight = 0
+    if not ApplyReceiptBorder(panel) then
         panel:SetBackdrop({
             bgFile = "Interface/Tooltips/UI-Tooltip-Background",
             edgeFile = "Interface/Tooltips/UI-Tooltip-Border",
@@ -93,23 +140,8 @@ local function CreateReceipt()
         })
         panel:SetBackdropColor(0.06, 0.045, 0.03, 0.65)
         panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
-    else
-        local background = panel.Bg
-        if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
-            background:SetColorTexture(0.06, 0.045, 0.03, 0.65)
-        end
-        local border = panel.NineSlice
-        if (type(border) == "table" or type(border) == "userdata") and border.ClearAllPoints then
-            border:ClearAllPoints()
-            border:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -20)
-            border:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT")
-        end
-        local topTileStreaks = panel.TopTileStreaks
-        if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
-            topTileStreaks:Hide()
-        end
     end
-    panel:SetSize(264, 42)
+    panel:SetWidth(264)
     ApplyReceiptPosition(panel)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(false)
@@ -123,11 +155,14 @@ local function CreateReceipt()
         self:StartMoving()
     end)
     panel:SetScript("OnDragStop", StopReceiptDrag)
+    panel.content = CreateFrame("Frame", nil, panel)
+    panel.content:SetWidth(230)
+    panel.content:SetPoint("LEFT", panel, "LEFT", 18, 0)
     panel.rows = {}
     for index = 1, MAX_VISIBLE_ROWS + 1 do
-        local row = CreateFrame("Frame", nil, panel)
-        row:SetSize(230, 30)
-        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -31 - (index - 1) * 34)
+        local row = CreateFrame("Frame", nil, panel.content)
+        row:SetSize(230, RECEIPT_ROW_HEIGHT)
+        row:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, -(index - 1) * RECEIPT_ROW_STEP)
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(28, 28)
         row.icon:SetPoint("LEFT")
@@ -139,6 +174,7 @@ local function CreateReceipt()
         row.text:SetWordWrap(false)
         panel.rows[index] = row
     end
+    SizeReceipt(panel, 1)
     receiptDefaultStrata = panel:GetFrameStrata()
     panel:Hide()
     return panel
@@ -159,11 +195,8 @@ local function UpdateReceipt()
     end
     local count = math.min(#receiptItems, MAX_VISIBLE_ROWS)
     local visibleRows = count + (#receiptItems > MAX_VISIBLE_ROWS and 1 or 0)
-    local firstRowOffset = visibleRows == 1 and 43 or 31
     for index = 1, MAX_VISIBLE_ROWS + 1 do
         local row = receipt.rows[index]
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", receipt, "TOPLEFT", 18, -firstRowOffset - (index - 1) * 34)
         if index <= count then
             local item = receiptItems[index]
             if item.icon then
@@ -183,7 +216,7 @@ local function UpdateReceipt()
             row:Hide()
         end
     end
-    receipt:SetHeight(math.max(106, 38 + visibleRows * 34))
+    SizeReceipt(receipt, visibleRows)
     receipt:Show()
 end
 
@@ -205,15 +238,13 @@ local function SetReceiptEditMode(editing)
     end
     receipt:EnableMouse(true)
     receipt:SetFrameStrata("TOOLTIP")
-    receipt.rows[1]:ClearAllPoints()
-    receipt.rows[1]:SetPoint("TOPLEFT", receipt, "TOPLEFT", 18, -43)
     receipt.rows[1].icon:Hide()
     receipt.rows[1].text:SetText("Ziehen zum Verschieben")
     receipt.rows[1]:Show()
     for index = 2, MAX_VISIBLE_ROWS + 1 do
         receipt.rows[index]:Hide()
     end
-    receipt:SetHeight(106)
+    SizeReceipt(receipt, 1)
     receipt:Show()
 end
 
