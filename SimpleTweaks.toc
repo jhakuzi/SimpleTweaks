@@ -9,6 +9,7 @@
 ## SavedVariables: SimpleTweaksDB
 
 SimpleTweaks.lua
+SimpleTweaksLocalization.lua
 SimpleTweaksMap.lua
 SimpleTweaksMacros.lua
 SimpleTweaksStance.lua
@@ -25,7 +26,6 @@ SimpleTweaksVistaMarker.lua
 SimpleTweaksScreenshot.lua
 SimpleTweaksAddonToasts.lua
 SimpleTweaksQuestOutline.lua
-SimpleTweaksLocalization.lua
 SimpleTweaksUI.lua
 SimpleTweaksRegistry.lua
 SimpleTweaksOptions.lua

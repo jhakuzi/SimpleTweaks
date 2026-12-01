@@ -13,6 +13,20 @@ local strings = {
     searchEmpty = { "Keine passenden Tweaks. Versuche einen anderen Suchbegriff.", "No matching tweaks. Try another search term." },
     categoryEmpty = { "In dieser Kategorie gibt es keine Tweaks.", "There are no tweaks in this category." },
     back = { "Zurück", "Back" },
+    loaded = { "Geladen. /tweaks öffnet die Einstellungen.", "Loaded. Use /tweaks to open settings." },
+
+    ["slash.on"] = { "an", "on" },
+    ["slash.off"] = { "aus", "off" },
+    ["slash.disableMapFade"] = { "Karte nicht ausblenden: %s. /tweaks karte an|aus", "Keep the map visible: %s. /tweaks map on|off" },
+    ["slash.hideMacroNames"] = { "Makronamen ausblenden: %s. /tweaks makros an|aus", "Hide macro names: %s. /tweaks macros on|off" },
+    ["slash.swingTimer"] = { "Schwungtimer: %s. /tweaks schwung an|aus", "Swing timer: %s. /tweaks swing on|off" },
+    ["slash.hideStanceBar"] = { "Haltungsanzeige ausblenden: %s. /tweaks haltung an|aus", "Hide the stance bar: %s. /tweaks stance on|off" },
+    ["slash.npcNameOnly"] = { "Freundliche NSCs nur als Name: %s. /tweaks nsc an|aus", "Show only names for friendly NPCs: %s. /tweaks npc on|off" },
+    ["slash.showFps"] = { "FPS-Anzeige: %s. /tweaks fps an|aus", "FPS display: %s. /tweaks fps on|off" },
+    ["slash.comboPoints"] = { "Combo-Punkte: %s. /tweaks combo an|aus", "Combo points: %s. /tweaks combo on|off" },
+    ["slash.fiveSec"] = { "5-Sekunden-Regel: %s. /tweaks regel an|aus", "Five-second rule: %s. /tweaks fsr on|off" },
+    ["slash.usageKarte"] = { "Verwendung: /tweaks karte an|aus", "Usage: /tweaks karte an|aus" },
+    ["slash.usageMakros"] = { "Verwendung: /tweaks makros an|aus", "Usage: /tweaks makros an|aus" },
 
     ["page.screenshot"] = { "Screenshots und Forever Vistas", "Screenshots and Forever Vistas" },
     ["section.preview"] = { "Live-Vorschau", "Live preview" },
@@ -55,6 +69,76 @@ local strings = {
     ["binding.restoreFailed"] = { "Wiederherstellen fehlgeschlagen. WoW-Tastenbelegung prüfen.", "Could not restore the shortcut. Check the WoW key bindings." },
     ["binding.combat"] = { "Tastenkürzel nach dem Kampf ändern", "Change the shortcut after combat" },
     ["binding.listening"] = { "Taste drücken oder mit Esc abbrechen", "Press a key or Esc to cancel" },
+    ["binding.screenshot"] = { "Screenshot mit SimpleTweaks", "Take screenshot with SimpleTweaks" },
+    ["binding.farmHud"] = { "FarmHUD-Projektion umschalten", "Toggle FarmHUD projection" },
+
+    ["farmHud.show"] = { "FarmHUD anzeigen", "Show FarmHUD" },
+    ["farmHud.reset"] = { "Minimap zurücksetzen", "Restore the minimap" },
+    ["farmHud.drag"] = { "Mit der rechten Maustaste ziehen.", "Right-click and drag to move." },
+    ["loot.more"] = { "+%d weitere", "+%d more" },
+    ["loot.move"] = { "Ziehen zum Verschieben", "Drag to move" },
+    ["vistas.unknownLocation"] = { "Unbekannter Ort", "Unknown location" },
+    ["vistas.empty"] = { "Noch keine Vistas aufgenommen.", "No Vistas captured yet." },
+    ["vistas.historyCopy"] = { "Aufnahme auswählen und Strg+C drücken:", "Select a capture and press Ctrl+C:" },
+    ["vistas.copyTitle"] = { "Vista-Code kopieren", "Copy Vista code" },
+    ["vistas.copy"] = { "Strg+C drücken, um den Code zu kopieren:", "Press Ctrl+C to copy the code:" },
+
+    ["screenshot.unavailable"] = { "Screenshot-Einstellungen sind nicht verfügbar.", "Screenshot settings are unavailable." },
+    ["screenshot.invalidBackup"] = { "Die gespeicherten Screenshot-Einstellungen sind ungültig.", "The saved screenshot settings are invalid." },
+    ["screenshot.readFailed"] = { "Screenshot-Format und Qualität konnten nicht gelesen werden.", "Could not read the screenshot format and quality." },
+    ["screenshot.optimized"] = { "Screenshot-Qualität auf JPEG mit Qualität 10 optimiert.", "Screenshot format set to JPEG at quality 10." },
+    ["screenshot.optimizeReverted"] = {
+        "Screenshot-Qualität konnte nicht geändert werden. Die vorherigen Einstellungen wurden wiederhergestellt.",
+        "Could not change screenshot quality. Restored the previous settings.",
+    },
+    ["screenshot.optimizePartial"] = {
+        "Die Änderung war unvollständig. Die ursprünglichen Werte können über Einstellungen wiederhergestellt werden.",
+        "The change was incomplete. You can restore the original values in settings.",
+    },
+    ["screenshot.noBackup"] = { "Es sind keine ursprünglichen Screenshot-Einstellungen gespeichert.", "There are no original screenshot settings to restore." },
+    ["screenshot.restoreReadFailed"] = {
+        "Screenshot-Einstellungen konnten nicht gelesen werden. Die gespeicherten Werte bleiben erhalten.",
+        "Could not read the screenshot settings. The saved values are still available.",
+    },
+    ["screenshot.restored"] = { "Screenshot-Format und Qualität wurden wiederhergestellt.", "Restored the original screenshot format and quality." },
+    ["screenshot.restoreReverted"] = {
+        "Die ursprünglichen Screenshot-Einstellungen konnten nicht wiederhergestellt werden. Die aktuellen Werte wurden zurückgesetzt.",
+        "Could not restore the original screenshot settings. Reset to the previous values.",
+    },
+    ["screenshot.restorePartial"] = {
+        "Die Wiederherstellung war unvollständig. Die gespeicherten Originalwerte bleiben für einen erneuten Versuch erhalten.",
+        "The restore was incomplete. The saved values are still available if you try again.",
+    },
+    ["screenshot.captureFailedWithHistory"] = {
+        "Screenshot fehlgeschlagen. Der Aufnahmeort bleibt im Verlauf gespeichert.",
+        "Screenshot failed. The capture location is still available in Vista history.",
+    },
+    ["screenshot.captureFailed"] = {
+        "Screenshot fehlgeschlagen. Die Oberfläche wurde wiederhergestellt.",
+        "Screenshot failed. Restored the game interface.",
+    },
+    ["screenshot.captureBusy"] = { "Ein Screenshot wird bereits aufgenommen.", "A screenshot is already in progress." },
+    ["screenshot.captureUnsupported"] = {
+        "Screenshots werden von diesem Client nicht unterstützt.",
+        "This client does not support screenshots.",
+    },
+    ["screenshot.couldNotHideNames"] = {
+        "Namen und Markierungen konnten nicht ausgeblendet werden. Screenshot abgebrochen.",
+        "Screenshot canceled. Could not hide names and markers.",
+    },
+    ["screenshot.couldNotHideInterface"] = {
+        "Die Spieloberfläche konnte nicht ausgeblendet werden. Screenshot abgebrochen.",
+        "Screenshot canceled. Could not hide the game interface.",
+    },
+    ["screenshot.captureTimeoutWithHistory"] = {
+        "Zeitüberschreitung beim Screenshot. Die Oberfläche wurde wiederhergestellt. Der Code bleibt im Aufnahmeverlauf verfügbar.",
+        "Screenshot timed out. Restored the game interface. The code is still available in Vista history.",
+    },
+    ["screenshot.captureTimeout"] = {
+        "Zeitüberschreitung beim Screenshot. Die Oberfläche wurde wiederhergestellt.",
+        "Screenshot timed out. Restored the game interface.",
+    },
+    ["screenshot.captureSaved"] = { "Aufnahme gespeichert. Den Code findest du im Vista-Verlauf.", "Capture saved. You can find the code in Vista history." },
 
     ["category.all"] = { "Alle Tweaks", "All tweaks" },
     ["category.interface"] = { "Oberfläche", "Interface" },
@@ -122,6 +206,8 @@ local strings = {
     ["disabled.fvCaptureEnabled"] = { "FV Capture deaktiviert.", "FV Capture disabled." },
     ["enabled.instantLoot"] = { "Sofortiges Plündern aktiviert.", "Instant loot enabled." },
     ["disabled.instantLoot"] = { "Sofortiges Plündern deaktiviert.", "Instant loot disabled." },
+    ["enabled.lootReceiptEnabled"] = { "Lootfenster aktiviert.", "Loot receipt enabled." },
+    ["disabled.lootReceiptEnabled"] = { "Lootfenster deaktiviert.", "Loot receipt disabled." },
     ["enabled.questTrackerOutline"] = { "Kontur für Questtexte aktiviert.", "Quest text outline enabled." },
     ["disabled.questTrackerOutline"] = { "Kontur für Questtexte deaktiviert.", "Quest text outline disabled." },
     ["enabled.suppressAddonToasts"] = {
@@ -131,6 +217,21 @@ local strings = {
     ["disabled.suppressAddonToasts"] = { "Addon-Meldungen beim Einloggen werden angezeigt.", "Addon notifications will be shown on login." },
 }
 
+function ST.GetUIString(key, fallback)
+    local entry = strings[key]
+    if entry then
+        return (locale == ENGLISH_LOCALE and entry[2]) or entry[1]
+    end
+    return fallback or key
+end
+
+local function RefreshBindingLabels()
+    BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT = ST.GetUIString("binding.screenshot")
+    BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD = ST.GetUIString("binding.farmHud")
+end
+BINDING_HEADER_SIMPLETWEAKS = "SimpleTweaks"
+RefreshBindingLabels()
+
 function ST.SetUILocale(requested)
     local selected = requested == ENGLISH_LOCALE and ENGLISH_LOCALE or DEFAULT_LOCALE
     if SimpleTweaksDB then
@@ -138,19 +239,15 @@ function ST.SetUILocale(requested)
     end
     if selected ~= locale then
         locale = selected
+        RefreshBindingLabels()
         if ST.RefreshOptionsLocale then ST.RefreshOptionsLocale() end
+        if ST.RefreshFarmHudLocale then ST.RefreshFarmHudLocale() end
+        if ST.RefreshLootLocale then ST.RefreshLootLocale() end
+        if ST.RefreshVistaLocale then ST.RefreshVistaLocale() end
     end
     return locale
 end
 
 function ST.GetUILocale()
     return locale
-end
-
-function ST.GetUIString(key, fallback)
-    local entry = strings[key]
-    if entry then
-        return (locale == ENGLISH_LOCALE and entry[2]) or entry[1]
-    end
-    return fallback or key
 end

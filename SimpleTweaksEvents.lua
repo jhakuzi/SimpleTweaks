@@ -128,7 +128,7 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         })
     end
     if not SimpleTweaksDB.suppressAddonToasts then
-        ST.Print("Geladen. /tweaks öffnet die Einstellungen.")
+        ST.Print(ST.GetUIString("loaded"))
     end
     frame:UnregisterEvent("ADDON_LOADED")
 end)

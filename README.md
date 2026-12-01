@@ -27,6 +27,8 @@ Die Funktionen liegen in eigenen Dateien: `SimpleTweaksMap`, `SimpleTweaksMacros
 
 Öffne das Einstellungsfenster über das Addon-Kompartiment oben rechts oder mit `/tweaks`.
 
+Ziehe am Griff unten rechts, um das Einstellungsfenster zu vergrößern oder zu verkleinern. Es startet bei 780 × 540 UI-Einheiten und speichert deine Fenstergröße. Die Seitenleiste bleibt gleich breit, der Inhalt passt sich der Breite an.
+
 - `/tweaks karte an|aus` schaltet das Ausblenden der Karte um.
 - `/tweaks makros an|aus` schaltet das Ausblenden der Makronamen um.
 - `/tweaks haltung an|aus` schaltet das Ausblenden der Haltungsanzeige um.
@@ -46,6 +48,7 @@ Die Funktionen liegen in eigenen Dateien: `SimpleTweaksMap`, `SimpleTweaksMacros
 - **Einstellungen** öffnet die zugehörige Seite im rechten Bereich des Hauptfensters. Mit **Zurück** kehrst du zur vorherigen Liste zurück. Auf den Seiten für Schwungtimer und 5-Sekunden-Regel steht die Live-Vorschau oben.
 - In den Schwungtimer-Einstellungen richtet **Am Levelkreis des Spielerfensters verankern** den Timer mittig auf dem Levelkreis aus. Die Kreisgröße bleibt frei einstellbar. Beim Ausschalten kehrt der Timer zu seiner gespeicherten freien Position zurück.
 - Im Bearbeitungsmodus erscheinen nur die aktivierten Timer.
-- Das Einstellungsfenster übernimmt Änderungen sofort. Deutsch ist voreingestellt. Unten in der Seitenleiste kannst du Englisch wählen. Die Sprache wechselt sofort und bleibt nach `/reload` erhalten.
+- Das Einstellungsfenster übernimmt Änderungen sofort. Deutsch ist voreingestellt. Unten in der Seitenleiste kannst du Englisch wählen. Die Sprache wechselt sofort auch für Addon-Meldungen und `/tweaks`-Hilfe und bleibt nach `/reload` erhalten.
+- Die Farbwahlfelder beider Timer öffnen WoWs Farbauswahl. Farbe und Deckkraft ändern sich direkt in der Live-Vorschau. Mit **Abbrechen** stellst du die Werte von vor der Auswahl wieder her.
 - **Schwungtimer** zeigt einen Kreis bis zum nächsten eigenen Nahkampfschlag oder Fernkampfangriff. Eine Linie auf dem Radius dreht sich um die Mitte: **Abnehmend** leert den Kreis, **Zunehmend** füllt ihn. Die Füllung läuft dabei von halber Deckkraft bis ganz deckend; diese Deckkraft wird mit der eigenen Füllfarbe multipliziert. Füllfarbe, Rand und Hintergrund haben je eine Farbe mit eigener Deckkraft. **Randdicke** steuert den Rand. **Deckkraft der Linie** und **Liniendicke** ändern die Radiuslinie. **Funke** ist ein eigener Glanzpunkt am Ende dieser Linie und ändert die Linie nicht. Die Standardgröße entspricht dem Reichweitenpunkt. Ohne laufenden Angriff bleibt die Anzeige verborgen. Im Bearbeitungsmodus (Esc) lässt sich der Kreis verschieben; sein Mittelpunkt ist der Anker und bleibt beim Schließen an derselben Stelle. Die Position wird pro Layout gespeichert.
 - **Jäger Reichweitenindikator** zeigt nur am aktuellen feindlichen Ziel einen gefüllten Kreis links neben dem Lebensbalken: Rot außerhalb der Reichweite, Orange in Nahkampfreichweite und Grün in Auto-Schuss-Reichweite. Nahkampf wird mit einem 5-Yard-Gegenstandsreichweitentest geprüft, da Raptor Strike auf WoW Forever keine verlässliche Reichweitenabfrage liefert. Wenn der Client keinen eindeutigen Wert liefert, bleibt der Punkt verborgen.

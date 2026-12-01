@@ -1,10 +1,9 @@
 -- Screenshot capture and quality controls adapted from Forever Vistas Capture.
 local ST = SimpleTweaks
-BINDING_HEADER_SIMPLETWEAKS = "SimpleTweaks"
-BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT = "Screenshot mit SimpleTweaks"
+local L = ST.GetUIString
 
-local function message(text)
-    ST.Print(text)
+local function message(key)
+    ST.Print(L("screenshot." .. key))
 end
 
 local function readScreenshotQuality()
@@ -55,7 +54,7 @@ end
 
 function ST.OptimizeScreenshotQuality()
     if type(SimpleTweaksDB) ~= "table" then
-        message("Screenshot-Einstellungen sind nicht verfügbar.")
+        message("unavailable")
         return false
     end
 
@@ -64,14 +63,14 @@ function ST.OptimizeScreenshotQuality()
     if hadBackup then
         local backup = saved.screenshotQualityBackup
         if type(backup) ~= "table" or type(backup.format) ~= "string" or type(backup.quality) ~= "string" then
-            message("Die gespeicherten Screenshot-Einstellungen sind ungültig.")
+            message("invalidBackup")
             return false
         end
     end
 
     local originalFormat, originalQuality = readScreenshotQuality()
     if not originalFormat then
-        message("Screenshot-Format und Qualität konnten nicht gelesen werden.")
+        message("readFailed")
         return false
     end
     if not hadBackup then
@@ -79,7 +78,7 @@ function ST.OptimizeScreenshotQuality()
     end
 
     if writeScreenshotQualityPair("jpeg", "10", true) then
-        message("Screenshot-Qualität auf JPEG mit Qualität 10 optimiert.")
+        message("optimized")
         return true
     end
 
@@ -88,9 +87,9 @@ function ST.OptimizeScreenshotQuality()
         saved.screenshotQualityBackup = nil
     end
     if restored then
-        message("Screenshot-Qualität konnte nicht geändert werden. Die vorherigen Einstellungen wurden wiederhergestellt.")
+        message("optimizeReverted")
     else
-        message("Die Änderung war unvollständig. Die ursprünglichen Werte können über Einstellungen wiederhergestellt werden.")
+        message("optimizePartial")
     end
     return false
 end
@@ -99,27 +98,27 @@ function ST.RevertScreenshotQuality()
     local saved = SimpleTweaksDB
     local backup = type(saved) == "table" and saved.screenshotQualityBackup or nil
     if type(backup) ~= "table" or type(backup.format) ~= "string" or type(backup.quality) ~= "string" then
-        message("Es sind keine ursprünglichen Screenshot-Einstellungen gespeichert.")
+        message("noBackup")
         return false
     end
 
     local previousFormat, previousQuality = readScreenshotQuality()
     if not previousFormat then
-        message("Screenshot-Einstellungen konnten nicht gelesen werden. Die gespeicherten Werte bleiben erhalten.")
+        message("restoreReadFailed")
         return false
     end
 
     if writeScreenshotQualityPair(backup.format, backup.quality, false) then
         saved.screenshotQualityBackup = nil
-        message("Screenshot-Format und Qualität wurden wiederhergestellt.")
+        message("restored")
         return true
     end
 
     local restored = writeScreenshotQualityPair(previousFormat, previousQuality, false)
     if restored then
-        message("Die ursprünglichen Screenshot-Einstellungen konnten nicht wiederhergestellt werden. Die aktuellen Werte wurden zurückgesetzt.")
+        message("restoreReverted")
     else
-        message("Die Wiederherstellung war unvollständig. Die gespeicherten Originalwerte bleiben für einen erneuten Versuch erhalten.")
+        message("restorePartial")
     end
     return false
 end
@@ -283,9 +282,9 @@ local function finishCapture(capture, event)
         ST.ShowVistaCaptureCode(capture.location)
     elseif event == "SCREENSHOT_FAILED" then
         if capture.location then
-            message("Screenshot fehlgeschlagen. Der Aufnahmeort bleibt im Verlauf gespeichert.")
+            message("captureFailedWithHistory")
         else
-            message("Screenshot fehlgeschlagen. Die Oberfläche wurde wiederhergestellt.")
+            message("captureFailed")
         end
     end
 end
@@ -297,11 +296,11 @@ function ST.CleanScreenshot()
         return false
     end
     if pendingCapture then
-        message("Ein Screenshot wird bereits aufgenommen.")
+        message("captureBusy")
         return false
     end
     if type(Screenshot) ~= "function" then
-        message("Screenshots werden von diesem Client nicht unterstützt.")
+        message("captureUnsupported")
         return false
     end
 
@@ -317,7 +316,7 @@ function ST.CleanScreenshot()
     if hideInterface then
         if not applyCaptureCVars(capture) then
             finishCapture(capture)
-            message("Namen und Markierungen konnten nicht ausgeblendet werden. Screenshot abgebrochen.")
+            message("couldNotHideNames")
             return false
         end
     end
@@ -326,7 +325,7 @@ function ST.CleanScreenshot()
         local ok, alpha = pcall(UIParent.GetAlpha, UIParent)
         if not ok or type(alpha) ~= "number" then
             finishCapture(capture)
-            message("Die Spieloberfläche konnte nicht ausgeblendet werden. Screenshot abgebrochen.")
+            message("couldNotHideInterface")
             return false
         elseif alpha > 0 then
             capture.uiAlpha = alpha
@@ -334,7 +333,7 @@ function ST.CleanScreenshot()
             local alphaOK, hiddenAlpha = pcall(UIParent.GetAlpha, UIParent)
             if not hidden or not alphaOK or hiddenAlpha ~= 0 then
                 finishCapture(capture)
-                message("Die Spieloberfläche konnte nicht ausgeblendet werden. Screenshot abgebrochen.")
+                message("couldNotHideInterface")
                 return false
             end
         end
@@ -368,9 +367,9 @@ function ST.CleanScreenshot()
                     finishCapture(capture)
                     completionUncertain = true
                     if capture.location then
-                        message("Zeitüberschreitung beim Screenshot. Die Oberfläche wurde wiederhergestellt. Der Code bleibt im Aufnahmeverlauf verfügbar.")
+                        message("captureTimeoutWithHistory")
                     else
-                        message("Zeitüberschreitung beim Screenshot. Die Oberfläche wurde wiederhergestellt.")
+                        message("captureTimeout")
                     end
                 end
             end)
@@ -379,7 +378,7 @@ function ST.CleanScreenshot()
         local tookScreenshot = pcall(Screenshot)
         if not tookScreenshot then
             finishCapture(capture)
-            message("Screenshot fehlgeschlagen. Die Oberfläche wurde wiederhergestellt.")
+            message("captureFailed")
             return
         end
         if capture.location then
@@ -390,7 +389,7 @@ function ST.CleanScreenshot()
                 finishCapture(capture)
             end)
             if capture.location then
-                message("Aufnahme gespeichert. Den Code findest du im Vista-Verlauf.")
+                message("captureSaved")
             end
         end
     end)

@@ -8,10 +8,10 @@ local IsEnabled = ST.IsEnabled
 local optionChecks = ST.optionChecks
 local optionsWindow
 local SWING_CIRCLE_SIZES = { 9, 12, 16, 20, 24, 32, 40, 48 }
-local WINDOW_WIDTH, WINDOW_HEIGHT = 780, 540
+local MIN_WIDTH, MIN_HEIGHT = 700, 400
+local SCREEN_MARGIN = 16
 local SIDEBAR_WIDTH = 170
 local WINDOW_INSET, COLUMN_GAP = 14, 12
-local CONTENT_WIDTH = WINDOW_WIDTH - WINDOW_INSET * 2 - SIDEBAR_WIDTH - COLUMN_GAP
 local BODY_TOP, BODY_BOTTOM = 44, 16
 local LIST_TOP, LIST_BOTTOM = 69, 10
 local ROW_HEIGHT, GROUP_HEADING_HEIGHT = 51, 26
@@ -67,24 +67,46 @@ local function SetOption(setting, enabled)
     if optionChecks[setting] then optionChecks[setting]:SetChecked(enabled) end
 end
 
-local PAGE_INSET, CONTROL_COLUMN = 12, 222
+local PAGE_INSET, CONTROL_COLUMN, MIN_CONTROL_LABEL_WIDTH = 12, 222, 100
+
+local function WrapText(label, width)
+    label:SetWidth(math.max(1, width))
+    label:SetWordWrap(true)
+    return label:GetStringHeight()
+end
 
 local function CreatePage(parent)
     local frame = CreateFrame("Frame", nil, parent)
     frame:Hide()
     frame:SetPoint("TOPLEFT", parent, "TOPLEFT")
     frame:SetPoint("TOPRIGHT", parent, "TOPRIGHT")
-    return { frame = frame, height = 8, labels = {} }
+    return { frame = frame, rows = {}, labels = {} }
 end
 
-local function PageRow(page, height)
+local function PageRow(page, height, gap)
     local row = CreateFrame("Frame", nil, page.frame)
-    row:SetPoint("TOPLEFT", PAGE_INSET, -page.height)
-    row:SetPoint("TOPRIGHT", -PAGE_INSET, -page.height)
-    row:SetHeight(height)
-    page.height = page.height + height + 4
-    page.frame:SetHeight(page.height + 4)
-    return row
+    local layout = { frame = row, height = height, gap = gap or 0 }
+    page.rows[#page.rows + 1] = layout
+    return row, layout
+end
+
+local function LayoutPage(page, viewWidth)
+    local rowWidth = math.max(1, viewWidth - PAGE_INSET * 2)
+    local availableLabelWidth = rowWidth - (page.controlWidth or 0)
+    local column = availableLabelWidth >= MIN_CONTROL_LABEL_WIDTH and math.min(CONTROL_COLUMN, availableLabelWidth) or 0
+    local offset = 8
+    for _, layout in ipairs(page.rows) do
+        local row, height = layout.frame, layout.height
+        if layout.arrange then height = layout.arrange(rowWidth, column) or height end
+        offset = offset + layout.gap
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", PAGE_INSET, -offset)
+        row:SetPoint("TOPRIGHT", -PAGE_INSET, -offset)
+        row:SetHeight(height)
+        offset = offset + height + 4
+    end
+    page.frame:SetHeight(offset + 4)
+    return offset + 4
 end
 
 local function PageText(page, widget, key)
@@ -93,15 +115,32 @@ local function PageText(page, widget, key)
 end
 
 local function PageSection(page, key)
-    if page.height > 8 then page.height = page.height + 8 end
-    local row = PageRow(page, 19)
+    local row, layout = PageRow(page, 19, #page.rows > 0 and 8 or 0)
     local label = PageText(page, row:CreateFontString(nil, "ARTWORK", "GameFontNormal"), key)
     label:SetPoint("LEFT")
+    label:SetJustifyH("LEFT")
+    layout.arrange = function(width) return math.max(19, WrapText(label, width) + 4) end
 end
 
-local function PageControlLabel(page, row, key)
+local function AlignPageControl(page, row, layout, key, control, controlWidth, arrange)
     local label = PageText(page, row:CreateFontString(nil, "ARTWORK", "GameFontHighlight"), key)
-    label:SetPoint("LEFT")
+    label:SetJustifyH("LEFT")
+    page.controlWidth = math.max(page.controlWidth or 0, controlWidth)
+    layout.arrange = function(width, column)
+        label:ClearAllPoints()
+        control:ClearAllPoints()
+        if column > 0 then
+            label:SetPoint("LEFT")
+            control:SetPoint("LEFT", column, 0)
+            local controlHeight = arrange and arrange(width - column) or layout.height
+            return math.max(controlHeight, WrapText(label, column - 12) + 4)
+        end
+        label:SetPoint("TOPLEFT", 0, -2)
+        local labelHeight = WrapText(label, width)
+        control:SetPoint("TOPLEFT", 0, -labelHeight - 6)
+        local controlHeight = arrange and arrange(width) or layout.height
+        return controlHeight + labelHeight + 8
+    end
 end
 
 local function PageButton(page, row, key, width, onClick)
@@ -111,12 +150,23 @@ local function PageButton(page, row, key, width, onClick)
     return button
 end
 
+local function FitPageButton(button, width)
+    button:SetWidth(width)
+    local height = math.max(24, WrapText(button:GetFontString(), width - 18) + 10)
+    button:SetHeight(height)
+    return height
+end
+
 local function PageCheckbox(page, key, onClick)
-    local row = PageRow(page, 28)
+    local row, layout = PageRow(page, 28)
     local check = UI.CreateCheckbox(row, "")
     PageText(page, check.Text, key)
     check:SetPoint("LEFT")
-    check:SetHitRectInsets(0, -320, 0, 0)
+    layout.arrange = function(width)
+        local textWidth = math.max(1, width - check:GetWidth() - 6)
+        check:SetHitRectInsets(0, -textWidth, 0, 0)
+        return math.max(28, WrapText(check.Text, textWidth) + 6)
+    end
     check:SetScript("OnClick", function(self) onClick(self:GetChecked()) end)
     return check
 end
@@ -131,10 +181,11 @@ end
 local function BuildScreenshotSettings(page)
     page.titleKey = "page.screenshot"
     PageSection(page, "section.binding")
-    local bindingRow = PageRow(page, 24)
+    local bindingRow, bindingLayout = PageRow(page, 24)
     local keybindListener = CreateFrame("Frame", nil, page.frame)
     local keybindButton = PageButton(page, bindingRow, nil, 465)
     keybindButton:SetPoint("LEFT")
+    bindingLayout.arrange = function(width) return FitPageButton(keybindButton, width) end
 
     local listeningForCaptureKey = false
     local captureBindingAction = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
@@ -151,16 +202,17 @@ local function BuildScreenshotSettings(page)
     local function refreshCaptureKeybindButton()
         if bindingStatus then
             keybindButton:SetText(L(bindingStatus))
-            return
+        else
+            local primary = GetBindingKey(captureBindingAction, nil, captureBindingContext())
+            local shortcut = primary and (GetBindingText(primary) or primary) or L("binding.unbound")
+            keybindButton:SetText(L("control.binding"):format(shortcut))
         end
-        local primary = GetBindingKey(captureBindingAction, nil, captureBindingContext())
-        local shortcut = primary and (GetBindingText(primary) or primary) or L("binding.unbound")
-        keybindButton:SetText(L("control.binding"):format(shortcut))
     end
 
     local function setBindingStatus(status)
         bindingStatus = status
         refreshCaptureKeybindButton()
+        if page.reflow then page.reflow() end
     end
 
     local function stopCaptureKeyListening()
@@ -276,22 +328,36 @@ local function BuildScreenshotSettings(page)
     keybindButton:SetScript("OnClick", startCaptureKeyListening)
 
     PageSection(page, "section.quality")
-    local qualityRow = PageRow(page, 24)
+    local qualityRow, qualityLayout = PageRow(page, 24)
     local optimizeButton = PageButton(page, qualityRow, "control.optimize", 228)
-    optimizeButton:SetPoint("LEFT")
     local revertButton = PageButton(page, qualityRow, "control.revert", 228)
-    revertButton:SetPoint("LEFT", optimizeButton, "RIGHT", 8, 0)
+    qualityLayout.arrange = function(width)
+        local sideBySide = width >= 2 * 228 + 8
+        local buttonWidth = math.min(228, width)
+        local optimizeHeight = FitPageButton(optimizeButton, buttonWidth)
+        local revertHeight = FitPageButton(revertButton, buttonWidth)
+        optimizeButton:ClearAllPoints()
+        revertButton:ClearAllPoints()
+        optimizeButton:SetPoint("TOPLEFT")
+        if sideBySide then
+            revertButton:SetPoint("TOPLEFT", optimizeButton, "TOPRIGHT", 8, 0)
+            return math.max(optimizeHeight, revertHeight)
+        end
+        revertButton:SetPoint("TOPLEFT", optimizeButton, "BOTTOMLEFT", 0, -4)
+        return optimizeHeight + 4 + revertHeight
+    end
 
     PageSection(page, "section.vistas")
     local captureCheck = PageCheckbox(page, "control.capture", function(on)
         SetOption("fvCaptureEnabled", on)
     end)
-    local historyRow = PageRow(page, 24)
+    local historyRow, historyLayout = PageRow(page, 24)
     local historyButton = PageButton(page, historyRow, "control.history", 228, function()
         stopCaptureKeyListening()
         ST.OpenVistaHistory(optionsWindow)
     end)
     historyButton:SetPoint("LEFT")
+    historyLayout.arrange = function(width) return FitPageButton(historyButton, math.min(228, width)) end
 
     local function RefreshQualityButtons()
         local backup = SimpleTweaksDB.screenshotQualityBackup
@@ -339,32 +405,46 @@ end
 
 local function OpenPageColorPicker(getColor, applyColor)
     local picker = ColorPickerFrame
-    if not picker or not picker.SetColorRGB then return end
+    if not picker then return end
+    local modern = picker.SetupColorPickerAndShow
+    if not modern and not picker.SetColorRGB then return end
 
     local r, g, b, a = getColor()
-    local modern = picker.SetupColorPickerAndShow
     local callbackField = modern and "swatchFunc" or "func"
-    local active = true
-    local function ReadAndApply()
-        if not active or not picker.GetColorRGB then return end
-        local ok, red, green, blue = pcall(picker.GetColorRGB, picker)
-        if not ok or red == nil then return end
+    local initialR, initialG, initialB, initialAlpha
+    local active = false
+    local function ReadRGB()
+        if not picker.GetColorRGB then return end
+        local read, red, green, blue = pcall(picker.GetColorRGB, picker)
+        if read then return red, green, blue end
+    end
 
-        local alpha
-        if picker.GetColorAlpha then
+    local function ReadAlpha()
+        if modern and picker.GetColorAlpha then
             local read, value = pcall(picker.GetColorAlpha, picker)
-            if read and type(value) == "number" then alpha = value end
+            if read and type(value) == "number" then return value end
         end
-        if alpha == nil and type(picker.opacity) == "number" then
-            alpha = modern and picker.opacity or 1 - picker.opacity
+        local opacity = picker.opacity
+        if not modern and OpacitySliderFrame and OpacitySliderFrame.GetValue then
+            opacity = OpacitySliderFrame:GetValue()
         end
-        applyColor(red, green, blue, alpha or a)
+        if type(opacity) == "number" then
+            return modern and opacity or 1 - opacity
+        end
     end
-    local function Cancel(previous)
-        if not active then return end
-        if type(previous) ~= "table" then previous = {} end
-        applyColor(previous.r or r, previous.g or g, previous.b or b, previous.a or a)
+
+    local function ReadAndApply()
+        if not active or picker[callbackField] ~= ReadAndApply then return end
+        local red, green, blue = ReadRGB()
+        if red == nil then return end
+        local alpha = ReadAlpha()
+        applyColor(red == initialR and r or red, green == initialG and g or green,
+            blue == initialB and b or blue, (alpha == nil or alpha == initialAlpha) and a or alpha)
     end
+    local function Cancel()
+        if active and picker[callbackField] == ReadAndApply then applyColor(r, g, b, a) end
+    end
+    picker:Hide()
     if modern then
         picker:SetupColorPickerAndShow({
             r = r, g = g, b = b, opacity = a, a = a, hasOpacity = true,
@@ -378,20 +458,27 @@ local function OpenPageColorPicker(getColor, applyColor)
         picker.previousValues = { r = r, g = g, b = b, a = a }
         picker.cancelFunc = Cancel
         picker:SetColorRGB(r, g, b)
-        picker:Hide()
         picker:Show()
     end
+    -- Setup may round the channels and fires events before the slider is ready.
+    initialR, initialG, initialB = ReadRGB()
+    initialAlpha = ReadAlpha()
+    active = true
     if picker.Raise then picker:Raise() end
 
     return function()
         active = false
-        if picker[callbackField] == ReadAndApply then picker:Hide() end
+        if picker[callbackField] == ReadAndApply then
+            picker[callbackField] = nil
+            if picker.opacityFunc == ReadAndApply then picker.opacityFunc = nil end
+            if picker.cancelFunc == Cancel then picker.cancelFunc = nil end
+            picker:Hide()
+        end
     end
 end
 
 local function PageStepper(page, key, read, step, format)
-    local row = PageRow(page, 24)
-    PageControlLabel(page, row, key)
+    local row, layout = PageRow(page, 24)
     local value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     local function Refresh()
         local current = read()
@@ -401,7 +488,7 @@ local function PageStepper(page, key, read, step, format)
     local more = PageButton(page, row, nil, 24, function() step(1); Refresh() end)
     less:SetText("-")
     more:SetText("+")
-    less:SetPoint("LEFT", CONTROL_COLUMN, 0)
+    AlignPageControl(page, row, layout, key, less, 98)
     value:SetPoint("LEFT", less, "RIGHT", 4, 0)
     value:SetWidth(42)
     value:SetJustifyH("CENTER")
@@ -410,8 +497,7 @@ local function PageStepper(page, key, read, step, format)
 end
 
 local function PageChoices(page, key, choices, width, read, select)
-    local row = PageRow(page, 24)
-    PageControlLabel(page, row, key)
+    local row, layout = PageRow(page, 24)
     local buttons = {}
     local function Refresh()
         local selected = read()
@@ -422,18 +508,32 @@ local function PageChoices(page, key, choices, width, read, select)
     end
     for index, choice in ipairs(choices) do
         local value = choice[1]
-        local button = PageButton(page, row, choice[2], width, function()
+        buttons[index] = PageButton(page, row, choice[2], width, function()
             select(value)
             Refresh()
         end)
-        local previous = buttons[index - 1]
-        if previous then
-            button:SetPoint("LEFT", previous, "RIGHT", 4, 0)
-        else
-            button:SetPoint("LEFT", CONTROL_COLUMN, 0)
-        end
-        buttons[index] = button
     end
+    local gap = 4
+    AlignPageControl(page, row, layout, key, buttons[1], #buttons * (width + gap) - gap, function(available)
+        local buttonWidth = math.min(width, available)
+        local perLine = math.max(1, math.floor((available + gap) / (buttonWidth + gap)))
+        local first, lineHeight, totalHeight = buttons[1], 0, 0
+        for index, button in ipairs(buttons) do
+            local height = FitPageButton(button, buttonWidth)
+            if index > 1 then
+                button:ClearAllPoints()
+                if (index - 1) % perLine == 0 then
+                    button:SetPoint("TOPLEFT", first, "TOPLEFT", 0, -lineHeight - gap)
+                    totalHeight = totalHeight + lineHeight + gap
+                    first, lineHeight = button, 0
+                else
+                    button:SetPoint("TOPLEFT", buttons[index - 1], "TOPRIGHT", gap, 0)
+                end
+            end
+            lineHeight = math.max(lineHeight, height)
+        end
+        return totalHeight + lineHeight
+    end)
     return Refresh
 end
 
@@ -495,8 +595,7 @@ local function BuildTimerSettings(page, prefix, mod)
     local closePicker
     local swatches = {}
     local function AddSwatch(key, field, method, defaults)
-        local row = PageRow(page, 24)
-        PageControlLabel(page, row, key)
+        local row, layout = PageRow(page, 24)
         local function ReadColor()
             return ClampColor(DB(field .. "R"), defaults[1]), ClampColor(DB(field .. "G"), defaults[2]),
                 ClampColor(DB(field .. "B"), defaults[3]), ClampColor(DB(field .. "A"), defaults[4])
@@ -518,7 +617,7 @@ local function BuildTimerSettings(page, prefix, mod)
                 end
             end)
         end)
-        button:SetPoint("LEFT", CONTROL_COLUMN, 0)
+        AlignPageControl(page, row, layout, key, button, 36)
         sample = button:CreateTexture(nil, "ARTWORK")
         sample:SetTexture("Interface\\Buttons\\WHITE8X8")
         sample:SetSize(14, 14)
@@ -624,6 +723,11 @@ local function FoldSearch(text)
     return text:lower()
 end
 
+local function ScrollViewSize(width, height)
+    local paneWidth = width - WINDOW_INSET * 2 - SIDEBAR_WIDTH - COLUMN_GAP
+    return math.max(1, paneWidth - 40), math.max(1, height - BODY_TOP - BODY_BOTTOM - LIST_TOP - LIST_BOTTOM)
+end
+
 local function BuildOptionsContent(window)
     local sidebar = UI.CreateInset(window)
     sidebar:SetWidth(SIDEBAR_WIDTH)
@@ -635,6 +739,7 @@ local function BuildOptionsContent(window)
     pane:SetPoint("BOTTOMRIGHT", -WINDOW_INSET, BODY_BOTTOM)
     local heading = pane:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     heading:SetPoint("TOPLEFT", 14, -10)
+    heading:SetJustifyH("LEFT")
 
     local back = UI.CreateButton(pane, "", 90, 24)
     back:SetPoint("TOPRIGHT", -17, -9)
@@ -648,8 +753,7 @@ local function BuildOptionsContent(window)
     search:SetHeight(22)
     search:SetMaxLetters(80)
 
-    local viewWidth = CONTENT_WIDTH - 40
-    local viewHeight = WINDOW_HEIGHT - BODY_TOP - BODY_BOTTOM - LIST_TOP - LIST_BOTTOM
+    local viewWidth, viewHeight = ScrollViewSize(window:GetSize())
     local scroll, list = UI.CreateScrollFrame(pane, "SimpleTweaksOptionsScroll", viewWidth, viewHeight, ROW_HEIGHT)
     scroll:SetPoint("TOPLEFT", 10, -LIST_TOP)
 
@@ -667,7 +771,6 @@ local function BuildOptionsContent(window)
     end
 
     local openPage
-    local textWidth = viewWidth - 166
     for _, tweak in ipairs(registry.entries) do
         local key = tweak.key
         local row = CreateFrame("Frame", nil, list)
@@ -676,17 +779,14 @@ local function BuildOptionsContent(window)
         local check = UI.CreateCheckbox(row, "")
         check:SetPoint("TOPLEFT", 8, -1)
         check.Text:ClearAllPoints()
-        check.Text:SetPoint("LEFT", check, "RIGHT", 3, 0)
-        check.Text:SetWidth(textWidth)
+        check.Text:SetPoint("TOPLEFT", check, "TOPRIGHT", 3, -6)
         check.Text:SetJustifyH("LEFT")
-        check:SetHitRectInsets(0, -textWidth, 0, 0)
         check:SetChecked(IsEnabled(key))
         check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
         optionChecks[key] = check
 
         local description = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         description:SetPoint("TOPLEFT", check.Text, "BOTTOMLEFT", 0, -2)
-        description:SetWidth(textWidth)
         description:SetJustifyH("LEFT")
         description:SetTextColor(0.79, 0.73, 0.63)
 
@@ -715,6 +815,7 @@ local function BuildOptionsContent(window)
     local function RenderContent(offset)
         local searching = query ~= ""
         heading:SetText(L(searching and "searchResults" or selected.label))
+        WrapText(heading, viewWidth + 12)
         local grouped = searching or selected == ALL_CATEGORY
         local y = 0
         for _, group in ipairs(groups) do
@@ -734,7 +835,13 @@ local function BuildOptionsContent(window)
                     row.frame:ClearAllPoints()
                     row.frame:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
                     row.frame:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -y)
-                    y = y + ROW_HEIGHT
+                    local textWidth = math.max(1, viewWidth - row.check:GetWidth() - 11 - (row.settings and 124 or 8))
+                    local labelHeight = WrapText(row.check.Text, textWidth)
+                    local descriptionHeight = WrapText(row.description, textWidth)
+                    local height = math.max(ROW_HEIGHT, labelHeight + descriptionHeight + 20)
+                    row.check:SetHitRectInsets(0, -textWidth - 3, 0, 0)
+                    row.frame:SetHeight(height)
+                    y = y + height
                 end
             end
             group.title:SetShown(showTitle)
@@ -744,9 +851,24 @@ local function BuildOptionsContent(window)
         LayoutScroll(y + 6, offset)
     end
 
+    local function RenderPage(offset)
+        heading:SetText(L(activePage.titleKey))
+        WrapText(heading, viewWidth - 90)
+        LayoutScroll(LayoutPage(activePage, viewWidth), offset)
+    end
+
+    window:HookScript("OnSizeChanged", function(_, width, height)
+        local offset = viewOffset
+        viewWidth, viewHeight = ScrollViewSize(width, height)
+        scroll:SetSize(viewWidth, viewHeight)
+        list:SetWidth(viewWidth)
+        if activePage then RenderPage(offset) else RenderContent(offset) end
+    end)
+
     local function ReturnToList(category)
         local page = activePage
         if not page then return end
+        page.reflow = nil
         if page.leave then page.leave() end
         page.frame:Hide()
         activePage = nil
@@ -779,10 +901,10 @@ local function BuildOptionsContent(window)
             for _, row in ipairs(group.rows) do row.frame:Hide() end
         end
         empty:Hide()
-        heading:SetText(L(page.titleKey))
         back:Show()
         page.frame:Show()
-        LayoutScroll(page.frame:GetHeight(), 0)
+        page.reflow = function() RenderPage(viewOffset) end
+        RenderPage(0)
         page.enter()
     end
     back:SetScript("OnClick", function() ReturnToList() end)
@@ -870,7 +992,7 @@ local function BuildOptionsContent(window)
         end
         for _, page in pairs(pages) do RefreshPageLocale(page) end
         if activePage then
-            heading:SetText(L(activePage.titleKey))
+            RenderPage(viewOffset)
         else
             RenderContent(viewOffset)
         end
@@ -881,13 +1003,29 @@ local function BuildOptionsContent(window)
     RefreshLocale()
 end
 
+local function FitOptionsWindow(window)
+    local defaults = ST.DEFAULTS
+    local maxWidth = math.max(1, UIParent:GetWidth() - SCREEN_MARGIN)
+    local maxHeight = math.max(1, UIParent:GetHeight() - SCREEN_MARGIN)
+    local minWidth = math.min(MIN_WIDTH, maxWidth)
+    local minHeight = math.min(MIN_HEIGHT, maxHeight)
+    local function Clamp(saved, fallback, minimum, maximum)
+        local requested = tonumber(saved)
+        if not requested or requested ~= requested then requested = fallback end
+        return math.max(minimum, math.min(maximum, requested))
+    end
+    local width = Clamp(SimpleTweaksDB.optionsWidth, defaults.optionsWidth, minWidth, maxWidth)
+    local height = Clamp(SimpleTweaksDB.optionsHeight, defaults.optionsHeight, minHeight, maxHeight)
+    UI.SetPanelResizeBounds(window, minWidth, minHeight, maxWidth, maxHeight)
+    if window:GetWidth() ~= width or window:GetHeight() ~= height then window:SetSize(width, height) end
+end
+
 local function CreateOptionsWindow()
     if optionsWindow then return optionsWindow end
 
     local window, nativeTitle = UI.CreatePanel("SimpleTweaksOptionsWindow", UIParent)
     optionsWindow = window
     window:Hide()
-    window:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -899,6 +1037,14 @@ local function CreateOptionsWindow()
     UI.SetPanelTitle(window, "SimpleTweaks", nativeTitle)
 
     UI.AddPanelCloseButton(window)
+    UI.AddPanelResizeHandle(window, function(width, height)
+        SimpleTweaksDB.optionsWidth, SimpleTweaksDB.optionsHeight = width, height
+    end)
+    FitOptionsWindow(window)
+    window:HookScript("OnShow", FitOptionsWindow)
+    UIParent:HookScript("OnSizeChanged", function()
+        if window:IsShown() then FitOptionsWindow(window) end
+    end)
 
     BuildOptionsContent(window)
 
@@ -910,6 +1056,11 @@ local function OpenOptions()
     window:Show()
 end
 
+local function PrintSlashStatus(setting)
+    local state = L(IsEnabled(setting) and "slash.on" or "slash.off")
+    Print(L("slash." .. setting):format(state))
+end
+
 local function HandleSlashCommand(message)
     local feature, value = message:match("^(%S+)%s*(%S*)$")
     feature = feature and feature:lower()
@@ -919,13 +1070,13 @@ local function HandleSlashCommand(message)
         if value == "on" or value == "off" then
             SetOption("disableMapFade", value == "on")
         else
-            Print("Karte nicht ausblenden: " .. (IsEnabled("disableMapFade") and "an" or "aus") .. ". /tweaks karte an|aus")
+            PrintSlashStatus("disableMapFade")
         end
     elseif feature == "macros" or feature == "macro" then
         if value == "on" or value == "off" then
             SetOption("hideMacroNames", value == "on")
         else
-            Print("Makronamen ausblenden: " .. (IsEnabled("hideMacroNames") and "an" or "aus") .. ". /tweaks makros an|aus")
+            PrintSlashStatus("hideMacroNames")
         end
     elseif feature == "swing" or feature == "timer" or feature == "schwung" then
         if value == "on" or value == "an" then
@@ -933,7 +1084,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("swingTimer", false)
         else
-            Print("Schwungtimer: " .. (IsEnabled("swingTimer") and "an" or "aus") .. ". /tweaks schwung an|aus")
+            PrintSlashStatus("swingTimer")
         end
     elseif feature == "haltung" or feature == "stance" then
         if value == "on" or value == "an" then
@@ -941,7 +1092,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("hideStanceBar", false)
         else
-            Print("Haltungsanzeige ausblenden: " .. (IsEnabled("hideStanceBar") and "an" or "aus") .. ". /tweaks haltung an|aus")
+            PrintSlashStatus("hideStanceBar")
         end
     elseif feature == "nsc" or feature == "npc" then
         if value == "on" or value == "an" then
@@ -949,7 +1100,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("npcNameOnly", false)
         else
-            Print("Freundliche NSCs nur als Name: " .. (IsEnabled("npcNameOnly") and "an" or "aus") .. ". /tweaks nsc an|aus")
+            PrintSlashStatus("npcNameOnly")
         end
     elseif feature == "fps" then
         if value == "on" or value == "an" then
@@ -957,7 +1108,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("showFps", false)
         else
-            Print("FPS-Anzeige: " .. (IsEnabled("showFps") and "an" or "aus") .. ". /tweaks fps an|aus")
+            PrintSlashStatus("showFps")
         end
     elseif feature == "combo" or feature == "punkte" then
         if value == "on" or value == "an" then
@@ -965,7 +1116,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("comboPoints", false)
         else
-            Print("Combo-Punkte: " .. (IsEnabled("comboPoints") and "an" or "aus") .. ". /tweaks combo an|aus")
+            PrintSlashStatus("comboPoints")
         end
     elseif feature == "regel" or feature == "fsr" or feature == "fuenf" then
         if value == "on" or value == "an" then
@@ -973,13 +1124,13 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("fiveSec", false)
         else
-            Print("5-Sekunden-Regel: " .. (IsEnabled("fiveSec") and "an" or "aus") .. ". /tweaks regel an|aus")
+            PrintSlashStatus("fiveSec")
         end
     elseif feature == "karte" or feature == "makros" or feature == "fenster" or feature == "optionen" then
         if feature == "karte" then
-            if value == "an" or value == "aus" then SetOption("disableMapFade", value == "an") else Print("Verwendung: /tweaks karte an|aus") end
+            if value == "an" or value == "aus" then SetOption("disableMapFade", value == "an") else Print(L("slash.usageKarte")) end
         elseif feature == "makros" then
-            if value == "an" or value == "aus" then SetOption("hideMacroNames", value == "an") else Print("Verwendung: /tweaks makros an|aus") end
+            if value == "an" or value == "aus" then SetOption("hideMacroNames", value == "an") else Print(L("slash.usageMakros")) end
         else OpenOptions() end
     else
         OpenOptions()

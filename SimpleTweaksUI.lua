@@ -66,6 +66,43 @@ function UI.AddPanelCloseButton(panel)
     return close
 end
 
+function UI.AddPanelResizeHandle(panel, onStop)
+    local grip = CreateFrame("Button", nil, panel)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel(math.max(grip:GetFrameLevel(), GetFrameLevel(panel.NineSlice) + 1))
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+
+    local sizing = false
+    local function StopSizing()
+        if not sizing then return end
+        sizing = false
+        panel:StopMovingOrSizing()
+        onStop(panel:GetWidth(), panel:GetHeight())
+    end
+    panel:SetResizable(true)
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or sizing then return end
+        sizing = true
+        panel:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then StopSizing() end
+    end)
+    panel:HookScript("OnHide", StopSizing)
+end
+
+function UI.SetPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+    if panel.SetResizeBounds then
+        panel:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+    else
+        if panel.SetMinResize then panel:SetMinResize(minWidth, minHeight) end
+        if panel.SetMaxResize then panel:SetMaxResize(maxWidth, maxHeight) end
+    end
+end
+
 function UI.CreateButton(parent, text, width, height)
     local button = CreateFrame("Button", nil, parent, "GameMenuButtonTemplate")
     button:SetSize(width, height)
