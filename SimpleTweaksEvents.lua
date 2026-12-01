@@ -98,6 +98,7 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
             SimpleTweaksDB[key] = value
         end
     end
+    ST.SetUILocale(SimpleTweaksDB.uiLanguage)
     ST.SetInstantLootEnabled(SimpleTweaksDB.instantLoot)
     ST.SetLootReceiptEnabled(SimpleTweaksDB.lootReceiptEnabled)
     ST.SetQuestTrackerOutline(SimpleTweaksDB.questTrackerOutline)
@@ -127,7 +128,7 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         })
     end
     if not SimpleTweaksDB.suppressAddonToasts then
-        ST.Print("Geladen. /tweaks öffnet die Einstellungen.")
+        ST.Print(ST.GetUIString("loaded"))
     end
     frame:UnregisterEvent("ADDON_LOADED")
 end)

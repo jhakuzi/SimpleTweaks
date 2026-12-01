@@ -1,0 +1,76 @@
+# SimpleTweaks settings design
+
+Mode: Operate. ENERGY 1 / RHYTHM 1 / MOTION 1.
+
+Players open settings during a game session to find a tweak, check or change its state, and return to play. The controls should feel at home next to WoW Forever's own panels.
+
+## Native controls
+
+| Choice | Reason |
+| --- | --- |
+| Dark brown panel and bronze edge | Match the incumbent SimpleTweaks window and keep its cream labels distinct from the playfield. |
+| Gold title | Establish the panel's heading using the existing WoW title treatment. |
+| Blizzard font objects | Use the client type and sizing that players already read in menus and dialogs. |
+| Native buttons and checkboxes | Inherit the client's interaction states and keep a toggle visually distinct from opening a configuration page. |
+| Tight label and description pairs, with space between categories | Keep the explanation with its checkbox. A wider gap and a gold heading mark the next group. |
+| Two inset columns | Keep categories and language visible while the tweak list scrolls. A thin bronze border separates the two tasks. |
+| Native feedback and no added motion | Checkmarks and page changes confirm actions. The timer preview uses the existing timer motion. |
+
+`SimpleTweaksUI.lua` uses `DefaultPanelTemplate` where available. Its `BackdropTemplate` fallback and the column insets use the built-in white texture and tooltip border. Close buttons use `UIPanelCloseButtonDefaultAnchors`. Rows use `UICheckButtonTemplate`, and navigation and settings use `GameMenuButtonTemplate` with `GameFontNormalSmall`. The selected category keeps the button's native highlight. All visuals come from the client.
+
+## Settings window
+
+The window defaults to 780 × 540 UI units with a fixed 170-unit sidebar. It opens on **Alle Tweaks** on the first visit. The sidebar lists the four categories and keeps the language selector at the bottom. The right pane keeps its heading and search field fixed and uses `UIPanelScrollFrameTemplate` for the list.
+
+Drag the Blizzard chat resize grip at the bottom right to change the window size. The normal minimum is 700 × 400 UI units. The maximum follows `UIParent` with a 16-unit allowance for the screen edge and is further limited by the free space to the right and below the fixed top-left corner during a drag. If the screen is smaller than the normal minimum, the window fits to the available size. The preferred dimensions are saved as `SimpleTweaksDB.optionsWidth` and `optionsHeight` when the drag ends and applied again on open. The client supplies resize bounds through `SetResizeBounds`, or `SetMinResize` and `SetMaxResize` on older clients.
+
+**Alle Tweaks** and search results group their rows under category headings. A single category uses the pane heading and shows only its own rows. Each row pairs a native checkbox and a short description, with an **Einstellungen** button at the right for tweaks with settings pages.
+
+The search field uses `SearchBoxTemplate` and preserves its native clear button. `InputBoxTemplate` is the fallback. Search checks the localized name and description in every category. It trims surrounding whitespace and ignores letter case, including German umlauts. Clearing the query restores the selected category and its previous scroll position. Choosing a different category clears the query and starts that category at the top. A localized message appears when nothing matches.
+
+## Integrated settings pages
+
+The swing timer, five-second rule, FarmHUD, instant loot, and screenshots each have a settings page. A row’s settings button replaces the list in the right pane with that page. The sidebar stays visible, and the pane heading and native **Zurück** button stay fixed above the same scroll frame. The page starts at the top.
+
+**Zurück** returns to the selected category with the exact search text and the previous scroll offset, clamped to the current scroll range. Clicking a sidebar category from a page clears the search and opens the chosen category at the top. Closing the window returns it to its previous list state for the next open.
+
+Pages are built on first use and reused. On resize or language change, the layout measures wrapped text, repositions the rows, and recomputes the scroll range for the current viewport. Labels and controls share a grid that stacks on narrow views. Fonts, checkbox sizes, and timer preview geometry keep their native sizes. The timer builder places the live preview first, then groups circle, color and opacity, and radius-line controls. The swing timer also has a position section for its player-frame anchor.
+
+All six timer swatches use the native color picker. The addon prefers `SetupColorPickerAndShow` and direct alpha when available. It uses `SetColorRGB` and the inverse opacity slider on older clients. While the picker is open, changes update the preview and the existing RGBA fields. Cancel restores the exact opening color and alpha. The picker is raised above settings when opened, and leaving a page dismisses it only if the page still owns the active callbacks.
+
+The screenshot page has separate sections for the shortcut, image quality, and Forever Vistas. Opening Vista history stops shortcut capture and invokes the existing history utility alongside the main window. The history and capture-code utility windows remain available outside the settings route.
+
+### Architecture
+
+| File | Responsibility |
+| --- | --- |
+| `SimpleTweaksLocalization.lua` | German and English strings, active locale, and preference changes. |
+| `SimpleTweaksUI.lua` | Native frame, resize grip, input, scroll, dropdown, button, and checkbox constructors. Callers own most layout and events. |
+| `SimpleTweaksRegistry.lua` | Ordered categories and tweak entries with a label, description, and optional configuration page. |
+| `SimpleTweaksOptions.lua` | List and settings-page routes, sequential page layout, page entry and exit, slash routing, and toggle dispatch. |
+| `SimpleTweaks.lua` and `SimpleTweaksEvents.lua` | Saved defaults and locale initialization when the addon's saved variables load. |
+
+### Registry
+
+Categories have an `id` and a localization `label` key. A tweak entry has its existing `SimpleTweaksDB` `key`, a `category` ID, localized `label` and `description` keys, and an optional `page` ID. Category order comes from the registry, as does the order of the tweaks within a category. The renderer creates the row frames once and recomputes their positions and scroll range from the visible list. Adding a tweak to the list requires a registry entry and its translations. The renderer has no per-tweak coordinates.
+
+Page IDs point to the integrated page builders. Each builder receives a frame under the shared scroll child and defines entry behavior to refresh saved values. A builder can also define exit behavior for temporary UI state. Timer pages start and stop their existing preview on entry and exit. Leaving the screenshot page disables its key handler and unregisters its binding and combat event listeners. Timer pages close the native color picker on exit when they still own its active callbacks.
+
+### Localization
+
+Choose **Deutsch** or **English** at the bottom of the sidebar. The Classic `WowStyle1DropdownTemplate` supplies the menu. If the client exposes only `UIDropDownMenuTemplate` and its APIs, the selector uses those. If neither dropdown is available, a native button cycles the available choices.
+
+The selector writes `SimpleTweaksDB.uiLanguage`. German (`deDE`) is the default on every client and the fallback for invalid saved values. The open window updates in place. The list recalculates search matches, while a settings page updates its heading, sections, labels, tooltips, and shortcut status without leaving that page. Switching languages keeps the selected category, search text, and active settings page.
+
+`GetUIString` falls back to German when the English entry is absent. Fully unknown keys return an explicit caller-supplied fallback or the key itself. Slash help, addon messages, binding labels, FarmHUD tooltips, loot receipt labels, and the Vista history and copy windows follow the selected language. Blizzard supplies the native key names, item names, and color picker text in the client language.
+
+### Behavior to preserve
+
+- The addon compartment and `/tweaks` open the current settings window. Existing slash subcommands and their accepted arguments stay as they were.
+- A toggle writes the existing key and invokes its existing callback. The registry does not own defaults, migrations, or gameplay state.
+- Timer preview and Edit Mode placement continue to call the existing timer APIs. FarmHUD, the loot receipt, and the screenshot quality controls use their existing callbacks.
+- The screenshot binding keeps the same WoW action ID, conflict checks, combat restriction, alternate shortcuts, and rollback path. The current binding IDs and saved position, timer, and capture data formats stay in place.
+
+## Client checks
+
+In WoW Forever, drag the resize grip at several UI scales and check text fit, mouse wheel and scrollbar input, and preview clipping in both languages. Confirm all six native swatches appear above the main window and that opacity, OK, and Cancel agree with the preview. Check screenshot key capture in and out of combat and confirm that the timers and loot receipt still move in Edit Mode. The Lua regression exercises resize and saved dimensions, route restoration, wrapped layout, modern and legacy picker callbacks, localized controls and binding states, and preview and key-capture cleanup. It does not render FrameXML.

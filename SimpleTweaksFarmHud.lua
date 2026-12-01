@@ -1,12 +1,10 @@
 -- Die Blizzard-Minimap als transparente Anzeige mit einem Umschalter am Kartenrand.
 local ST = SimpleTweaks
+local L = ST.GetUIString
 local original
 local toggleButton
 local hudOpen = false
 local previousMinimapCVars = {}
-
-BINDING_HEADER_SIMPLETWEAKS = "SimpleTweaks"
-BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD = "FarmHUD-Projektion umschalten"
 
 local function GetMinimapCVar(name)
     if type(GetCVar) ~= "function" then
@@ -209,6 +207,18 @@ local function StartToggleDrag(button, map)
     end)
 end
 
+local function ShowToggleTooltip(button)
+    GameTooltip:SetOwner(button, "ANCHOR_LEFT")
+    GameTooltip:SetText("FarmHUD")
+    GameTooltip:AddLine(L(hudOpen and "farmHud.reset" or "farmHud.show"), 1, 1, 1)
+    GameTooltip:AddLine(L("farmHud.drag"), 1, 1, 1)
+    GameTooltip:Show()
+end
+
+function ST.RefreshFarmHudLocale()
+    if toggleButton and GameTooltip:IsOwned(toggleButton) then ShowToggleTooltip(toggleButton) end
+end
+
 local function CreateToggleButton(map)
     local button = CreateFrame("Button", nil, map)
     button:SetSize(28, 28)
@@ -244,13 +254,7 @@ local function CreateToggleButton(map)
     end)
     button:SetScript("OnDragStop", StopToggleDrag)
     button:SetScript("OnHide", StopToggleDrag)
-    button:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText("FarmHUD")
-        GameTooltip:AddLine(hudOpen and "Minimap zurücksetzen" or "FarmHUD anzeigen", 1, 1, 1)
-        GameTooltip:AddLine("Mit der rechten Maustaste ziehen.", 1, 1, 1)
-        GameTooltip:Show()
-    end)
+    button:SetScript("OnEnter", ShowToggleTooltip)
     button:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)

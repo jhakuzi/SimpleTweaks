@@ -1,11 +1,15 @@
 -- Vista location codes, recent captures, and copy windows adapted from Forever Vistas Capture.
 local ST = SimpleTweaks
+local L = ST.GetUIString
 local historyWindow
 local copyWindow
 local historyRows = {}
 local historyEdit
 local copyEdit
 local historyEmptyLabel
+local historyInstruction
+local copyHeading
+local copyInstruction
 local vistaUIInitialized = false
 local initializeVistaUI
 local historyPositionInitialized = false
@@ -192,7 +196,7 @@ end
 
 local function locationLabel(capture)
     local name = capture.name and capture.name ~= "" and capture.name
-        or (capture.zone ~= "" and capture.zone or "Unbekannter Ort")
+        or (capture.zone ~= "" and capture.zone or L("vistas.unknownLocation"))
     if capture.x and capture.y then
         name = string.format("%s  |  %.2f, %.2f", name, capture.x, capture.y)
     end
@@ -240,7 +244,7 @@ local function createWindow(title, width, height)
     close:SetScript("OnClick", function()
         frame:Hide()
     end)
-    return frame
+    return frame, heading
 end
 
 function ST.RefreshVistaHistory()
@@ -266,6 +270,15 @@ function ST.RefreshVistaHistory()
             historyEmptyLabel:Show()
         end
     end
+end
+
+function ST.RefreshVistaLocale()
+    if not vistaUIInitialized then return end
+    historyEmptyLabel:SetText(L("vistas.empty"))
+    historyInstruction:SetText(L("vistas.historyCopy"))
+    copyHeading:SetText(L("vistas.copyTitle"))
+    copyInstruction:SetText(L("vistas.copy"))
+    ST.RefreshVistaHistory()
 end
 
 function ST.OpenVistaHistory(settingsWindow)
@@ -348,10 +361,8 @@ initializeVistaUI = function()
     end
     historyEmptyLabel = historyWindow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     historyEmptyLabel:SetPoint("CENTER", 0, 14)
-    historyEmptyLabel:SetText("Noch keine Vistas aufgenommen.")
-    local instruction = historyWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    instruction:SetPoint("BOTTOMLEFT", 20, 44)
-    instruction:SetText("Aufnahme auswählen und Strg+C drücken:")
+    historyInstruction = historyWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    historyInstruction:SetPoint("BOTTOMLEFT", 20, 44)
     historyEdit = CreateFrame("EditBox", nil, historyWindow, "InputBoxTemplate")
     historyEdit:SetHeight(24)
     historyEdit:SetPoint("BOTTOMLEFT", 20, 16)
@@ -360,10 +371,9 @@ initializeVistaUI = function()
     historyEdit:SetScript("OnEscapePressed", historyEdit.ClearFocus)
     historyWindow:Hide()
 
-    copyWindow = createWindow("Vista-Code kopieren", 410, 112)
-    local copyInstruction = copyWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    copyWindow, copyHeading = createWindow(L("vistas.copyTitle"), 410, 112)
+    copyInstruction = copyWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     copyInstruction:SetPoint("TOPLEFT", 20, -37)
-    copyInstruction:SetText("Strg+C drücken, um den Code zu kopieren:")
     copyEdit = CreateFrame("EditBox", nil, copyWindow, "InputBoxTemplate")
     copyEdit:SetSize(370, 24)
     copyEdit:SetPoint("BOTTOMLEFT", 20, 17)
@@ -392,8 +402,8 @@ initializeVistaUI = function()
         copyEdit:ClearFocus()
     end)
     copyWindow:Hide()
-    ST.RefreshVistaHistory()
     vistaUIInitialized = true
+    ST.RefreshVistaLocale()
 end
 
 local function loadVistaHistory()

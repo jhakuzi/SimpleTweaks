@@ -1,0 +1,268 @@
+local ST = SimpleTweaks
+local UI = {}
+ST.UI = UI
+
+function UI.CreatePanel(name, parent, alpha)
+    local ok, panel = pcall(CreateFrame, "Frame", name, parent, "DefaultPanelTemplate")
+    if not ok or not panel then
+        panel = CreateFrame("Frame", name, parent, "BackdropTemplate")
+        panel:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = false,
+            edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        panel:SetBackdropColor(0.06, 0.045, 0.03, alpha or 0.9)
+        panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+        return panel, false
+    end
+
+    local background = panel.Bg
+    if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
+        background:SetColorTexture(0.06, 0.045, 0.03, alpha or 0.9)
+    end
+    local topTileStreaks = panel.TopTileStreaks
+    if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
+        topTileStreaks:Hide()
+    end
+    return panel, true
+end
+
+function UI.SetPanelTitle(panel, title, nativeTitle)
+    if nativeTitle and panel.SetTitle then
+        panel:SetTitle(title)
+        local titleContainer = panel.TitleContainer
+        local titleText = (type(titleContainer) == "table" or type(titleContainer) == "userdata") and titleContainer.TitleText
+        if titleText then
+            titleText:SetTextColor(1, 0.82, 0.15)
+        end
+        return
+    end
+
+    local titleText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    titleText:SetPoint("TOP", 0, -20)
+    titleText:SetText(title)
+    titleText:SetTextColor(1, 0.82, 0.15)
+end
+
+local function GetFrameLevel(frame)
+    if frame and frame.GetFrameLevel then
+        return frame:GetFrameLevel()
+    end
+    return 0
+end
+
+function UI.AddPanelCloseButton(panel)
+    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButtonDefaultAnchors")
+    local frameLevel = math.max(
+        panel:GetFrameLevel(),
+        GetFrameLevel(panel.TitleContainer),
+        GetFrameLevel(panel.NineSlice),
+        close:GetFrameLevel()
+    )
+    close:SetFrameLevel(frameLevel + 1)
+    close:SetScript("OnClick", function() panel:Hide() end)
+    return close
+end
+
+local function ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+    if panel.SetResizeBounds then
+        panel:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+    else
+        if panel.SetMinResize then panel:SetMinResize(minWidth, minHeight) end
+        if panel.SetMaxResize then panel:SetMaxResize(maxWidth, maxHeight) end
+    end
+end
+
+function UI.AddPanelResizeHandle(panel, onStop)
+    local grip = CreateFrame("Button", nil, panel)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel(math.max(grip:GetFrameLevel(), GetFrameLevel(panel.NineSlice) + 1))
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+
+    local sizing = false
+    local originalClamped
+    local function StopSizing()
+        if not sizing then return end
+        sizing = false
+        panel:StopMovingOrSizing()
+        panel._simpleTweaksResizing = false
+        panel:RegisterForDrag("LeftButton")
+        if panel.SetClampedToScreen then panel:SetClampedToScreen(originalClamped ~= false) end
+        if panel._simpleTweaksMinWidth then
+            UI.SetPanelResizeBounds(panel, panel._simpleTweaksMinWidth, panel._simpleTweaksMinHeight,
+                panel._simpleTweaksMaxWidth, panel._simpleTweaksMaxHeight)
+        end
+        onStop(panel:GetWidth(), panel:GetHeight())
+    end
+    panel:SetResizable(true)
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or sizing then return end
+        local parent = panel:GetParent()
+        local left = panel.GetLeft and panel:GetLeft()
+        local top = panel.GetTop and panel:GetTop()
+        local parentWidth = parent and parent.GetWidth and parent:GetWidth()
+        local parentHeight = parent and parent.GetHeight and parent:GetHeight()
+        if not left or not top or not parentWidth or not parentHeight then return end
+
+        -- Keep the visible top-left corner fixed. A centered anchor gives native sizing
+        -- two moving corners and can make the panel jump as sizing starts.
+        panel:StopMovingOrSizing()
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", left, top)
+        originalClamped = true
+        if panel.IsClampedToScreen then originalClamped = panel:IsClampedToScreen() end
+        if panel.SetClampedToScreen then panel:SetClampedToScreen(false) end
+        panel:RegisterForDrag()
+
+        local availableWidth = math.max(1, parentWidth - left)
+        local availableHeight = math.max(1, top)
+        local minWidth = math.min(panel._simpleTweaksMinWidth or 700, availableWidth)
+        local minHeight = math.min(panel._simpleTweaksMinHeight or 400, availableHeight)
+        local maxWidth = math.min(panel._simpleTweaksMaxWidth or availableWidth, availableWidth)
+        local maxHeight = math.min(panel._simpleTweaksMaxHeight or availableHeight, availableHeight)
+        ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+
+        sizing = true
+        panel._simpleTweaksResizing = true
+        -- `false` asks FrameXML to preserve the cursor's initial offset from the edge.
+        panel:StartSizing("BOTTOMRIGHT", false)
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then StopSizing() end
+    end)
+    panel:HookScript("OnHide", StopSizing)
+end
+
+function UI.SetPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+    panel._simpleTweaksMinWidth, panel._simpleTweaksMinHeight = minWidth, minHeight
+    panel._simpleTweaksMaxWidth, panel._simpleTweaksMaxHeight = maxWidth, maxHeight
+    ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+end
+
+function UI.IsPanelResizing(panel)
+    return panel._simpleTweaksResizing == true
+end
+
+function UI.CreateButton(parent, text, width, height)
+    local button = CreateFrame("Button", nil, parent, "GameMenuButtonTemplate")
+    button:SetSize(width, height)
+    if button.SetNormalFontObject then
+        button:SetNormalFontObject("GameFontNormalSmall")
+    end
+    if button.Text and button.Text.SetFontObject then
+        button.Text:SetFontObject("GameFontNormalSmall")
+    end
+    button:SetText(text)
+    return button
+end
+
+function UI.CreateCheckbox(parent, text)
+    local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    check.Text:SetText(text)
+    check.Text:SetTextColor(0.9, 0.79, 0.61)
+    return check
+end
+
+function UI.CreateInset(parent)
+    local inset = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    inset:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    inset:SetBackdropColor(0.08, 0.06, 0.045, 0.97)
+    inset:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.9)
+    return inset
+end
+
+function UI.CreateSearchBox(parent, name)
+    local ok, box = pcall(CreateFrame, "EditBox", name, parent, "SearchBoxTemplate")
+    if not ok or not box then
+        box = CreateFrame("EditBox", name, parent, "InputBoxTemplate")
+    end
+    box:SetAutoFocus(false)
+    box:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+    end)
+    box:SetScript("OnEnterPressed", box.ClearFocus)
+    return box
+end
+
+function UI.CreateScrollFrame(parent, name, width, height, step)
+    local frame = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
+    frame:SetSize(width, height)
+    frame:EnableMouseWheel(true)
+    frame.ScrollBar.scrollStep = step
+
+    local content = CreateFrame("Frame", nil, frame)
+    content:SetSize(width, height)
+    content:SetPoint("TOPLEFT", frame, "TOPLEFT")
+    frame:SetScrollChild(content)
+    return frame, content
+end
+
+function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)
+    local function IsSelected(value)
+        return getValue() == value
+    end
+
+    local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    if ok and dropdown and dropdown.SetupMenu and dropdown.SignalUpdate and dropdown.CloseMenu then
+        dropdown:SetWidth(width)
+        dropdown:SetupMenu(function(_, menu)
+            for _, choice in ipairs(choices) do
+                menu:CreateRadio(choice.label, IsSelected, setValue, choice.value)
+            end
+        end)
+        dropdown:HookScript("OnHide", dropdown.CloseMenu)
+        return dropdown, function() dropdown:SignalUpdate() end
+    end
+    if ok and dropdown then dropdown:Hide() end
+
+    if UIDropDownMenu_Initialize and UIDropDownMenu_CreateInfo and UIDropDownMenu_AddButton
+        and UIDropDownMenu_SetWidth and UIDropDownMenu_SetText then
+        dropdown = CreateFrame("Frame", name, parent, "UIDropDownMenuTemplate")
+        UIDropDownMenu_SetWidth(dropdown, width - 32)
+        UIDropDownMenu_Initialize(dropdown, function(_, level)
+            for _, choice in ipairs(choices) do
+                local info = UIDropDownMenu_CreateInfo()
+                info.text = choice.label
+                info.arg1 = choice.value
+                info.checked = IsSelected(choice.value)
+                info.func = function(_, value) setValue(value) end
+                UIDropDownMenu_AddButton(info, level)
+            end
+        end)
+        return dropdown, function()
+            for _, choice in ipairs(choices) do
+                if IsSelected(choice.value) then
+                    UIDropDownMenu_SetText(dropdown, choice.label)
+                    return
+                end
+            end
+        end
+    end
+
+    -- Forever loads Blizzard_Menu before addons. Keep selection usable if neither dropdown API is available.
+    local button = UI.CreateButton(parent, "", width, 24)
+    local function FindChoice()
+        for index, choice in ipairs(choices) do
+            if IsSelected(choice.value) then return index end
+        end
+        return 1
+    end
+    button:SetScript("OnClick", function()
+        local nextChoice = FindChoice() % #choices + 1
+        setValue(choices[nextChoice].value)
+    end)
+    return button, function()
+        button:SetText(choices[FindChoice()].label)
+    end
+end

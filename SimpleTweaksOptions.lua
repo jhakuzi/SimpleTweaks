@@ -1,10 +1,26 @@
 -- Einstellungsfenster und /tweaks.
 local ST = SimpleTweaks
+local UI = ST.UI
+local L = ST.GetUIString
+local registry = ST.TweakRegistry
 local Print = ST.Print
 local IsEnabled = ST.IsEnabled
 local optionChecks = ST.optionChecks
 local optionsWindow
 local SWING_CIRCLE_SIZES = { 9, 12, 16, 20, 24, 32, 40, 48 }
+local MIN_WIDTH, MIN_HEIGHT = 700, 400
+local SCREEN_MARGIN = 16
+local SIDEBAR_WIDTH = 170
+local WINDOW_INSET, COLUMN_GAP = 14, 12
+local BODY_TOP, BODY_BOTTOM = 44, 16
+local LIST_TOP, LIST_BOTTOM = 69, 10
+local ROW_HEIGHT, GROUP_HEADING_HEIGHT = 51, 26
+local ALL_CATEGORY = { id = "all", label = "category.all" }
+local LANGUAGES = {
+    { value = "deDE", label = "Deutsch" },
+    { value = "enUS", label = "English" },
+}
+local SEARCH_FOLDS = { ["Ä"] = "ä", ["Ö"] = "ö", ["Ü"] = "ü", ["ẞ"] = "ß" }
 
 local UpdateMapFade = ST.UpdateMapFade
 local RefreshMacroNames = ST.RefreshMacroNames
@@ -13,80 +29,6 @@ local RefreshNpcNameOnly = ST.RefreshNpcNameOnly
 local UpdateFpsCounter = ST.UpdateFpsCounter
 local RefreshComboPoints = ST.RefreshComboPoints
 local SetNameplateIndicatorEnabled = ST.SetNameplateIndicatorEnabled
-
-local function CreateThemedPanel(name, alpha)
-    local ok, panel = pcall(CreateFrame, "Frame", name, UIParent, "DefaultPanelTemplate")
-    if not ok or not panel then
-        panel = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
-        panel:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = false,
-            edgeSize = 12,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        panel:SetBackdropColor(0.06, 0.045, 0.03, alpha or 0.9)
-        panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
-        return panel, false
-    end
-
-    local background = panel.Bg
-    if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
-        background:SetColorTexture(0.06, 0.045, 0.03, alpha or 0.9)
-    end
-    local topTileStreaks = panel.TopTileStreaks
-    if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
-        topTileStreaks:Hide()
-    end
-    return panel, true
-end
-
-local function SetPanelTitle(panel, title, nativeTitle)
-    if nativeTitle and panel.SetTitle then
-        panel:SetTitle(title)
-        local titleContainer = panel.TitleContainer
-        local titleText = (type(titleContainer) == "table" or type(titleContainer) == "userdata") and titleContainer.TitleText
-        if titleText then
-            titleText:SetTextColor(1, 0.82, 0.15)
-        end
-        return
-    end
-
-    local titleText = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    titleText:SetPoint("TOP", 0, -20)
-    titleText:SetText(title)
-    titleText:SetTextColor(1, 0.82, 0.15)
-end
-
-local function GetFrameLevel(frame)
-    if frame and frame.GetFrameLevel then
-        return frame:GetFrameLevel()
-    end
-    return 0
-end
-
-local function AddPanelCloseButton(panel)
-    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButtonDefaultAnchors")
-    local frameLevel = math.max(
-        panel:GetFrameLevel(),
-        GetFrameLevel(panel.TitleContainer),
-        GetFrameLevel(panel.NineSlice),
-        close:GetFrameLevel()
-    )
-    close:SetFrameLevel(frameLevel + 1)
-    close:SetScript("OnClick", function() panel:Hide() end)
-end
-
-local function StyleNativeButton(button, text, width, height)
-    button:SetSize(width, height)
-    if button.SetNormalFontObject then
-        button:SetNormalFontObject("GameFontNormalSmall")
-    end
-    if button.Text and button.Text.SetFontObject then
-        button.Text:SetFontObject("GameFontNormalSmall")
-    end
-    button:SetText(text)
-end
 
 local function SetOption(setting, enabled)
     SimpleTweaksDB[setting] = enabled
@@ -120,39 +62,141 @@ local function SetOption(setting, enabled)
     elseif setting == "questTrackerOutline" then
         ST.SetQuestTrackerOutline(enabled)
     end
-    local messages = {
-        disableMapFade = enabled and "Karten-Ausblenden deaktiviert." or "Karten-Ausblenden wiederhergestellt.",
-        hideMacroNames = enabled and "Makronamen ausgeblendet." or "Makronamen wiederhergestellt.",
-        hideStanceBar = enabled and "Haltungsanzeige ausgeblendet." or "Haltungsanzeige wiederhergestellt.",
-        npcNameOnly = enabled and "Freundliche NSCs zeigen nur den Namen." or "NSC-Namensplaketten wiederhergestellt.",
-        showFps = enabled and "FPS-Anzeige aktiviert." or "FPS-Anzeige ausgeblendet.",
-        comboPoints = enabled and "Combo-Punkte aktiviert." or "Combo-Punkte ausgeblendet.",
-        hunterRangeIndicator = enabled and "Jäger-Reichweitenindikator aktiviert." or "Jäger-Reichweitenindikator deaktiviert.",
-        farmHud = enabled and "FarmHUD-Button eingeblendet." or "FarmHUD-Button ausgeblendet.",
-        farmHudRotate = enabled and "FarmHUD-Kartendrehung aktiviert." or "FarmHUD-Kartendrehung deaktiviert.",
-        farmHudQuestBlobs = enabled and "FarmHUD folgt bei Questbereichen der WoW-Einstellung." or "Questbereiche während der Projektion ausgeblendet.",
-        swingTimer = enabled and "Schwungtimer aktiviert." or "Schwungtimer deaktiviert.",
-        fiveSec = enabled and "5-Sekunden-Regel aktiviert." or "5-Sekunden-Regel ausgeblendet.",
-        hideInterfaceScreenshot = enabled and "Screenshot ohne Interface aktiviert." or "Screenshot ohne Interface deaktiviert.",
-        fvCaptureEnabled = enabled and "FV Capture aktiviert." or "FV Capture deaktiviert.",
-        instantLoot = enabled and "Sofortiges Plündern aktiviert." or "Sofortiges Plündern deaktiviert.",
-        questTrackerOutline = enabled and "Kontur für Questtexte aktiviert." or "Kontur für Questtexte deaktiviert.",
-        suppressAddonToasts = enabled and "Addon-Meldungen werden beim nächsten Einloggen oder Neuladen unterdrückt." or "Addon-Meldungen beim Einloggen werden angezeigt.",
-    }
-    Print(messages[setting] or "Einstellung geändert.")
+    local messageKey = (enabled and "enabled." or "disabled.") .. setting
+    Print(L(messageKey, L("optionChanged")))
     if optionChecks[setting] then optionChecks[setting]:SetChecked(enabled) end
 end
 
-local function BuildScreenshotSettings(popup)
-    popup:SetSize(540, 166)
-    popup:SetClampedToScreen(true)
-    local keybindListener = CreateFrame("Frame", nil, popup)
-    local keybindButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(keybindButton, "", 508, 24)
-    keybindButton:SetPoint("TOPLEFT", 16, -43)
+local PAGE_INSET, CONTROL_COLUMN, MIN_CONTROL_LABEL_WIDTH = 12, 222, 100
+
+local function WrapText(label, width)
+    label:SetWidth(math.max(1, width))
+    label:SetWordWrap(true)
+    return label:GetStringHeight()
+end
+
+local function CreatePage(parent)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:Hide()
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT")
+    frame:SetPoint("TOPRIGHT", parent, "TOPRIGHT")
+    return { frame = frame, rows = {}, labels = {} }
+end
+
+local function PageRow(page, height, gap)
+    local row = CreateFrame("Frame", nil, page.frame)
+    local layout = { frame = row, height = height, gap = gap or 0 }
+    page.rows[#page.rows + 1] = layout
+    return row, layout
+end
+
+local function LayoutPage(page, viewWidth)
+    local rowWidth = math.max(1, viewWidth - PAGE_INSET * 2)
+    local availableLabelWidth = rowWidth - (page.controlWidth or 0)
+    local column = availableLabelWidth >= MIN_CONTROL_LABEL_WIDTH and math.min(CONTROL_COLUMN, availableLabelWidth) or 0
+    local offset = 8
+    for _, layout in ipairs(page.rows) do
+        local row, height = layout.frame, layout.height
+        if layout.arrange then height = layout.arrange(rowWidth, column) or height end
+        offset = offset + layout.gap
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", PAGE_INSET, -offset)
+        row:SetPoint("TOPRIGHT", -PAGE_INSET, -offset)
+        row:SetHeight(height)
+        offset = offset + height + 4
+    end
+    page.frame:SetHeight(offset + 4)
+    return offset + 4
+end
+
+local function PageText(page, widget, key)
+    page.labels[#page.labels + 1] = { widget = widget, key = key }
+    return widget
+end
+
+local function PageSection(page, key)
+    local row, layout = PageRow(page, 19, #page.rows > 0 and 8 or 0)
+    local label = PageText(page, row:CreateFontString(nil, "ARTWORK", "GameFontNormal"), key)
+    label:SetPoint("LEFT")
+    label:SetJustifyH("LEFT")
+    layout.arrange = function(width) return math.max(19, WrapText(label, width) + 4) end
+end
+
+local function AlignPageControl(page, row, layout, key, control, controlWidth, arrange)
+    local label = PageText(page, row:CreateFontString(nil, "ARTWORK", "GameFontHighlight"), key)
+    label:SetJustifyH("LEFT")
+    page.controlWidth = math.max(page.controlWidth or 0, controlWidth)
+    layout.arrange = function(width, column)
+        label:ClearAllPoints()
+        control:ClearAllPoints()
+        if column > 0 then
+            label:SetPoint("LEFT")
+            control:SetPoint("LEFT", column, 0)
+            local controlHeight = arrange and arrange(width - column) or layout.height
+            return math.max(controlHeight, WrapText(label, column - 12) + 4)
+        end
+        label:SetPoint("TOPLEFT", 0, -2)
+        local labelHeight = WrapText(label, width)
+        control:SetPoint("TOPLEFT", 0, -labelHeight - 6)
+        local controlHeight = arrange and arrange(width) or layout.height
+        return controlHeight + labelHeight + 8
+    end
+end
+
+local function PageButton(page, row, key, width, onClick)
+    local button = UI.CreateButton(row, "", width, 24)
+    if key then PageText(page, button, key) end
+    button:SetScript("OnClick", onClick)
+    return button
+end
+
+local function FitPageButton(button, width)
+    button:SetWidth(width)
+    local height = math.max(24, WrapText(button:GetFontString(), width - 18) + 10)
+    button:SetHeight(height)
+    return height
+end
+
+local function PageCheckbox(page, key, onClick)
+    local row, layout = PageRow(page, 28)
+    local check = UI.CreateCheckbox(row, "")
+    PageText(page, check.Text, key)
+    check:SetPoint("LEFT")
+    check.Text:ClearAllPoints()
+    check.Text:SetPoint("LEFT", check, "RIGHT", 5, 0)
+    check.Text:SetJustifyH("LEFT")
+    layout.arrange = function(width)
+        local textWidth = math.max(1, width - check:GetWidth() - 5)
+        check.Text:SetWidth(textWidth)
+        check.Text:SetWordWrap(true)
+        local textHeight = WrapText(check.Text, textWidth)
+        local verticalOverflow = math.max(0, (textHeight - check:GetHeight()) / 2)
+        check:SetHitRectInsets(0, -textWidth - 5, -verticalOverflow, -verticalOverflow)
+        return math.max(28, textHeight + 6)
+    end
+    check:SetScript("OnClick", function(self) onClick(self:GetChecked()) end)
+    return check
+end
+
+local function RefreshPageLocale(page)
+    for _, label in ipairs(page.labels) do
+        label.widget:SetText(L(label.key))
+    end
+    if page.refreshLocale then page.refreshLocale() end
+end
+
+local function BuildScreenshotSettings(page)
+    page.titleKey = "page.screenshot"
+    PageSection(page, "section.binding")
+    local bindingRow, bindingLayout = PageRow(page, 24)
+    local keybindListener = CreateFrame("Frame", nil, page.frame)
+    local keybindButton = PageButton(page, bindingRow, nil, 228)
+    keybindButton:SetPoint("LEFT")
+    bindingLayout.arrange = function(width) return FitPageButton(keybindButton, math.min(228, width)) end
 
     local listeningForCaptureKey = false
     local captureBindingAction = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
+    local bindingStatus
 
     local function captureBindingContext()
         return C_KeyBindings.GetBindingContextForAction(captureBindingAction)
@@ -163,15 +207,26 @@ local function BuildScreenshotSettings(popup)
     end
 
     local function refreshCaptureKeybindButton()
-        local primary = GetBindingKey(captureBindingAction, nil, captureBindingContext())
-        local shortcut = primary and (GetBindingText(primary) or primary) or "Nicht belegt"
-        keybindButton:SetText("Tastenkürzel: " .. shortcut)
+        if bindingStatus then
+            keybindButton:SetText(L(bindingStatus))
+        else
+            local primary = GetBindingKey(captureBindingAction, nil, captureBindingContext())
+            local shortcut = primary and (GetBindingText(primary) or primary) or L("binding.unbound")
+            keybindButton:SetText(L("control.binding"):format(shortcut))
+        end
+    end
+
+    local function setBindingStatus(status)
+        bindingStatus = status
+        refreshCaptureKeybindButton()
+        if page.reflow then page.reflow() end
     end
 
     local function stopCaptureKeyListening()
         listeningForCaptureKey = false
         keybindListener:EnableKeyboard(false)
-        refreshCaptureKeybindButton()
+        keybindListener:SetScript("OnKeyDown", nil)
+        setBindingStatus(nil)
     end
 
     local function changeBinding(key, action, context)
@@ -213,7 +268,7 @@ local function BuildScreenshotSettings(popup)
         local activeAction = GetBindingAction(key, true)
         if (conflict and conflict ~= "" and conflict ~= captureBindingAction)
             or (activeAction and activeAction ~= "" and activeAction ~= captureBindingAction) then
-            keybindButton:SetText("Taste bereits belegt. Andere Taste wählen oder Esc drücken.")
+            setBindingStatus("binding.conflict")
             return
         end
 
@@ -243,10 +298,10 @@ local function BuildScreenshotSettings(popup)
         local restored = setCaptureBindingKeys(context, oldKeys)
         if changed and restored then pcall(SaveBindings, bindingSet) end
         if restored then
-            keybindButton:SetText("Speichern fehlgeschlagen. Andere Taste wählen oder Esc drücken.")
+            setBindingStatus("binding.saveFailed")
         else
             stopCaptureKeyListening()
-            keybindButton:SetText("Wiederherstellen fehlgeschlagen. WoW-Tastenbelegung prüfen.")
+            setBindingStatus("binding.restoreFailed")
         end
     end
 
@@ -267,39 +322,49 @@ local function BuildScreenshotSettings(popup)
             return
         end
         if InCombatLockdown() then
-            keybindButton:SetText("Tastenkürzel nach dem Kampf ändern")
+            setBindingStatus("binding.combat")
             return
         end
         listeningForCaptureKey = true
+        keybindListener:SetScript("OnKeyDown", onCaptureKeyInput)
         keybindListener:EnableKeyboard(true)
-        keybindButton:SetText("Taste drücken oder mit Esc abbrechen")
+        setBindingStatus("binding.listening")
     end
 
-    keybindListener:SetScript("OnKeyDown", onCaptureKeyInput)
     keybindListener:EnableKeyboard(false)
     keybindButton:SetScript("OnClick", startCaptureKeyListening)
 
-    local optimizeButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(optimizeButton, "Screenshot-Qualität optimieren", 250, 24)
-    optimizeButton:SetPoint("TOPLEFT", 16, -79)
-    local revertButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(revertButton, "Originale Einstellungen wiederherstellen", 250, 24)
-    revertButton:SetPoint("TOPRIGHT", -16, -79)
+    PageSection(page, "section.quality")
+    local qualityRow, qualityLayout = PageRow(page, 24)
+    local optimizeButton = PageButton(page, qualityRow, "control.optimize", 228)
+    local revertButton = PageButton(page, qualityRow, "control.revert", 228)
+    qualityLayout.arrange = function(width)
+        local sideBySide = width >= 2 * 228 + 8
+        local buttonWidth = math.min(228, width)
+        local optimizeHeight = FitPageButton(optimizeButton, buttonWidth)
+        local revertHeight = FitPageButton(revertButton, buttonWidth)
+        optimizeButton:ClearAllPoints()
+        revertButton:ClearAllPoints()
+        optimizeButton:SetPoint("TOPLEFT")
+        if sideBySide then
+            revertButton:SetPoint("TOPLEFT", optimizeButton, "TOPRIGHT", 8, 0)
+            return math.max(optimizeHeight, revertHeight)
+        end
+        revertButton:SetPoint("TOPLEFT", optimizeButton, "BOTTOMLEFT", 0, -4)
+        return optimizeHeight + 4 + revertHeight
+    end
 
-    local captureCheck = CreateFrame("CheckButton", nil, popup, "UICheckButtonTemplate")
-    captureCheck:SetPoint("TOPLEFT", 12, -113)
-    captureCheck.Text:SetText("FV Capture Funktionalität nutzen")
-    captureCheck.Text:SetTextColor(0.9, 0.79, 0.61)
-    captureCheck:SetScript("OnClick", function(self)
-        SetOption("fvCaptureEnabled", self:GetChecked())
+    PageSection(page, "section.vistas")
+    local captureCheck = PageCheckbox(page, "control.capture", function(on)
+        SetOption("fvCaptureEnabled", on)
     end)
-    local historyButton = CreateFrame("Button", nil, popup, "GameMenuButtonTemplate")
-    StyleNativeButton(historyButton, "Letzte 5 Vistas öffnen", 250, 24)
-    historyButton:SetPoint("TOPRIGHT", -16, -117)
-    historyButton:SetScript("OnClick", function()
-        popup:Hide()
+    local historyRow, historyLayout = PageRow(page, 24)
+    local historyButton = PageButton(page, historyRow, "control.history", 228, function()
+        stopCaptureKeyListening()
         ST.OpenVistaHistory(optionsWindow)
     end)
+    historyButton:SetPoint("LEFT")
+    historyLayout.arrange = function(width) return FitPageButton(historyButton, math.min(228, width)) end
 
     local function RefreshQualityButtons()
         local backup = SimpleTweaksDB.screenshotQualityBackup
@@ -315,690 +380,686 @@ local function BuildScreenshotSettings(popup)
         RefreshQualityButtons()
     end)
 
-    popup:SetScript("OnShow", function()
-        refreshCaptureKeybindButton()
+    page.enter = function()
+        stopCaptureKeyListening()
         RefreshQualityButtons()
         captureCheck:SetChecked(IsEnabled("fvCaptureEnabled"))
-    end)
-    popup:SetScript("OnHide", stopCaptureKeyListening)
-    keybindListener:RegisterEvent("UPDATE_BINDINGS")
-    keybindListener:RegisterEvent("PLAYER_REGEN_DISABLED")
-    keybindListener:RegisterEvent("PLAYER_REGEN_ENABLED")
+        keybindListener:RegisterEvent("UPDATE_BINDINGS")
+        keybindListener:RegisterEvent("PLAYER_REGEN_DISABLED")
+        keybindListener:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
+    page.leave = function()
+        keybindListener:UnregisterEvent("UPDATE_BINDINGS")
+        keybindListener:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        keybindListener:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        stopCaptureKeyListening()
+    end
+    page.refreshLocale = refreshCaptureKeybindButton
     keybindListener:SetScript("OnEvent", function(_, event)
-        if popup:IsShown() then
-            if event == "PLAYER_REGEN_DISABLED" then
-                stopCaptureKeyListening()
-            elseif not listeningForCaptureKey then
-                refreshCaptureKeybindButton()
-            end
+        if event == "PLAYER_REGEN_DISABLED" then
+            stopCaptureKeyListening()
+        elseif not listeningForCaptureKey then
+            setBindingStatus(nil)
         end
     end)
+end
+
+local function ClampColor(value, fallback)
+    value = tonumber(value)
+    if not value or value ~= value then return fallback end
+    return math.max(0, math.min(1, value))
+end
+
+local function OpenPageColorPicker(getColor, applyColor)
+    local picker = ColorPickerFrame
+    if not picker then return end
+    local modern = picker.SetupColorPickerAndShow
+    if not modern and not picker.SetColorRGB then return end
+
+    local r, g, b, a = getColor()
+    local callbackField = modern and "swatchFunc" or "func"
+    local initialR, initialG, initialB, initialAlpha
+    local active = false
+    local function ReadRGB()
+        if not picker.GetColorRGB then return end
+        local read, red, green, blue = pcall(picker.GetColorRGB, picker)
+        if read then return red, green, blue end
+    end
+
+    local function ReadAlpha()
+        if modern and picker.GetColorAlpha then
+            local read, value = pcall(picker.GetColorAlpha, picker)
+            if read and type(value) == "number" then return value end
+        end
+        local opacity = picker.opacity
+        if not modern and OpacitySliderFrame and OpacitySliderFrame.GetValue then
+            opacity = OpacitySliderFrame:GetValue()
+        end
+        if type(opacity) == "number" then
+            return modern and opacity or 1 - opacity
+        end
+    end
+
+    local function ReadAndApply()
+        if not active or picker[callbackField] ~= ReadAndApply then return end
+        local red, green, blue = ReadRGB()
+        if red == nil then return end
+        local alpha = ReadAlpha()
+        applyColor(red == initialR and r or red, green == initialG and g or green,
+            blue == initialB and b or blue, (alpha == nil or alpha == initialAlpha) and a or alpha)
+    end
+    local function Cancel()
+        if active and picker[callbackField] == ReadAndApply then applyColor(r, g, b, a) end
+    end
+    picker:Hide()
+    if modern then
+        picker:SetupColorPickerAndShow({
+            r = r, g = g, b = b, opacity = a, a = a, hasOpacity = true,
+            swatchFunc = ReadAndApply, opacityFunc = ReadAndApply, cancelFunc = Cancel,
+        })
+    else
+        picker.func = ReadAndApply
+        picker.opacityFunc = ReadAndApply
+        picker.hasOpacity = true
+        picker.opacity = 1 - a
+        picker.previousValues = { r = r, g = g, b = b, a = a }
+        picker.cancelFunc = Cancel
+        picker:SetColorRGB(r, g, b)
+        picker:Show()
+    end
+    -- Setup may round the channels and fires events before the slider is ready.
+    initialR, initialG, initialB = ReadRGB()
+    initialAlpha = ReadAlpha()
+    active = true
+    if picker.Raise then picker:Raise() end
+
+    return function()
+        active = false
+        if picker[callbackField] == ReadAndApply then
+            picker[callbackField] = nil
+            if picker.opacityFunc == ReadAndApply then picker.opacityFunc = nil end
+            if picker.cancelFunc == Cancel then picker.cancelFunc = nil end
+            picker:Hide()
+        end
+    end
+end
+
+local function PageStepper(page, key, read, step, format)
+    local row, layout = PageRow(page, 24)
+    local value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local function Refresh()
+        local current = read()
+        value:SetText(format and format(current) or tostring(current))
+    end
+    local less = PageButton(page, row, nil, 24, function() step(-1); Refresh() end)
+    local more = PageButton(page, row, nil, 24, function() step(1); Refresh() end)
+    less:SetText("-")
+    more:SetText("+")
+    AlignPageControl(page, row, layout, key, less, 98)
+    value:SetPoint("LEFT", less, "RIGHT", 4, 0)
+    value:SetWidth(42)
+    value:SetJustifyH("CENTER")
+    more:SetPoint("LEFT", value, "RIGHT", 4, 0)
+    return Refresh
+end
+
+local function PageChoices(page, key, choices, width, read, select)
+    local row, layout = PageRow(page, 24)
+    local buttons = {}
+    local function Refresh()
+        local selected = read()
+        for index, choice in ipairs(choices) do
+            local button = buttons[index]
+            if selected == choice[1] then button:LockHighlight() else button:UnlockHighlight() end
+        end
+    end
+    for index, choice in ipairs(choices) do
+        local value = choice[1]
+        buttons[index] = PageButton(page, row, choice[2], width, function()
+            select(value)
+            Refresh()
+        end)
+    end
+    local gap = 4
+    AlignPageControl(page, row, layout, key, buttons[1], #buttons * (width + gap) - gap, function(available)
+        local buttonWidth = math.min(width, available)
+        local perLine = math.max(1, math.floor((available + gap) / (buttonWidth + gap)))
+        local first, lineHeight, totalHeight = buttons[1], 0, 0
+        for index, button in ipairs(buttons) do
+            local height = FitPageButton(button, buttonWidth)
+            if index > 1 then
+                button:ClearAllPoints()
+                if (index - 1) % perLine == 0 then
+                    button:SetPoint("TOPLEFT", first, "TOPLEFT", 0, -lineHeight - gap)
+                    totalHeight = totalHeight + lineHeight + gap
+                    first, lineHeight = button, 0
+                else
+                    button:SetPoint("TOPLEFT", buttons[index - 1], "TOPRIGHT", gap, 0)
+                end
+            end
+            lineHeight = math.max(lineHeight, height)
+        end
+        return totalHeight + lineHeight
+    end)
+    return Refresh
+end
+
+local function BuildTimerSettings(page, prefix, mod)
+    local function DB(field) return SimpleTweaksDB[prefix .. field] end
+    local function Apply(field, method, value)
+        if mod and mod[method] then
+            mod[method](value)
+        else
+            SimpleTweaksDB[prefix .. field] = value
+        end
+    end
+    local function Integer(field, fallback)
+        local value = tonumber(DB(field)) or fallback
+        return math.floor(math.max(1, math.min(8, value)) + 0.5)
+    end
+    local function SizeIndex()
+        local size = tonumber(DB("CircleSize")) or 9
+        local best, distance = 1, math.huge
+        for index, candidate in ipairs(SWING_CIRCLE_SIZES) do
+            local difference = math.abs(candidate - size)
+            if difference < distance then best, distance = index, difference end
+        end
+        return best
+    end
+    local function ReadBorder()
+        local size = tonumber(DB("CircleSize")) or 9
+        return Integer("BorderThickness", math.max(1, math.floor(size / 9 + 0.5)))
+    end
+    local function ReadLineThickness() return Integer("LineThickness", 1) end
+    local function ReadLineOpacity() return math.floor(ClampColor(DB("LineA"), 1) * 100 + 0.5) end
+
+    PageSection(page, "section.preview")
+    local previewRow = PageRow(page, 112)
+    local preview = UI.CreateInset(previewRow)
+    preview:SetAllPoints()
+    preview:EnableMouse(false)
+
+    PageSection(page, "section.circle")
+    local refreshBorder
+    local refreshSize = PageStepper(page, "control.size", function()
+        return SWING_CIRCLE_SIZES[SizeIndex()]
+    end, function(direction)
+        local index = math.max(1, math.min(#SWING_CIRCLE_SIZES, SizeIndex() + direction))
+        Apply("CircleSize", "SetCircleSize", SWING_CIRCLE_SIZES[index])
+        refreshBorder()
+    end)
+    local refreshPie = PageChoices(page, "control.direction",
+        { { "drain", "control.draining" }, { "fill", "control.filling" } }, 96, function()
+            return DB("Pie") == "fill" and "fill" or "drain"
+        end, function(value)
+            Apply("Pie", "SetPie", value)
+        end)
+    local spark = PageCheckbox(page, "control.spark", function(on)
+        Apply("Spark", "SetSpark", on and true or false)
+    end)
+
+    PageSection(page, "section.colors")
+    local closePicker
+    local swatches = {}
+    local function AddSwatch(key, field, method, defaults)
+        local row, layout = PageRow(page, 24)
+        local function ReadColor()
+            return ClampColor(DB(field .. "R"), defaults[1]), ClampColor(DB(field .. "G"), defaults[2]),
+                ClampColor(DB(field .. "B"), defaults[3]), ClampColor(DB(field .. "A"), defaults[4])
+        end
+
+        local sample
+        local button = PageButton(page, row, nil, 36, function()
+            if closePicker then closePicker() end
+            closePicker = OpenPageColorPicker(ReadColor, function(r, g, b, a)
+                sample:SetVertexColor(r, g, b, a)
+                if mod and mod[method] then
+                    mod[method](r, g, b, a)
+                else
+                    local keyPrefix = prefix .. field
+                    SimpleTweaksDB[keyPrefix .. "R"] = r
+                    SimpleTweaksDB[keyPrefix .. "G"] = g
+                    SimpleTweaksDB[keyPrefix .. "B"] = b
+                    SimpleTweaksDB[keyPrefix .. "A"] = a
+                end
+            end)
+        end)
+        AlignPageControl(page, row, layout, key, button, 36)
+        sample = button:CreateTexture(nil, "ARTWORK")
+        sample:SetTexture("Interface\\Buttons\\WHITE8X8")
+        sample:SetSize(14, 14)
+        sample:SetPoint("CENTER")
+        local function ShowTooltip(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L(key), 1, 0.85, 0.55)
+            GameTooltip:Show()
+        end
+        local function HideTooltip(self)
+            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        end
+        button:SetScript("OnEnter", ShowTooltip)
+        button:SetScript("OnLeave", HideTooltip)
+        swatches[#swatches + 1] = {
+            button = button, showTooltip = ShowTooltip, hideTooltip = HideTooltip,
+            refresh = function() sample:SetVertexColor(ReadColor()) end,
+        }
+    end
+    AddSwatch("control.fillColor", "Circle", "SetCircleColor", { 1, 0.86, 0.55, 1 })
+    AddSwatch("control.borderColor", "Border", "SetBorderColor", { 0, 0, 0, 1 })
+    AddSwatch("control.backgroundColor", "Back", "SetBackColor", { 0.02, 0.02, 0.02, 0.82 })
+    refreshBorder = PageStepper(page, "control.borderThickness", ReadBorder, function(direction)
+        Apply("BorderThickness", "SetBorderThickness", math.max(1, math.min(8, ReadBorder() + direction)))
+    end)
+
+    PageSection(page, "section.line")
+    local refreshLineOpacity = PageStepper(page, "control.lineOpacity", ReadLineOpacity, function(direction)
+        local opacity = math.max(0, math.min(100, ReadLineOpacity() + direction * 5))
+        Apply("LineA", "SetLineAlpha", opacity / 100)
+    end, function(value) return value .. "%" end)
+    local refreshLineThickness = PageStepper(page, "control.lineThickness", ReadLineThickness, function(direction)
+        Apply("LineThickness", "SetLineThickness", math.max(1, math.min(8, ReadLineThickness() + direction)))
+    end)
+
+    local anchorCheck
+    if prefix == "swingTimer" then
+        PageSection(page, "section.position")
+        anchorCheck = PageCheckbox(page, "control.playerAnchor", function(on)
+            Apply("AnchorPlayer", "SetPlayerFrameAnchor", on)
+        end)
+    end
+
+    page.enter = function()
+        refreshSize()
+        refreshPie()
+        refreshBorder()
+        refreshLineOpacity()
+        refreshLineThickness()
+        spark:SetChecked(DB("Spark"))
+        for _, swatch in ipairs(swatches) do swatch.refresh() end
+        if anchorCheck then anchorCheck:SetChecked(DB("AnchorPlayer")) end
+        if mod and mod.SetPreview then mod.SetPreview(preview, true) end
+    end
+    page.leave = function()
+        if closePicker then closePicker(); closePicker = nil end
+        for _, swatch in ipairs(swatches) do swatch.hideTooltip(swatch.button) end
+        if mod and mod.SetPreview then mod.SetPreview(nil, false) end
+    end
+    page.refreshLocale = function()
+        for _, swatch in ipairs(swatches) do
+            if GameTooltip:IsOwned(swatch.button) then swatch.showTooltip(swatch.button) end
+        end
+    end
+end
+
+local function BuildFarmHudSettings(page)
+    PageSection(page, "section.minimap")
+    local rotate = PageCheckbox(page, "control.rotate", function(on) SetOption("farmHudRotate", on) end)
+    local questAreas = PageCheckbox(page, "control.questAreas", function(on) SetOption("farmHudQuestBlobs", on) end)
+    local refreshSize = PageChoices(page, "control.size",
+        { { 320, "control.small" }, { 440, "control.medium" }, { 560, "control.large" } }, 78, function()
+            return SimpleTweaksDB.farmHudSize
+        end, function(size)
+            SimpleTweaksDB.farmHudSize = size
+            ST.UpdateFarmHud()
+        end)
+    page.enter = function()
+        rotate:SetChecked(SimpleTweaksDB.farmHudRotate)
+        questAreas:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
+        refreshSize()
+    end
+end
+
+local function BuildLootSettings(page)
+    PageSection(page, "section.loot")
+    local receipt = PageCheckbox(page, "control.lootReceipt", function(on) SetOption("lootReceiptEnabled", on) end)
+    page.enter = function() receipt:SetChecked(SimpleTweaksDB.lootReceiptEnabled) end
+end
+
+local PAGE_BUILDERS = {
+    swing = function(page) BuildTimerSettings(page, "swingTimer", SimpleTweaksSwing) end,
+    fiveSec = function(page) BuildTimerSettings(page, "fiveSec", SimpleTweaksFiveSec) end,
+    farmHud = BuildFarmHudSettings,
+    loot = BuildLootSettings,
+    screenshot = BuildScreenshotSettings,
+}
+
+local function FoldSearch(text)
+    for upper, lower in pairs(SEARCH_FOLDS) do
+        text = text:gsub(upper, lower)
+    end
+    return text:lower()
+end
+
+local function ScrollViewSize(width, height)
+    local paneWidth = width - WINDOW_INSET * 2 - SIDEBAR_WIDTH - COLUMN_GAP
+    return math.max(1, paneWidth - 40), math.max(1, height - BODY_TOP - BODY_BOTTOM - LIST_TOP - LIST_BOTTOM)
+end
+
+local function BuildOptionsContent(window)
+    local sidebar = UI.CreateInset(window)
+    sidebar:SetWidth(SIDEBAR_WIDTH)
+    sidebar:SetPoint("TOPLEFT", WINDOW_INSET, -BODY_TOP)
+    sidebar:SetPoint("BOTTOMLEFT", WINDOW_INSET, BODY_BOTTOM)
+
+    local pane = UI.CreateInset(window)
+    pane:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", COLUMN_GAP, 0)
+    pane:SetPoint("BOTTOMRIGHT", -WINDOW_INSET, BODY_BOTTOM)
+    local heading = pane:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    heading:SetPoint("TOPLEFT", 14, -10)
+    heading:SetJustifyH("LEFT")
+
+    local back = UI.CreateButton(pane, "", 90, 24)
+    back:SetPoint("TOPRIGHT", -17, -9)
+    back:Hide()
+
+    local searchLabel = pane:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    searchLabel:SetPoint("TOPLEFT", 14, -43)
+    local search = UI.CreateSearchBox(pane, "SimpleTweaksOptionsSearch")
+    search:SetPoint("TOPLEFT", searchLabel, "TOPRIGHT", 12, 5)
+    search:SetPoint("TOPRIGHT", -17, -38)
+    search:SetHeight(22)
+    search:SetMaxLetters(80)
+
+    local viewWidth, viewHeight = ScrollViewSize(window:GetSize())
+    local scroll, list = UI.CreateScrollFrame(pane, "SimpleTweaksOptionsScroll", viewWidth, viewHeight, ROW_HEIGHT)
+    scroll:SetPoint("TOPLEFT", 10, -LIST_TOP)
+
+    local empty = list:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    empty:SetPoint("TOPLEFT", 8, -14)
+    empty:SetPoint("TOPRIGHT", -8, -14)
+    empty:SetJustifyH("LEFT")
+
+    local groups, groupsById = {}, {}
+    for _, category in ipairs(registry.categories) do
+        local title = list:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        local group = { category = category, title = title, rows = {} }
+        groups[#groups + 1] = group
+        groupsById[category.id] = group
+    end
+
+    local openPage
+    for _, tweak in ipairs(registry.entries) do
+        local key = tweak.key
+        local row = CreateFrame("Frame", nil, list)
+        row:SetHeight(ROW_HEIGHT)
+
+        local check = UI.CreateCheckbox(row, "")
+        check:SetPoint("TOPLEFT", 8, -1)
+        check.Text:ClearAllPoints()
+        check.Text:SetPoint("TOPLEFT", check, "TOPRIGHT", 3, -6)
+        check.Text:SetJustifyH("LEFT")
+        check:SetChecked(IsEnabled(key))
+        check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
+        optionChecks[key] = check
+
+        local description = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        description:SetPoint("TOPLEFT", check.Text, "BOTTOMLEFT", 0, -2)
+        description:SetJustifyH("LEFT")
+        description:SetTextColor(0.79, 0.73, 0.63)
+
+        local settings
+        if tweak.page then
+            settings = UI.CreateButton(row, "", 108, 22)
+            settings:SetPoint("TOPRIGHT", -8, -6)
+            settings:SetScript("OnClick", function() openPage(tweak) end)
+        end
+        local rows = groupsById[tweak.category].rows
+        rows[#rows + 1] = { frame = row, tweak = tweak, check = check, description = description, settings = settings }
+    end
+
+    local selected, query, previousScroll = ALL_CATEGORY, "", 0
+    local navigation = {}
+    local viewOffset = 0
+    local pages, activePage, returnOffset = {}, nil, 0
+
+    local function LayoutScroll(height, offset)
+        height = math.max(viewHeight, height)
+        list:SetHeight(height)
+        scroll:UpdateScrollChildRect()
+        scroll:SetVerticalScroll(math.min(offset, height - viewHeight))
+    end
+
+    local function RenderContent(offset)
+        local searching = query ~= ""
+        heading:SetText(L(searching and "searchResults" or selected.label))
+        WrapText(heading, viewWidth + 12)
+        local grouped = searching or selected == ALL_CATEGORY
+        local y = 0
+        for _, group in ipairs(groups) do
+            local available = grouped or selected == group.category
+            local showTitle = false
+            for _, row in ipairs(group.rows) do
+                local matches = available and (not searching or row.searchText:find(query, 1, true))
+                row.frame:SetShown(not not matches)
+                if matches then
+                    if grouped and not showTitle then
+                        if y > 0 then y = y + 8 end
+                        group.title:ClearAllPoints()
+                        group.title:SetPoint("TOPLEFT", 9, -y - 5)
+                        showTitle = true
+                        y = y + GROUP_HEADING_HEIGHT
+                    end
+                    row.frame:ClearAllPoints()
+                    row.frame:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -y)
+                    row.frame:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -y)
+                    local textWidth = math.max(1, viewWidth - row.check:GetWidth() - 11 - (row.settings and 124 or 8))
+                    local labelHeight = WrapText(row.check.Text, textWidth)
+                    local descriptionHeight = WrapText(row.description, textWidth)
+                    local height = math.max(ROW_HEIGHT, labelHeight + descriptionHeight + 20)
+                    row.check:SetHitRectInsets(0, -textWidth - 3, 0, 0)
+                    row.frame:SetHeight(height)
+                    y = y + height
+                end
+            end
+            group.title:SetShown(showTitle)
+        end
+        empty:SetShown(y == 0)
+        empty:SetText(L(searching and "searchEmpty" or "categoryEmpty"))
+        LayoutScroll(y + 6, offset)
+    end
+
+    local function RenderPage(offset)
+        heading:SetText(L(activePage.titleKey))
+        WrapText(heading, viewWidth - 90)
+        LayoutScroll(LayoutPage(activePage, viewWidth), offset)
+    end
+
+    window:HookScript("OnSizeChanged", function(_, width, height)
+        local offset = viewOffset
+        viewWidth, viewHeight = ScrollViewSize(width, height)
+        scroll:SetSize(viewWidth, viewHeight)
+        list:SetWidth(viewWidth)
+        if activePage then RenderPage(offset) else RenderContent(offset) end
+    end)
+
+    local function ReturnToList(category)
+        local page = activePage
+        if not page then return end
+        page.reflow = nil
+        if page.leave then page.leave() end
+        page.frame:Hide()
+        activePage = nil
+        back:Hide()
+        searchLabel:Show()
+        search:Show()
+        if category then
+            selected, query, previousScroll = category, "", 0
+            search:SetText("")
+        end
+        RenderContent(category and 0 or returnOffset)
+    end
+
+    function openPage(tweak)
+        local page = pages[tweak.page]
+        if not page then
+            page = CreatePage(list)
+            page.titleKey = tweak.label
+            PAGE_BUILDERS[tweak.page](page)
+            RefreshPageLocale(page)
+            pages[tweak.page] = page
+        end
+        returnOffset = viewOffset
+        activePage = page
+        search:ClearFocus()
+        search:Hide()
+        searchLabel:Hide()
+        for _, group in ipairs(groups) do
+            group.title:Hide()
+            for _, row in ipairs(group.rows) do row.frame:Hide() end
+        end
+        empty:Hide()
+        back:Show()
+        page.frame:Show()
+        page.reflow = function() RenderPage(viewOffset) end
+        RenderPage(0)
+        page.enter()
+    end
+    back:SetScript("OnClick", function() ReturnToList() end)
+
+    local function RefreshSelection()
+        for _, item in ipairs(navigation) do
+            if item.category == selected then
+                item.button:LockHighlight()
+            else
+                item.button:UnlockHighlight()
+            end
+        end
+    end
+
+    local function AddCategory(category)
+        local button = UI.CreateButton(sidebar, "", SIDEBAR_WIDTH - 20, 26)
+        button:SetPoint("TOPLEFT", 10, -12 - #navigation * 31)
+        button:SetScript("OnClick", function()
+            if activePage then
+                ReturnToList(category)
+                RefreshSelection()
+                return
+            end
+            local changed = selected ~= category
+            selected = category
+            if query ~= "" then
+                if changed then previousScroll = 0 end
+                search:SetText("")
+            elseif changed then
+                RenderContent(0)
+            end
+            search:ClearFocus()
+            RefreshSelection()
+        end)
+        navigation[#navigation + 1] = { category = category, button = button }
+    end
+    AddCategory(ALL_CATEGORY)
+    for _, category in ipairs(registry.categories) do AddCategory(category) end
+
+    local language = sidebar:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    language:SetPoint("BOTTOMLEFT", 15, 47)
+    local dropdown, refreshDropdown = UI.CreateDropdown(sidebar, "SimpleTweaksOptionsLanguage", 122,
+        LANGUAGES, ST.GetUILocale, function(value)
+            search:ClearFocus()
+            ST.SetUILocale(value)
+        end)
+    dropdown:SetPoint("BOTTOMLEFT", 19, 13)
+
+    scroll:HookScript("OnVerticalScroll", function(_, offset) viewOffset = offset end)
+    search:HookScript("OnTextChanged", function(self)
+        if activePage then return end
+        local nextQuery = FoldSearch(self:GetText():match("^%s*(.-)%s*$"))
+        if nextQuery == query then return end
+        if query == "" then previousScroll = viewOffset end
+        query = nextQuery
+        RenderContent(query == "" and previousScroll or 0)
+    end)
+    window:HookScript("OnHide", function()
+        ReturnToList()
+        search:ClearFocus()
+    end)
+
+    local function RefreshLocale()
+        for _, item in ipairs(navigation) do
+            item.button:SetText(L(item.category.label))
+        end
+        language:SetText(L("language"))
+        back:SetText(L("back"))
+        searchLabel:SetText(L("search"))
+        if search.Instructions then
+            search.instructionText = L("searchPlaceholder")
+            search.Instructions:SetText(search.instructionText)
+            search.Instructions:SetTextColor(0.72, 0.66, 0.56)
+        end
+        refreshDropdown()
+        for _, group in ipairs(groups) do
+            group.title:SetText(L(group.category.label))
+            for _, row in ipairs(group.rows) do
+                local label, description = L(row.tweak.label), L(row.tweak.description)
+                row.check.Text:SetText(label)
+                row.description:SetText(description)
+                row.searchText = FoldSearch(label .. "\n" .. description)
+                if row.settings then row.settings:SetText(L("settings")) end
+            end
+        end
+        for _, page in pairs(pages) do RefreshPageLocale(page) end
+        if activePage then
+            RenderPage(viewOffset)
+        else
+            RenderContent(viewOffset)
+        end
+    end
+
+    ST.RefreshOptionsLocale = RefreshLocale
+    RefreshSelection()
+    RefreshLocale()
+end
+
+local function FitOptionsWindow(window)
+    if UI.IsPanelResizing(window) then return end
+    local defaults = ST.DEFAULTS
+    local maxWidth = math.max(1, UIParent:GetWidth() - SCREEN_MARGIN)
+    local maxHeight = math.max(1, UIParent:GetHeight() - SCREEN_MARGIN)
+    local minWidth = math.min(MIN_WIDTH, maxWidth)
+    local minHeight = math.min(MIN_HEIGHT, maxHeight)
+    local function Clamp(saved, fallback, minimum, maximum)
+        local requested = tonumber(saved)
+        if not requested or requested ~= requested then requested = fallback end
+        return math.max(minimum, math.min(maximum, requested))
+    end
+    local width = Clamp(SimpleTweaksDB.optionsWidth, defaults.optionsWidth, minWidth, maxWidth)
+    local height = Clamp(SimpleTweaksDB.optionsHeight, defaults.optionsHeight, minHeight, maxHeight)
+    UI.SetPanelResizeBounds(window, minWidth, minHeight, maxWidth, maxHeight)
+    if window:GetWidth() ~= width or window:GetHeight() ~= height then window:SetSize(width, height) end
 end
 
 local function CreateOptionsWindow()
     if optionsWindow then return optionsWindow end
 
-    local window, nativeTitle = CreateThemedPanel("SimpleTweaksOptionsWindow")
+    local window, nativeTitle = UI.CreatePanel("SimpleTweaksOptionsWindow", UIParent)
     optionsWindow = window
     window:Hide()
-    window:SetSize(680, 656)
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
     window:SetMovable(true)
     window:EnableMouse(true)
     window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", window.StartMoving)
-    window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    SetPanelTitle(window, "SimpleTweaks", nativeTitle)
-
-    AddPanelCloseButton(window)
-
-    local function AddOption(key, label, y, x)
-        local check = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
-        check:SetPoint("TOPLEFT", x or 28, y)
-        check:SetChecked(IsEnabled(key))
-        check.Text:SetText(label)
-        check.Text:SetTextColor(0.9, 0.79, 0.61)
-        check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
-        optionChecks[key] = check
-    end
-
-    AddOption("disableMapFade", "Karte beim Bewegen nicht ausblenden", -68)
-    AddOption("hideMacroNames", "Makronamen auf Aktionsleisten ausblenden", -112)
-    AddOption("hunterRangeIndicator", "Jäger Reichweitenindikator", -156)
-    AddOption("hideStanceBar", "Haltungsanzeige ausblenden", -200)
-    AddOption("npcNameOnly", "Bei freundlichen NSCs nur Namen anzeigen", -244)
-    AddOption("showFps", "FPS-Anzeige unten rechts", -288)
-    AddOption("comboPoints", "Combo-Punkte unter feindlichen Namensplaketten", -332)
-    AddOption("swingTimer", "Schwungtimer", -376)
-    AddOption("fiveSec", "5-Sekunden-Regel", -420)
-    AddOption("farmHud", "FarmHUD", -464)
-    AddOption("instantLoot", "Sofort plündern", -508)
-
-    AddOption("hideInterfaceScreenshot", "Interface ausblenden bei Screenshot", -552)
-    AddOption("suppressAddonToasts", "Addon Toasts unterdrücken", -596)
-    AddOption("questTrackerOutline", "Schwarze Kontur für Questtexte", -596, 350)
-
-    local widgetParent = window
-
-    local function MakeFontStep(labelText)
-        local button = CreateFrame("Button", nil, widgetParent)
-        button:SetSize(22, 22)
-        local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        label:SetPoint("CENTER", 0, 1)
-        label:SetText(labelText)
-        label:SetTextColor(0.9, 0.79, 0.61)
-        button:SetScript("OnEnter", function() label:SetTextColor(1, 0.93, 0.75) end)
-        button:SetScript("OnLeave", function() label:SetTextColor(0.9, 0.79, 0.61) end)
-        button:SetScript("OnMouseDown", function() label:SetPoint("CENTER", 1, 0) end)
-        button:SetScript("OnMouseUp", function() label:SetPoint("CENTER", 0, 1) end)
-        return button
-    end
-
-    local function PaintChoice(button, active)
-        local red, green, blue = active and 0.78 or 1, active and 0.78 or 0.82, active and 0.78 or 0.15
-        button.Text:SetTextColor(red, green, blue)
-        for _, texture in ipairs({ button.Left, button.Middle, button.Right }) do
-            if texture and texture.SetDesaturated then
-                texture:SetDesaturated(active)
-            end
-        end
-    end
-
-    local function MakeChoice(labelText, width)
-        local button = CreateFrame("Button", nil, widgetParent, "GameMenuButtonTemplate")
-        StyleNativeButton(button, labelText, width, 22)
-        return button
-    end
-
-    local function OpenColor(getColor, applyColor)
-        local r, g, b, a = getColor()
-        if a == nil then
-            a = 1
-        end
-        local function Apply(nr, ng, nb, na)
-            if nr ~= nil then
-                if na == nil then
-                    na = a
-                end
-                applyColor(nr, ng, nb, na)
-            end
-        end
-        local modernPicker = ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow
-        local function ReadAlpha()
-            if ColorPickerFrame.GetColorAlpha then
-                local ok, picked = pcall(ColorPickerFrame.GetColorAlpha, ColorPickerFrame)
-                if ok and type(picked) == "number" then
-                    return picked
-                end
-            end
-            if type(ColorPickerFrame.opacity) == "number" then
-                if modernPicker then
-                    return ColorPickerFrame.opacity
-                end
-                return 1 - ColorPickerFrame.opacity
-            end
-            return a
-        end
-        local function ReadAndApply()
-            local pickedR, pickedG, pickedB
-            if ColorPickerFrame.GetColorRGB then
-                local ok, pr, pg, pb = pcall(ColorPickerFrame.GetColorRGB, ColorPickerFrame)
-                if ok then
-                    pickedR, pickedG, pickedB = pr, pg, pb
-                end
-            end
-            if not pickedR and ColorPickerFrame.GetColorRGB == nil then
-                return
-            end
-            Apply(pickedR, pickedG, pickedB, ReadAlpha())
-        end
-        if ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow then
-            ColorPickerFrame:SetupColorPickerAndShow({
-                r = r,
-                g = g,
-                b = b,
-                opacity = a,
-                a = a,
-                hasOpacity = true,
-                swatchFunc = ReadAndApply,
-                opacityFunc = ReadAndApply,
-                cancelFunc = function(previous)
-                    if type(previous) == "table" then
-                        Apply(previous.r ~= nil and previous.r or r, previous.g ~= nil and previous.g or g, previous.b ~= nil and previous.b or b, previous.a ~= nil and previous.a or a)
-                    else
-                        Apply(r, g, b, a)
-                    end
-                end,
-            })
-            return
-        end
-        if not ColorPickerFrame or not ColorPickerFrame.SetColorRGB then
-            return
-        end
-        ColorPickerFrame.func = ReadAndApply
-        ColorPickerFrame.opacityFunc = ReadAndApply
-        ColorPickerFrame.hasOpacity = true
-        ColorPickerFrame.opacity = 1 - a
-        ColorPickerFrame.previousValues = { r = r, g = g, b = b, a = a }
-        ColorPickerFrame.cancelFunc = function(previous)
-            local previousR, previousG, previousB, previousA = r, g, b, a
-            if type(previous) == "table" then
-                previousR = previous.r ~= nil and previous.r or r
-                previousG = previous.g ~= nil and previous.g or g
-                previousB = previous.b ~= nil and previous.b or b
-                previousA = previous.a ~= nil and previous.a or a
-            end
-            Apply(previousR, previousG, previousB, previousA)
-        end
-        ColorPickerFrame:SetColorRGB(r, g, b)
-        ColorPickerFrame:Hide()
-        ColorPickerFrame:Show()
-    end
-
-    local function MakeSwatch(tip, getColor, applyColor)
-        local button = CreateFrame("Button", nil, widgetParent)
-        button:SetSize(18, 18)
-        local edge = button:CreateTexture(nil, "BACKGROUND")
-        edge:SetAllPoints()
-        edge:SetColorTexture(0.65, 0.38, 0.16, 1)
-        local fill = button:CreateTexture(nil, "ARTWORK")
-        fill:SetPoint("TOPLEFT", 2, -2)
-        fill:SetPoint("BOTTOMRIGHT", -2, 2)
-        local red, green, blue, alpha = getColor()
-        if alpha == nil then
-            alpha = 1
-        end
-        fill:SetColorTexture(red, green, blue, alpha)
-        button:SetScript("OnClick", function()
-            OpenColor(getColor, function(nr, ng, nb, na)
-                if na == nil then
-                    na = 1
-                end
-                fill:SetColorTexture(nr, ng, nb, na)
-                applyColor(nr, ng, nb, na)
-            end)
-        end)
-        button:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(tip, 1, 0.85, 0.55)
-            GameTooltip:Show()
-        end)
-        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        return button
-    end
-
-    local function ClampColor(value, fallback)
-        value = tonumber(value)
-        if not value or value ~= value then
-            return fallback
-        end
-        if value < 0 then
-            return 0
-        end
-        if value > 1 then
-            return 1
-        end
-        return value
-    end
-
-    local function BuildCircleSettings(parent, prefix, apiName)
-        local mod = _G[apiName]
-        local function DB(field)
-            return SimpleTweaksDB and SimpleTweaksDB[prefix .. field]
-        end
-        local function SetField(field, value)
-            if SimpleTweaksDB then
-                SimpleTweaksDB[prefix .. field] = value
-            end
-        end
-        widgetParent = parent
-    local function CurrentCircleSize()
-        local size = tonumber(DB("CircleSize")) or 9
-        local best, bestDiff = SWING_CIRCLE_SIZES[1], math.huge
-        for _, candidate in ipairs(SWING_CIRCLE_SIZES) do
-            local diff = math.abs(candidate - size)
-            if diff < bestDiff then
-                best, bestDiff = candidate, diff
-            end
-        end
-        return best
-    end
-
-    local function ApplyCircleSize(size)
-        if mod and mod.SetCircleSize then
-            mod.SetCircleSize(size)
-        elseif SimpleTweaksDB then
-            SetField("CircleSize", size)
-        end
-    end
-
-    local groesseLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    groesseLabel:SetPoint("TOPLEFT", 16, -44)
-    groesseLabel:SetText("Größe")
-    groesseLabel:SetTextColor(0.75, 0.66, 0.5)
-    local circleSmaller = MakeFontStep("-")
-    local circleSizeText = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    circleSizeText:SetTextColor(0.9, 0.79, 0.61)
-    circleSizeText:SetWidth(28)
-    circleSizeText:SetJustifyH("CENTER")
-    circleSizeText:SetText(tostring(CurrentCircleSize()))
-    local circleLarger = MakeFontStep("+")
-    circleSmaller:SetPoint("LEFT", groesseLabel, "RIGHT", 10, 0)
-    circleSizeText:SetPoint("LEFT", circleSmaller, "RIGHT", 2, 0)
-    circleLarger:SetPoint("LEFT", circleSizeText, "RIGHT", 2, 0)
-
-    local PaintRahmen
-
-    local function StepCircle(direction)
-        local size = CurrentCircleSize()
-        local index = 1
-        for i, candidate in ipairs(SWING_CIRCLE_SIZES) do
-            if candidate == size then
-                index = i
-                break
-            end
-        end
-        index = index + direction
-        if index < 1 then
-            index = 1
-        elseif index > #SWING_CIRCLE_SIZES then
-            index = #SWING_CIRCLE_SIZES
-        end
-        local nextSize = SWING_CIRCLE_SIZES[index]
-        circleSizeText:SetText(tostring(nextSize))
-        ApplyCircleSize(nextSize)
-        if PaintRahmen then
-            PaintRahmen()
-        end
-    end
-    circleSmaller:SetScript("OnClick", function() StepCircle(-1) end)
-    circleLarger:SetScript("OnClick", function() StepCircle(1) end)
-
-    local anchorCheck
-    if prefix == "swingTimer" then
-        anchorCheck = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-        anchorCheck:SetPoint("TOPLEFT", 10, -174)
-        anchorCheck:SetChecked(SimpleTweaksDB.swingTimerAnchorPlayer)
-        anchorCheck.Text:SetText("Verankerung am Spielerframe (Levelkreis)")
-        anchorCheck.Text:SetTextColor(0.9, 0.79, 0.61)
-        anchorCheck:SetScript("OnClick", function(self)
-            if mod and mod.SetPlayerFrameAnchor then
-                mod.SetPlayerFrameAnchor(self:GetChecked())
-            elseif SimpleTweaksDB then
-                SimpleTweaksDB.swingTimerAnchorPlayer = self:GetChecked()
-            end
-        end)
-    end
-
-    local function CircleFillColor()
-        return ClampColor(DB("CircleR"), 1), ClampColor(DB("CircleG"), 0.86), ClampColor(DB("CircleB"), 0.55), ClampColor(DB("CircleA"), 1)
-    end
-
-    local function CircleEdgeColor()
-        return ClampColor(DB("BorderR"), 0), ClampColor(DB("BorderG"), 0), ClampColor(DB("BorderB"), 0), ClampColor(DB("BorderA"), 1)
-    end
-
-    local function CircleBackColor()
-        return ClampColor(DB("BackR"), 0.02), ClampColor(DB("BackG"), 0.02), ClampColor(DB("BackB"), 0.02), ClampColor(DB("BackA"), 0.82)
-    end
-
-    local fillSwatch = MakeSwatch("Füllfarbe und Deckkraft", CircleFillColor, function(r, g, b, a)
-        if mod and mod.SetCircleColor then
-            mod.SetCircleColor(r, g, b, a)
-        elseif SimpleTweaksDB then
-            SetField("CircleR", r)
-            SetField("CircleG", g)
-            SetField("CircleB", b)
-            SetField("CircleA", a)
-        end
+    window:SetScript("OnDragStart", function(self)
+        if not UI.IsPanelResizing(self) then self:StartMoving() end
     end)
-    local edgeSwatch = MakeSwatch("Randfarbe und Deckkraft", CircleEdgeColor, function(r, g, b, a)
-        if mod and mod.SetBorderColor then
-            mod.SetBorderColor(r, g, b, a)
-        elseif SimpleTweaksDB then
-            SetField("BorderR", r)
-            SetField("BorderG", g)
-            SetField("BorderB", b)
-            SetField("BorderA", a)
-        end
+    window:SetScript("OnDragStop", function(self)
+        if not UI.IsPanelResizing(self) then self:StopMovingOrSizing() end
     end)
-    local backSwatch = MakeSwatch("Hintergrund und Deckkraft", CircleBackColor, function(r, g, b, a)
-        if mod and mod.SetBackColor then
-            mod.SetBackColor(r, g, b, a)
-        elseif SimpleTweaksDB then
-            SetField("BackR", r)
-            SetField("BackG", g)
-            SetField("BackB", b)
-            SetField("BackA", a)
-        end
+    UI.SetPanelTitle(window, "SimpleTweaks", nativeTitle)
+
+    UI.AddPanelCloseButton(window)
+    UI.AddPanelResizeHandle(window, function(width, height)
+        SimpleTweaksDB.optionsWidth, SimpleTweaksDB.optionsHeight = width, height
+        FitOptionsWindow(window)
     end)
-    fillSwatch:SetPoint("LEFT", circleLarger, "RIGHT", 12, 0)
-    edgeSwatch:SetPoint("LEFT", fillSwatch, "RIGHT", 6, 0)
-    backSwatch:SetPoint("LEFT", edgeSwatch, "RIGHT", 6, 0)
-
-    local rahmenLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    rahmenLabel:SetPoint("LEFT", backSwatch, "RIGHT", 12, 0)
-    rahmenLabel:SetText("Rahmen")
-    rahmenLabel:SetTextColor(0.75, 0.66, 0.5)
-    local rahmenLess = MakeFontStep("-")
-    local rahmenText = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    rahmenText:SetTextColor(0.9, 0.79, 0.61)
-    rahmenText:SetWidth(16)
-    rahmenText:SetJustifyH("CENTER")
-    local rahmenMore = MakeFontStep("+")
-    rahmenLess:SetPoint("LEFT", rahmenLabel, "RIGHT", 6, 0)
-    rahmenText:SetPoint("LEFT", rahmenLess, "RIGHT", 2, 0)
-    rahmenMore:SetPoint("LEFT", rahmenText, "RIGHT", 2, 0)
-
-    local function CurrentBorder()
-        local value = tonumber(DB("BorderThickness"))
-        if not value then
-            local size = tonumber(DB("CircleSize")) or 9
-            value = math.max(1, math.floor(size / 9 + 0.5))
-        end
-        if value < 1 then
-            return 1
-        end
-        if value > 8 then
-            return 8
-        end
-        return math.floor(value + 0.5)
-    end
-
-    function PaintRahmen()
-        rahmenText:SetText(tostring(CurrentBorder()))
-    end
-
-    local function StepRahmen(direction)
-        local value = CurrentBorder() + direction
-        if value < 1 then
-            value = 1
-        elseif value > 8 then
-            value = 8
-        end
-        if mod and mod.SetBorderThickness then
-            mod.SetBorderThickness(value)
-        elseif SimpleTweaksDB then
-            SetField("BorderThickness", value)
-        end
-        PaintRahmen()
-    end
-    rahmenLess:SetScript("OnClick", function() StepRahmen(-1) end)
-    rahmenMore:SetScript("OnClick", function() StepRahmen(1) end)
-    PaintRahmen()
-
-    local drainMode = MakeChoice("Abnehmend", 96)
-    local fillMode = MakeChoice("Zunehmend", 96)
-    drainMode:SetPoint("TOPLEFT", 16, -80)
-    fillMode:SetPoint("LEFT", drainMode, "RIGHT", 4, 0)
-
-    local function CurrentPie()
-        if DB("Pie") == "fill" then
-            return "fill"
-        end
-        return "drain"
-    end
-
-    local function PaintPie()
-        local pie = CurrentPie()
-        PaintChoice(drainMode, pie == "drain")
-        PaintChoice(fillMode, pie == "fill")
-    end
-
-    local function SelectPie(direction)
-        if mod and mod.SetPie then
-            mod.SetPie(direction)
-        elseif SimpleTweaksDB then
-            SetField("Pie", direction)
-        end
-        PaintPie()
-    end
-    drainMode:SetScript("OnClick", function() SelectPie("drain") end)
-    fillMode:SetScript("OnClick", function() SelectPie("fill") end)
-    PaintPie()
-
-    local spark = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    spark:SetPoint("LEFT", fillMode, "RIGHT", 10, 0)
-    spark.Text:SetText("Funke")
-    spark.Text:SetTextColor(0.9, 0.79, 0.61)
-    spark:SetChecked(DB("Spark") and true or false)
-    spark:SetScript("OnClick", function(self)
-        local on = self:GetChecked() and true or false
-        if mod and mod.SetSpark then
-            mod.SetSpark(on)
-        elseif SimpleTweaksDB then
-            SetField("Spark", on)
-        end
+    FitOptionsWindow(window)
+    window:HookScript("OnShow", FitOptionsWindow)
+    UIParent:HookScript("OnSizeChanged", function()
+        if window:IsShown() and not UI.IsPanelResizing(window) then FitOptionsWindow(window) end
     end)
 
-    local lineLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    lineLabel:SetPoint("TOPLEFT", 16, -116)
-    lineLabel:SetText("Linie")
-    lineLabel:SetTextColor(0.75, 0.66, 0.5)
-    local lineLess = MakeFontStep("-")
-    local lineText = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    lineText:SetTextColor(0.9, 0.79, 0.61)
-    lineText:SetWidth(44)
-    lineText:SetJustifyH("CENTER")
-    local lineMore = MakeFontStep("+")
-    lineLess:SetPoint("LEFT", lineLabel, "RIGHT", 10, 0)
-    lineText:SetPoint("LEFT", lineLess, "RIGHT", 2, 0)
-    lineMore:SetPoint("LEFT", lineText, "RIGHT", 2, 0)
-
-    local function CurrentLinePercent()
-        local alpha = ClampColor(DB("LineA"), 1)
-        return math.floor(alpha * 100 + 0.5)
-    end
-
-    local function PaintLinePercent()
-        lineText:SetText(CurrentLinePercent() .. "%")
-    end
-
-    local function StepLine(direction)
-        local percent = CurrentLinePercent() + direction * 5
-        if percent < 0 then
-            percent = 0
-        elseif percent > 100 then
-            percent = 100
-        end
-        local alpha = percent / 100
-        if mod and mod.SetLineAlpha then
-            mod.SetLineAlpha(alpha)
-        elseif SimpleTweaksDB then
-            SetField("LineA", alpha)
-        end
-        PaintLinePercent()
-    end
-    lineLess:SetScript("OnClick", function() StepLine(-1) end)
-    lineMore:SetScript("OnClick", function() StepLine(1) end)
-    PaintLinePercent()
-
-    local thickLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    thickLabel:SetPoint("LEFT", lineMore, "RIGHT", 14, 0)
-    thickLabel:SetText("Dicke")
-    thickLabel:SetTextColor(0.75, 0.66, 0.5)
-    local thickLess = MakeFontStep("-")
-    local thickText = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    thickText:SetTextColor(0.9, 0.79, 0.61)
-    thickText:SetWidth(16)
-    thickText:SetJustifyH("CENTER")
-    local thickMore = MakeFontStep("+")
-    thickLess:SetPoint("LEFT", thickLabel, "RIGHT", 8, 0)
-    thickText:SetPoint("LEFT", thickLess, "RIGHT", 2, 0)
-    thickMore:SetPoint("LEFT", thickText, "RIGHT", 2, 0)
-
-    local function CurrentThickness()
-        local value = tonumber(DB("LineThickness")) or 1
-        if value < 1 then
-            return 1
-        end
-        if value > 8 then
-            return 8
-        end
-        return math.floor(value + 0.5)
-    end
-
-    local function PaintThickness()
-        thickText:SetText(tostring(CurrentThickness()))
-    end
-
-    local function StepThickness(direction)
-        local value = CurrentThickness() + direction
-        if value < 1 then
-            value = 1
-        elseif value > 8 then
-            value = 8
-        end
-        if mod and mod.SetLineThickness then
-            mod.SetLineThickness(value)
-        elseif SimpleTweaksDB then
-            SetField("LineThickness", value)
-        end
-        PaintThickness()
-    end
-    thickLess:SetScript("OnClick", function() StepThickness(-1) end)
-    thickMore:SetScript("OnClick", function() StepThickness(1) end)
-    PaintThickness()
-
-    local previewBox = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    previewBox:SetSize(96, 96)
-    previewBox:SetPoint("TOPRIGHT", -16, -36)
-    previewBox:EnableMouse(false)
-    previewBox:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        tile = false,
-        edgeSize = 1,
-        insets = { left = 1, right = 1, top = 1, bottom = 1 },
-    })
-    previewBox:SetBackdropColor(0.16, 0.15, 0.13, 1)
-    previewBox:SetBackdropBorderColor(0.45, 0.32, 0.16, 0.65)
-    local previewAnchor = CreateFrame("Frame", nil, previewBox)
-    previewAnchor:SetAllPoints()
-    previewAnchor:EnableMouse(false)
-    local previewLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    previewLabel:SetPoint("BOTTOM", previewBox, "TOP", 0, 6)
-    previewLabel:SetText("Vorschau")
-    previewLabel:SetTextColor(0.9, 0.79, 0.61)
-
-    parent:SetScript("OnShow", function()
-        if anchorCheck then
-            anchorCheck:SetChecked(SimpleTweaksDB.swingTimerAnchorPlayer)
-        end
-        if mod and mod.SetPreview then
-            mod.SetPreview(previewAnchor, true)
-        end
-    end)
-    parent:SetScript("OnHide", function()
-        if mod and mod.SetPreview then
-            mod.SetPreview(nil, false)
-        end
-    end)
-    end
-
-
-    local function MakeSettingsPopup(title)
-        local popup, nativeTitle = CreateThemedPanel(nil, 1)
-        popup:SetSize(700, 210)
-        popup:SetPoint("CENTER")
-        popup:SetFrameStrata("FULLSCREEN")
-        popup:HookScript("OnShow", popup.Raise)
-        popup:Hide()
-        popup:SetMovable(true)
-        popup:EnableMouse(true)
-        popup:RegisterForDrag("LeftButton")
-        popup:SetScript("OnDragStart", popup.StartMoving)
-        popup:SetScript("OnDragStop", popup.StopMovingOrSizing)
-        SetPanelTitle(popup, title, nativeTitle)
-        AddPanelCloseButton(popup)
-        return popup
-    end
-    local function GearButton(y, popup)
-        local button = CreateFrame("Button", nil, window, "GameMenuButtonTemplate")
-        StyleNativeButton(button, "Einstellungen", 118, 22)
-        button:SetPoint("TOPLEFT", 430, y + 4)
-        button:SetScript("OnClick", function()
-            if popup:IsShown() then
-                popup:Hide()
-            else
-                popup:Show()
-            end
-        end)
-    end
-    local swingPopup = MakeSettingsPopup("Schwungtimer")
-    swingPopup:SetHeight(240)
-    BuildCircleSettings(swingPopup, "swingTimer", "SimpleTweaksSwing")
-    local fivePopup = MakeSettingsPopup("5-Sekunden-Regel")
-    BuildCircleSettings(fivePopup, "fiveSec", "SimpleTweaksFiveSec")
-    local farmPopup = MakeSettingsPopup("FarmHUD")
-    farmPopup:SetSize(322, 158)
-    widgetParent = farmPopup
-    local rotateCheck = CreateFrame("CheckButton", nil, farmPopup, "UICheckButtonTemplate")
-    rotateCheck:SetPoint("TOPLEFT", 10, -43)
-    rotateCheck:SetChecked(SimpleTweaksDB.farmHudRotate)
-    rotateCheck.Text:SetText("Karte mit Blickrichtung drehen")
-    rotateCheck.Text:SetTextColor(0.9, 0.79, 0.61)
-    rotateCheck:SetScript("OnClick", function(self)
-        SetOption("farmHudRotate", self:GetChecked())
-    end)
-    local questBlobsCheck = CreateFrame("CheckButton", nil, farmPopup, "UICheckButtonTemplate")
-    questBlobsCheck:SetPoint("TOPLEFT", 10, -73)
-    questBlobsCheck:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
-    questBlobsCheck.Text:SetText("Blaue Questbereiche anzeigen")
-    questBlobsCheck.Text:SetTextColor(0.9, 0.79, 0.61)
-    questBlobsCheck:SetScript("OnClick", function(self)
-        SetOption("farmHudQuestBlobs", self:GetChecked())
-    end)
-    local sizeLabel = farmPopup:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    sizeLabel:SetPoint("TOPLEFT", 16, -118)
-    sizeLabel:SetText("Größe")
-    local farmSizes = { 320, 440, 560 }
-    local farmChoices = {}
-    local function PaintFarmSize()
-        for index, button in ipairs(farmChoices) do
-            PaintChoice(button, SimpleTweaksDB.farmHudSize == farmSizes[index])
-        end
-    end
-    for index, label in ipairs({ "Klein", "Mittel", "Groß" }) do
-        local size = farmSizes[index]
-        local button = MakeChoice(label, 72)
-        button:SetPoint("LEFT", sizeLabel, "RIGHT", 12 + (index - 1) * 76, 0)
-        button:SetScript("OnClick", function()
-            SimpleTweaksDB.farmHudSize = size
-            ST.UpdateFarmHud()
-            PaintFarmSize()
-        end)
-        farmChoices[index] = button
-    end
-    farmPopup:SetScript("OnShow", function()
-        rotateCheck:SetChecked(SimpleTweaksDB.farmHudRotate)
-        questBlobsCheck:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
-        PaintFarmSize()
-    end)
-    GearButton(-376, swingPopup)
-    GearButton(-420, fivePopup)
-    GearButton(-464, farmPopup)
-    local lootPopup = MakeSettingsPopup("Sofort plündern")
-    lootPopup:SetSize(330, 116)
-    widgetParent = lootPopup
-    local lootReceiptCheck = CreateFrame("CheckButton", nil, lootPopup, "UICheckButtonTemplate")
-    lootReceiptCheck:SetPoint("TOPLEFT", 10, -48)
-    lootReceiptCheck:SetChecked(SimpleTweaksDB.lootReceiptEnabled)
-    lootReceiptCheck.Text:SetText("Lootfenster anzeigen")
-    lootReceiptCheck.Text:SetTextColor(0.9, 0.79, 0.61)
-    lootReceiptCheck:SetScript("OnClick", function(self)
-        SetOption("lootReceiptEnabled", self:GetChecked())
-    end)
-    lootPopup:SetScript("OnShow", function()
-        lootReceiptCheck:SetChecked(SimpleTweaksDB.lootReceiptEnabled)
-    end)
-    GearButton(-508, lootPopup)
-    local screenshotPopup = MakeSettingsPopup("Screenshot")
-    BuildScreenshotSettings(screenshotPopup)
-    GearButton(-552, screenshotPopup)
-    window:HookScript("OnHide", function() screenshotPopup:Hide() end)
+    BuildOptionsContent(window)
 
     return window
 end
@@ -1006,6 +1067,11 @@ end
 local function OpenOptions()
     local window = CreateOptionsWindow()
     window:Show()
+end
+
+local function PrintSlashStatus(setting)
+    local state = L(IsEnabled(setting) and "slash.on" or "slash.off")
+    Print(L("slash." .. setting):format(state))
 end
 
 local function HandleSlashCommand(message)
@@ -1017,13 +1083,13 @@ local function HandleSlashCommand(message)
         if value == "on" or value == "off" then
             SetOption("disableMapFade", value == "on")
         else
-            Print("Karte nicht ausblenden: " .. (IsEnabled("disableMapFade") and "an" or "aus") .. ". /tweaks karte an|aus")
+            PrintSlashStatus("disableMapFade")
         end
     elseif feature == "macros" or feature == "macro" then
         if value == "on" or value == "off" then
             SetOption("hideMacroNames", value == "on")
         else
-            Print("Makronamen ausblenden: " .. (IsEnabled("hideMacroNames") and "an" or "aus") .. ". /tweaks makros an|aus")
+            PrintSlashStatus("hideMacroNames")
         end
     elseif feature == "swing" or feature == "timer" or feature == "schwung" then
         if value == "on" or value == "an" then
@@ -1031,7 +1097,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("swingTimer", false)
         else
-            Print("Schwungtimer: " .. (IsEnabled("swingTimer") and "an" or "aus") .. ". /tweaks schwung an|aus")
+            PrintSlashStatus("swingTimer")
         end
     elseif feature == "haltung" or feature == "stance" then
         if value == "on" or value == "an" then
@@ -1039,7 +1105,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("hideStanceBar", false)
         else
-            Print("Haltungsanzeige ausblenden: " .. (IsEnabled("hideStanceBar") and "an" or "aus") .. ". /tweaks haltung an|aus")
+            PrintSlashStatus("hideStanceBar")
         end
     elseif feature == "nsc" or feature == "npc" then
         if value == "on" or value == "an" then
@@ -1047,7 +1113,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("npcNameOnly", false)
         else
-            Print("Freundliche NSCs nur als Name: " .. (IsEnabled("npcNameOnly") and "an" or "aus") .. ". /tweaks nsc an|aus")
+            PrintSlashStatus("npcNameOnly")
         end
     elseif feature == "fps" then
         if value == "on" or value == "an" then
@@ -1055,7 +1121,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("showFps", false)
         else
-            Print("FPS-Anzeige: " .. (IsEnabled("showFps") and "an" or "aus") .. ". /tweaks fps an|aus")
+            PrintSlashStatus("showFps")
         end
     elseif feature == "combo" or feature == "punkte" then
         if value == "on" or value == "an" then
@@ -1063,7 +1129,7 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("comboPoints", false)
         else
-            Print("Combo-Punkte: " .. (IsEnabled("comboPoints") and "an" or "aus") .. ". /tweaks combo an|aus")
+            PrintSlashStatus("comboPoints")
         end
     elseif feature == "regel" or feature == "fsr" or feature == "fuenf" then
         if value == "on" or value == "an" then
@@ -1071,13 +1137,13 @@ local function HandleSlashCommand(message)
         elseif value == "off" or value == "aus" then
             SetOption("fiveSec", false)
         else
-            Print("5-Sekunden-Regel: " .. (IsEnabled("fiveSec") and "an" or "aus") .. ". /tweaks regel an|aus")
+            PrintSlashStatus("fiveSec")
         end
     elseif feature == "karte" or feature == "makros" or feature == "fenster" or feature == "optionen" then
         if feature == "karte" then
-            if value == "an" or value == "aus" then SetOption("disableMapFade", value == "an") else Print("Verwendung: /tweaks karte an|aus") end
+            if value == "an" or value == "aus" then SetOption("disableMapFade", value == "an") else Print(L("slash.usageKarte")) end
         elseif feature == "makros" then
-            if value == "an" or value == "aus" then SetOption("hideMacroNames", value == "an") else Print("Verwendung: /tweaks makros an|aus") end
+            if value == "an" or value == "aus" then SetOption("hideMacroNames", value == "an") else Print(L("slash.usageMakros")) end
         else OpenOptions() end
     else
         OpenOptions()

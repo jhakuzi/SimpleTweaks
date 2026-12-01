@@ -1,5 +1,6 @@
 -- Beute direkt bei LOOT_READY anfordern und bestätigte Beute kurz anzeigen.
 local ST = SimpleTweaks
+local L = ST.GetUIString
 local frame = CreateFrame("Frame")
 local enabled = false
 local receiptEnabled = true
@@ -139,6 +140,10 @@ local function CreateReceipt()
     return panel
 end
 
+local function ReceiptOverflowText()
+    return L("loot.more"):format(#receiptItems - MAX_VISIBLE_ROWS)
+end
+
 local function UpdateReceipt()
     if receiptEditing then
         return
@@ -169,7 +174,7 @@ local function UpdateReceipt()
             row:Show()
         elseif index == MAX_VISIBLE_ROWS + 1 and #receiptItems > MAX_VISIBLE_ROWS then
             row.icon:Hide()
-            row.text:SetText("+" .. (#receiptItems - MAX_VISIBLE_ROWS) .. " weitere")
+            row.text:SetText(ReceiptOverflowText())
             row:Show()
         else
             row:Hide()
@@ -198,13 +203,22 @@ local function SetReceiptEditMode(editing)
     receipt:EnableMouse(true)
     receipt:SetFrameStrata("TOOLTIP")
     receipt.rows[1].icon:Hide()
-    receipt.rows[1].text:SetText("Ziehen zum Verschieben")
+    receipt.rows[1].text:SetText(L("loot.move"))
     receipt.rows[1]:Show()
     for index = 2, MAX_VISIBLE_ROWS + 1 do
         receipt.rows[index]:Hide()
     end
     SizeReceipt(receipt, 1)
     receipt:Show()
+end
+
+function ST.RefreshLootLocale()
+    if not receipt or not receipt:IsShown() then return end
+    if receiptEditing then
+        receipt.rows[1].text:SetText(L("loot.move"))
+    elseif #receiptItems > MAX_VISIBLE_ROWS then
+        receipt.rows[MAX_VISIBLE_ROWS + 1].text:SetText(ReceiptOverflowText())
+    end
 end
 
 local function AddReceiptItem(itemName, quantity)
