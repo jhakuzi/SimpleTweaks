@@ -104,7 +104,7 @@ local function CreateReceipt()
         insets = { left = 4, right = 4, top = 4, bottom = 4 },
     })
     panel:SetBackdropColor(0.035, 0.045, 0.025, 0.76)
-    panel:SetBackdropBorderColor(0.48, 0.43, 0.31, 0.72)
+    panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
 
     panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -8)
@@ -230,8 +230,9 @@ local function AddReceiptItem(itemName, quantity)
     end
     local icon
     local itemId = tonumber(itemKey:match("^item:(%d+)"))
-    if itemId and type(GetItemInfoInstant) == "function" then
-        local ok, _, _, _, _, itemIcon = pcall(GetItemInfoInstant, itemId)
+    local getItemInfoInstant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    if itemId and type(getItemInfoInstant) == "function" then
+        local ok, _, _, _, _, itemIcon = pcall(getItemInfoInstant, itemId)
         if ok then
             icon = itemIcon
         end
