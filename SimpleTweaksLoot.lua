@@ -98,6 +98,12 @@ local function CreateReceipt()
         if (type(background) == "table" or type(background) == "userdata") and background.SetColorTexture then
             background:SetColorTexture(0.06, 0.045, 0.03, 0.65)
         end
+        local border = panel.NineSlice
+        if (type(border) == "table" or type(border) == "userdata") and border.ClearAllPoints then
+            border:ClearAllPoints()
+            border:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -20)
+            border:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT")
+        end
         local topTileStreaks = panel.TopTileStreaks
         if (type(topTileStreaks) == "table" or type(topTileStreaks) == "userdata") and topTileStreaks.Hide then
             topTileStreaks:Hide()
@@ -117,23 +123,18 @@ local function CreateReceipt()
         self:StartMoving()
     end)
     panel:SetScript("OnDragStop", StopReceiptDrag)
-    panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    panel.title:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -8)
-    panel.title:SetText("Geplündert")
-    panel.title:SetTextColor(1, 0.82, 0.35)
-
     panel.rows = {}
     for index = 1, MAX_VISIBLE_ROWS + 1 do
         local row = CreateFrame("Frame", nil, panel)
-        row:SetSize(238, 30)
-        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -31 - (index - 1) * 34)
+        row:SetSize(230, 30)
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -31 - (index - 1) * 34)
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(28, 28)
         row.icon:SetPoint("LEFT")
         row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-        row.text:SetWidth(194)
+        row.text:SetWidth(186)
         row.text:SetJustifyH("LEFT")
         row.text:SetWordWrap(false)
         panel.rows[index] = row
@@ -157,8 +158,12 @@ local function UpdateReceipt()
         receipt = CreateReceipt()
     end
     local count = math.min(#receiptItems, MAX_VISIBLE_ROWS)
+    local visibleRows = count + (#receiptItems > MAX_VISIBLE_ROWS and 1 or 0)
+    local firstRowOffset = visibleRows == 1 and 43 or 31
     for index = 1, MAX_VISIBLE_ROWS + 1 do
         local row = receipt.rows[index]
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", receipt, "TOPLEFT", 18, -firstRowOffset - (index - 1) * 34)
         if index <= count then
             local item = receiptItems[index]
             if item.icon then
@@ -178,8 +183,7 @@ local function UpdateReceipt()
             row:Hide()
         end
     end
-    local visibleRows = count + (#receiptItems > MAX_VISIBLE_ROWS and 1 or 0)
-    receipt:SetHeight(38 + visibleRows * 34)
+    receipt:SetHeight(math.max(106, 38 + visibleRows * 34))
     receipt:Show()
 end
 
@@ -201,13 +205,15 @@ local function SetReceiptEditMode(editing)
     end
     receipt:EnableMouse(true)
     receipt:SetFrameStrata("TOOLTIP")
+    receipt.rows[1]:ClearAllPoints()
+    receipt.rows[1]:SetPoint("TOPLEFT", receipt, "TOPLEFT", 18, -43)
     receipt.rows[1].icon:Hide()
     receipt.rows[1].text:SetText("Ziehen zum Verschieben")
     receipt.rows[1]:Show()
     for index = 2, MAX_VISIBLE_ROWS + 1 do
         receipt.rows[index]:Hide()
     end
-    receipt:SetHeight(52)
+    receipt:SetHeight(106)
     receipt:Show()
 end
 
