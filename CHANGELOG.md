@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 - 2026-12-02
+
+### Fixes
+
+- Fixed action bars intermittently disappearing in combat by leaving Blizzard's secure stance-bar visibility and action-bar layout management intact.
+- Deferred stance-bar and macro-label changes during combat and replaced their 200 ms polling with action-bar, shapeshift, Edit Mode, and post-combat updates.
+- Restored only alpha and macro-label state changed by SimpleTweaks, so disabled features no longer alter unrelated Blizzard frame state.
+
+### Verification
+
+- Added Lua regression coverage for combat deferral, native visibility preservation, independent enabled and disabled states, action-page changes, shapeshifting, Edit Mode, and polling removal.
+
 ## 1.3.0 - 2026-12-01
 
 ### UI/UX overhaul
