@@ -218,6 +218,9 @@ end
 local function createWindow(title, width, height)
     local template = BackdropTemplateMixin and "BackdropTemplate" or nil
     local frame = CreateFrame("Frame", nil, UIParent, template)
+    if ST.UI and ST.UI.RegisterEscapeClose then
+        ST.UI.RegisterEscapeClose(frame)
+    end
     frame:SetSize(width, height)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("FULLSCREEN")

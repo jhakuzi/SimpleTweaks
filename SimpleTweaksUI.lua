@@ -2,6 +2,100 @@ local ST = SimpleTweaks
 local UI = {}
 ST.UI = UI
 
+local escapeCloseFrames = {}
+local escapeCloseGuards = {}
+local escapeCloseOrder = 0
+local strataOrder = {
+    BACKGROUND = 1,
+    LOW = 2,
+    MEDIUM = 3,
+    HIGH = 4,
+    DIALOG = 5,
+    FULLSCREEN = 6,
+    FULLSCREEN_DIALOG = 7,
+    TOOLTIP = 8,
+}
+
+local function GetTopEscapeCloseFrame()
+    local topFrame
+    local topStrata, topLevel, topOrder = -1, -1, -1
+    for frame, order in pairs(escapeCloseFrames) do
+        if frame:IsShown() then
+            local strata = strataOrder[frame:GetFrameStrata()] or 0
+            local level = frame:GetFrameLevel()
+            if strata > topStrata
+                or (strata == topStrata and level > topLevel)
+                or (strata == topStrata and level == topLevel and order > topOrder) then
+                topFrame, topStrata, topLevel, topOrder = frame, strata, level, order
+            end
+        end
+    end
+    return topFrame
+end
+
+local function HasKeyboardFocus(frame)
+    if type(GetCurrentKeyBoardFocus) ~= "function" then return false end
+    local focus = GetCurrentKeyBoardFocus()
+    while focus and focus ~= frame do
+        focus = focus.GetParent and focus:GetParent()
+    end
+    return focus == frame
+end
+
+local function CanCloseFromEscape(frame)
+    local picker = ColorPickerFrame
+    if (type(picker) == "table" or type(picker) == "userdata") and picker.IsShown and picker:IsShown() then
+        return false
+    end
+    return GetTopEscapeCloseFrame() == frame and not HasKeyboardFocus(frame)
+end
+
+local function IsEscapeKey(key)
+    if key == "ESCAPE" then return true end
+    return type(GetBindingFromClick) == "function" and GetBindingFromClick(key) == "TOGGLEGAMEMENU"
+end
+
+local function CreateEscapeListener(frame)
+    -- RegisterGameMenuEscHandler writes Blizzard's secure Escape list. Forever then
+    -- blocks SimpleTweaks on the next Escape, so the key is handled on our own frame.
+    local listener = CreateFrame("Frame", nil, frame, "InsecureKeyboardInputPropagatorTemplate")
+    listener:EnableKeyboard(true)
+    listener:EnableMouse(false)
+    if listener.EnableMouseWheel then listener:EnableMouseWheel(false) end
+    if listener.ClearAllPoints then listener:ClearAllPoints() end
+    listener:SetScript("OnKeyDown", function(self, key)
+        local close = IsEscapeKey(key) and CanCloseFromEscape(frame)
+        if not (InCombatLockdown and InCombatLockdown()) and self.SetPropagateKeyboardInput then
+            self:SetPropagateKeyboardInput(not close)
+        end
+        if not close then return end
+        local guard = escapeCloseGuards[frame]
+        if not (guard and guard(frame)) then frame:Hide() end
+    end)
+    return listener
+end
+
+function UI.RegisterEscapeClose(frame)
+    if not frame or escapeCloseFrames[frame] ~= nil then return end
+    escapeCloseFrames[frame] = 0
+    local listener = CreateEscapeListener(frame)
+    local function Activate(self)
+        escapeCloseOrder = escapeCloseOrder + 1
+        escapeCloseFrames[self] = escapeCloseOrder
+        listener:Show()
+    end
+    frame:HookScript("OnShow", Activate)
+    frame:HookScript("OnHide", function() listener:Hide() end)
+    listener:Hide()
+
+    if frame:IsShown() then Activate(frame) end
+end
+
+function UI.SetEscapeCloseGuard(frame, guard)
+    if not frame or escapeCloseFrames[frame] == nil then return end
+    escapeCloseGuards[frame] = guard
+end
+
 function UI.CreatePanel(name, parent, alpha)
     local ok, panel = pcall(CreateFrame, "Frame", name, parent, "DefaultPanelTemplate")
     if not ok or not panel then
