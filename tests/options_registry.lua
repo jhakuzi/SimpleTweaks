@@ -326,7 +326,7 @@ ST.SetLootReceiptEnabled = Track("lootReceiptEnabled")
 ST.UpdateFarmHud = Track("farmHudOptions")
 ST.CreateVistaHistoryPanel = function(parent, onSelect)
     local panel = CreateFrame("Frame", nil, parent)
-    panel:SetHeight(180)
+    panel:SetHeight(344)
     function panel:SelectCapture()
         onSelect()
     end
@@ -1439,7 +1439,7 @@ do
         end
     end
     historyRow = historyRows[1]
-    assert(#historyRows == 5 and historyInput, "the inline list has five buttons and a code field")
+    assert(#historyRows == 10 and historyInput, "the inline list has ten buttons and a code field")
     for _, row in ipairs(historyRows) do
         assert(row.points.TOPLEFT[2] == 0 and row.points.RIGHT[2] == 0 and row.points.RIGHT[3] == 0)
     end
@@ -1457,6 +1457,15 @@ do
     historyRow:Click()
     local historyEdit = Control(historyPanel, ST.EncodeVistaCapture(capture))
     assert(historyEdit.focused and historyEdit.highlighted)
+    for index = 2, 11 do
+        assert(ST.AddVistaCapture({ mapID = index, x = index, y = index }))
+    end
+    assert(#SimpleTweaksDB.vistaHistory == 10, "the history retains the ten latest captures")
+    for index, row in ipairs(historyRows) do
+        local expected = 12 - index
+        assert(row:IsShown() and row:GetText():find(string.format("%.2f, %.2f", expected, expected), 1, true),
+            "history rows display captures from newest to oldest")
+    end
     ST.ShowVistaCaptureCode(capture)
     local copyWindow
     for _, frame in ipairs(frames) do

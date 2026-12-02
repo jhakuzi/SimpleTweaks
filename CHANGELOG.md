@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.3 - 2026-12-02
+
+### Features
+
+- Show the ten most recent Forever Vistas captures directly in the screenshot settings, with selection and copying available in the main window.
+
+### Fixes
+
+- Keep the Vista code field aligned with the capture list and improve window resizing and mouse-release handling.
+
+### Verification
+
+- Expanded Lua regression coverage for capture history, localization, and resizing at window limits.
+
 ## 1.3.2 - 2026-12-02
 
 ### Features

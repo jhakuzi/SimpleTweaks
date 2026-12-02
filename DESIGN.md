@@ -38,7 +38,7 @@ Pages are built on first use and reused. On resize or language change, the layou
 
 All six timer swatches use the native color picker. The addon prefers `SetupColorPickerAndShow` and direct alpha when available. It uses `SetColorRGB` and the inverse opacity slider on older clients. While the picker is open, changes update the preview and the existing RGBA fields. Cancel restores the exact opening color and alpha. The picker is raised above settings when opened, and leaving a page dismisses it only if the page still owns the active callbacks.
 
-The screenshot page has separate sections for the shortcut, image quality, and Forever Vistas. The five latest captures appear below the Forever Vistas controls in the same scrolling page. Selecting a capture places its location code in the inline copy field; the successful-capture code utility remains available as a small standalone window.
+The screenshot page has separate sections for the shortcut, image quality, and Forever Vistas. The ten latest captures appear below the Forever Vistas controls in the same scrolling page. Selecting a capture places its location code in the inline copy field; the successful-capture code utility remains available as a small standalone window.
 
 ### Architecture
 

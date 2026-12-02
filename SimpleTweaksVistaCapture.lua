@@ -1,6 +1,7 @@
 -- Vista location codes, recent captures, and copy windows adapted from Forever Vistas Capture.
 local ST = SimpleTweaks
 local L = ST.GetUIString
+local VISTA_HISTORY_LIMIT = 10
 local copyWindow
 local historyRows = {}
 local historyEdit
@@ -185,7 +186,7 @@ function ST.AddVistaCapture(capture)
         return false
     end
     table.insert(history, 1, capture)
-    while #history > 5 do
+    while #history > VISTA_HISTORY_LIMIT do
         table.remove(history)
     end
     ST.RefreshVistaHistory()
@@ -326,7 +327,7 @@ function ST.CreateVistaHistoryPanel(parent, onSelect)
     historyEdit:SetPoint("BOTTOMRIGHT", 0, 0)
     historyEdit:SetAutoFocus(false)
     historyEdit:SetScript("OnEscapePressed", historyEdit.ClearFocus)
-    for index = 1, 5 do
+    for index = 1, VISTA_HISTORY_LIMIT do
         local rowIndex = index
         local row = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         row:SetHeight(24)
@@ -339,12 +340,12 @@ function ST.CreateVistaHistoryPanel(parent, onSelect)
         historyRows[index] = row
     end
     historyInstruction:ClearAllPoints()
-    historyInstruction:SetPoint("TOPLEFT", 2, -22 - 5 * 28 - 2)
+    historyInstruction:SetPoint("TOPLEFT", 2, -22 - VISTA_HISTORY_LIMIT * 28 - 2)
     historyEdit:ClearAllPoints()
     -- InputBoxTemplate's left border extends five pixels beyond the edit box.
     historyEdit:SetPoint("TOPLEFT", historyInstruction, "BOTTOMLEFT", 3, -4)
     historyEdit:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
-    panel:SetHeight(22 + 5 * 28 + 18 + 24)
+    panel:SetHeight(22 + VISTA_HISTORY_LIMIT * 28 + 18 + 24)
     ST.RefreshVistaLocale()
     return panel
 end
@@ -405,7 +406,7 @@ local function loadVistaHistory()
         local capture = ST.CleanVistaCapture(history[index])
         if capture then
             cleaned[#cleaned + 1] = capture
-            if #cleaned == 5 then
+            if #cleaned == VISTA_HISTORY_LIMIT then
                 break
             end
         end
