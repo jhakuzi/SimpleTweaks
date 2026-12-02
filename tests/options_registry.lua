@@ -36,6 +36,7 @@ function Widget:SetPoint(...)
 end
 function Widget:ClearAllPoints() self.point = nil; self.points = {} end
 function Widget:GetParent() return self.owner end
+function Widget:GetName() return self.name end
 function Widget:GetLeft()
     local point = self.point
     if point and point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT" then return point[4] end
@@ -71,6 +72,7 @@ function Widget:GetChecked() return self.checked end
 function Widget:GetFrameLevel() return self.frameLevel or 1 end
 function Widget:SetFrameLevel(level) self.frameLevel = level end
 function Widget:SetFrameStrata(strata) self.strata = strata end
+function Widget:GetFrameStrata() return self.strata or "MEDIUM" end
 function Widget:SetSize(width, height)
     if self.width == width and self.height == height then return end
     self.width, self.height = width, height
@@ -184,6 +186,7 @@ function CreateFrame(_, name, owner, template)
     if fallbackSearch and template == "SearchBoxTemplate" then error("template unavailable") end
     if fallbackDropdown and template == "WowStyle1DropdownTemplate" then error("template unavailable") end
     local frame = NewWidget(owner, template)
+    frame.name = name
     if template == "GameMenuButtonTemplate" or template == "UICheckButtonTemplate" then
         frame.Text = NewWidget(frame)
         frame.Text.font = "GameFontNormalSmall"
@@ -359,6 +362,84 @@ local function LoadSavedVariables(frame)
     frame:Fire("OnEvent", "ADDON_LOADED", "SimpleTweaks")
 end
 LoadSavedVariables(frames[#frames])
+
+GameMenuEscPriority = { AddOn = 8 }
+local escapeHandlers = {}
+function RegisterGameMenuEscHandler(priority, handler)
+    assert(priority == GameMenuEscPriority.AddOn)
+    escapeHandlers[#escapeHandlers + 1] = handler
+end
+do
+    local first = NewWidget()
+    local second = NewWidget()
+    first:Hide()
+    second:Hide()
+    first:SetFrameStrata("FULLSCREEN")
+    second:SetFrameStrata("DIALOG")
+    ST.UI.RegisterEscapeClose(first)
+    ST.UI.RegisterEscapeClose(second)
+
+    first:Show()
+    second:Show()
+    assert(#escapeHandlers == 1)
+
+    assert(escapeHandlers[1]())
+    assert(not first:IsShown() and second:IsShown())
+    assert(escapeHandlers[1]())
+    assert(not second:IsShown())
+    assert(not escapeHandlers[1]())
+
+    local low = NewWidget()
+    local high = NewWidget()
+    low:Hide()
+    high:Hide()
+    low:SetFrameStrata("DIALOG")
+    high:SetFrameStrata("DIALOG")
+    low:SetFrameLevel(1)
+    high:SetFrameLevel(4)
+    ST.UI.RegisterEscapeClose(low)
+    ST.UI.RegisterEscapeClose(high)
+    ST.UI.RegisterEscapeClose(high)
+    assert(#high.hooks.OnShow == 1)
+    low:Show()
+    high:Show()
+    assert(escapeHandlers[1]())
+    assert(not high:IsShown() and low:IsShown())
+
+    local older = NewWidget()
+    local newer = NewWidget()
+    older:Hide()
+    newer:Hide()
+    older:SetFrameStrata("DIALOG")
+    newer:SetFrameStrata("DIALOG")
+    older:SetFrameLevel(2)
+    newer:SetFrameLevel(2)
+    ST.UI.RegisterEscapeClose(older)
+    ST.UI.RegisterEscapeClose(newer)
+    older:Show()
+    newer:Show()
+    older:Hide()
+    older:Show()
+    assert(escapeHandlers[1]())
+    assert(not older:IsShown() and newer:IsShown())
+    newer:Hide()
+
+    local panel = NewWidget()
+    local edit = NewWidget(panel)
+    panel:Hide()
+    panel:SetFrameStrata("FULLSCREEN")
+    ST.UI.RegisterEscapeClose(panel)
+    panel:Show()
+    function GetCurrentKeyBoardFocus() return edit end
+    assert(not escapeHandlers[1]())
+    assert(panel:IsShown() and low:IsShown())
+    GetCurrentKeyBoardFocus = nil
+    assert(escapeHandlers[1]())
+    assert(not panel:IsShown() and low:IsShown())
+    assert(escapeHandlers[1]())
+    assert(not low:IsShown())
+    assert(#escapeHandlers == 1)
+end
 assert(SimpleTweaksDB.uiLanguage == "deDE" and SimpleTweaksDB.unrelatedSavedSetting == 42)
 assert(ST.GetUILocale() == "deDE" and ST.GetUIString("settings") == "Einstellungen")
 assert(ST.SetUILocale("enUS") == "enUS" and ST.GetUIString("settings") == "Settings")
@@ -731,6 +812,9 @@ local function TestTimerSwatches(page, prefix)
             local before = #calls
             button:Click()
             assert(picker:IsShown() and picker.raised and picker.strata == window.strata)
+            if swatch == swatchFields[1] then
+                assert(not escapeHandlers[1]() and window:IsShown() and picker:IsShown())
+            end
             assert(picker.hasOpacity and picker.slider == (modern and initial[4] or 1 - initial[4]))
             assert(#calls == before, "picker setup should not overwrite saved RGBA")
             CheckColor(key, initial, button.lastTexture)
@@ -950,6 +1034,12 @@ assert(listener.keyboard and keys[1] == "F4" and keys[2] == "F2" and savedBindin
 assert(captureKey:GetText() == ST.GetUIString("binding.saveFailed"))
 listener:Fire("OnKeyDown", "ESCAPE")
 assert(not listener.keyboard and not listener.scripts.OnKeyDown and captureKey:GetText() == "Tastenkürzel: F4")
+assert(escapeHandlers[1]() and window:IsShown() and screenshot:IsShown())
+captureKey:Click()
+assert(listener.keyboard)
+assert(escapeHandlers[1]() and not listener.keyboard and window:IsShown() and screenshot:IsShown())
+listener:Fire("OnKeyDown", "ESCAPE")
+assert(not listener.keyboard and window:IsShown())
 
 failSaveCount, failSetKey = 1, "F4"
 captureKey:Click()
@@ -1180,6 +1270,7 @@ do
     assert(listener.keyboard and captureKey.height > 24 and captureKey:GetText() == "Press a key or Esc to cancel")
     listener:Fire("OnKeyDown", "ESCAPE")
     assert(not listener.keyboard and captureKey.height >= 24)
+    assert(escapeHandlers[1]() and window:IsShown() and tinyScreenshot:IsShown())
     dropdown.choices[1].select("deDE")
     back:Click()
     assert(not tinyScreenshot:IsShown())
@@ -1283,6 +1374,18 @@ do
     assert(Region(copyWindow, "Copy Vista code"):IsShown() and copyBox.focused)
     assert(Region(copyWindow, "Press Ctrl+C to copy the code:"):IsShown())
     assert(copyBox:GetText() == ST.EncodeVistaCapture(capture))
+    assert(SimpleTweaksOptionsWindow:IsShown())
+    function GetCurrentKeyBoardFocus() return copyBox end
+    assert(not escapeHandlers[1]())
+    assert(copyWindow:IsShown() and historyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
+    copyBox:Fire("OnEscapePressed")
+    assert(not copyWindow:IsShown() and historyWindow:IsShown())
+    GetCurrentKeyBoardFocus = nil
+    assert(escapeHandlers[1]())
+    assert(not historyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
+    assert(escapeHandlers[1]())
+    assert(not SimpleTweaksOptionsWindow:IsShown())
+    assert(not escapeHandlers[1]())
     ExpectMessage("map", "Keep the map visible: on. /tweaks map on|off")
     ExpectMessage("karte off", "Usage: /tweaks karte an|aus")
     ExpectMessage("fsr", "/tweaks fsr on|off")

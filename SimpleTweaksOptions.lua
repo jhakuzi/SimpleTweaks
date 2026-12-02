@@ -195,6 +195,7 @@ local function BuildScreenshotSettings(page)
     bindingLayout.arrange = function(width) return FitPageButton(keybindButton, math.min(228, width)) end
 
     local listeningForCaptureKey = false
+    local bindingEscapePending = false
     local captureBindingAction = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
     local bindingStatus
 
@@ -306,7 +307,15 @@ local function BuildScreenshotSettings(page)
     end
 
     local function onCaptureKeyInput(_, input)
-        if InCombatLockdown() or input == "ESCAPE" then
+        -- The binding listener and the game-menu handler can see Escape in either order.
+        if input == "ESCAPE" then
+            if listeningForCaptureKey then
+                bindingEscapePending = true
+                stopCaptureKeyListening()
+            end
+            return
+        end
+        if InCombatLockdown() then
             stopCaptureKeyListening()
             return
         end
@@ -333,6 +342,12 @@ local function BuildScreenshotSettings(page)
 
     keybindListener:EnableKeyboard(false)
     keybindButton:SetScript("OnClick", startCaptureKeyListening)
+    UI.SetEscapeCloseGuard(optionsWindow, function()
+        if not listeningForCaptureKey and not bindingEscapePending then return false end
+        bindingEscapePending = false
+        if listeningForCaptureKey then stopCaptureKeyListening() end
+        return true
+    end)
 
     PageSection(page, "section.quality")
     local qualityRow, qualityLayout = PageRow(page, 24)
@@ -1066,6 +1081,7 @@ local function CreateOptionsWindow()
 
     local window, nativeTitle = UI.CreatePanel("SimpleTweaksOptionsWindow", UIParent)
     optionsWindow = window
+    UI.RegisterEscapeClose(window)
     window:Hide()
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")

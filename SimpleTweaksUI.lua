@@ -2,6 +2,82 @@ local ST = SimpleTweaks
 local UI = {}
 ST.UI = UI
 
+local escapeCloseFrames = {}
+local escapeCloseGuards = {}
+local escapeCloseOrder = 0
+local escapeHandlerRegistered
+local strataOrder = {
+    BACKGROUND = 1,
+    LOW = 2,
+    MEDIUM = 3,
+    HIGH = 4,
+    DIALOG = 5,
+    FULLSCREEN = 6,
+    FULLSCREEN_DIALOG = 7,
+    TOOLTIP = 8,
+}
+
+local function GetTopEscapeCloseFrame()
+    local topFrame
+    local topStrata, topLevel, topOrder = -1, -1, -1
+    for frame, order in pairs(escapeCloseFrames) do
+        if frame:IsShown() then
+            local strata = strataOrder[frame:GetFrameStrata()] or 0
+            local level = frame:GetFrameLevel()
+            if strata > topStrata
+                or (strata == topStrata and level > topLevel)
+                or (strata == topStrata and level == topLevel and order > topOrder) then
+                topFrame, topStrata, topLevel, topOrder = frame, strata, level, order
+            end
+        end
+    end
+    return topFrame
+end
+
+local function HasKeyboardFocus(frame)
+    if type(GetCurrentKeyBoardFocus) ~= "function" then return false end
+    local focus = GetCurrentKeyBoardFocus()
+    while focus and focus ~= frame do
+        focus = focus.GetParent and focus:GetParent()
+    end
+    return focus == frame
+end
+
+local function HandleEscapeClose()
+    local picker = ColorPickerFrame
+    if (type(picker) == "table" or type(picker) == "userdata") and picker.IsShown and picker:IsShown() then
+        return false
+    end
+    local topFrame = GetTopEscapeCloseFrame()
+    if not topFrame or HasKeyboardFocus(topFrame) then return false end
+    local guard = escapeCloseGuards[topFrame]
+    if guard and guard(topFrame) then return true end
+    topFrame:Hide()
+    return true
+end
+
+function UI.RegisterEscapeClose(frame)
+    if not frame or escapeCloseFrames[frame] ~= nil then return end
+    escapeCloseFrames[frame] = 0
+    local function Activate(self)
+        escapeCloseOrder = escapeCloseOrder + 1
+        escapeCloseFrames[self] = escapeCloseOrder
+    end
+    frame:HookScript("OnShow", Activate)
+
+    if not escapeHandlerRegistered and RegisterGameMenuEscHandler and GameMenuEscPriority then
+        RegisterGameMenuEscHandler(GameMenuEscPriority.AddOn, HandleEscapeClose)
+        escapeHandlerRegistered = true
+    end
+
+    if frame:IsShown() then Activate(frame) end
+end
+
+function UI.SetEscapeCloseGuard(frame, guard)
+    if not frame or escapeCloseFrames[frame] == nil then return end
+    escapeCloseGuards[frame] = guard
+end
+
 function UI.CreatePanel(name, parent, alpha)
     local ok, panel = pcall(CreateFrame, "Frame", name, parent, "DefaultPanelTemplate")
     if not ok or not panel then
