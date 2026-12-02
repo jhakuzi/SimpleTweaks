@@ -341,8 +341,9 @@ function ST.CreateVistaHistoryPanel(parent, onSelect)
     historyInstruction:ClearAllPoints()
     historyInstruction:SetPoint("TOPLEFT", 2, -22 - 5 * 28 - 2)
     historyEdit:ClearAllPoints()
-    historyEdit:SetPoint("TOPLEFT", historyInstruction, "BOTTOMLEFT", 0, -4)
-    historyEdit:SetPoint("RIGHT", 0, 0)
+    -- InputBoxTemplate's left border extends five pixels beyond the edit box.
+    historyEdit:SetPoint("TOPLEFT", historyInstruction, "BOTTOMLEFT", 3, -4)
+    historyEdit:SetPoint("RIGHT", panel, "RIGHT", 0, 0)
     panel:SetHeight(22 + 5 * 28 + 18 + 24)
     ST.RefreshVistaLocale()
     return panel

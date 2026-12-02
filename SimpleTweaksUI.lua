@@ -180,9 +180,12 @@ function UI.AddPanelResizeHandle(panel, onStop)
 
     local sizing = false
     local originalClamped
+    local startCursorX, startCursorY, startWidth, startHeight
+    local activeMinWidth, activeMinHeight, activeMaxWidth, activeMaxHeight
     local function StopSizing()
         if not sizing then return end
         sizing = false
+        grip:SetScript("OnUpdate", nil)
         panel:StopMovingOrSizing()
         panel._simpleTweaksResizing = false
         panel:RegisterForDrag("LeftButton")
@@ -193,6 +196,25 @@ function UI.AddPanelResizeHandle(panel, onStop)
         end
         onStop(panel:GetWidth(), panel:GetHeight())
     end
+
+    local function UpdateSizing()
+        if not sizing then return end
+        if not IsMouseButtonDown("LeftButton") then
+            StopSizing()
+            return
+        end
+        local cursorX, cursorY = GetCursorPosition()
+        local scale = panel.GetEffectiveScale and panel:GetEffectiveScale()
+            or (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+        if not scale or scale <= 0 then scale = 1 end
+        local width = startWidth + (cursorX - startCursorX) / scale
+        local height = startHeight + (startCursorY - cursorY) / scale
+        panel:SetSize(
+            math.max(activeMinWidth, math.min(activeMaxWidth, width)),
+            math.max(activeMinHeight, math.min(activeMaxHeight, height))
+        )
+    end
+
     panel:SetResizable(true)
     grip:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" or sizing then return end
@@ -220,11 +242,16 @@ function UI.AddPanelResizeHandle(panel, onStop)
         local maxWidth = math.min(panel._simpleTweaksMaxWidth or availableWidth, availableWidth)
         local maxHeight = math.min(panel._simpleTweaksMaxHeight or availableHeight, availableHeight)
         ApplyPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
+        activeMinWidth, activeMinHeight = minWidth, minHeight
+        activeMaxWidth, activeMaxHeight = maxWidth, maxHeight
+        startCursorX, startCursorY = GetCursorPosition()
+        startWidth, startHeight = panel:GetWidth(), panel:GetHeight()
 
         sizing = true
         panel._simpleTweaksResizing = true
-        -- `false` asks FrameXML to preserve the cursor's initial offset from the edge.
-        panel:StartSizing("BOTTOMRIGHT", false)
+        -- Native StartSizing tracks a corner that moves with this child grip. Keep the
+        -- original cursor and size instead, so bounds do not move the drag origin.
+        grip:SetScript("OnUpdate", UpdateSizing)
     end)
     grip:SetScript("OnMouseUp", function(_, button)
         if button == "LeftButton" then StopSizing() end

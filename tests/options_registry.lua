@@ -84,6 +84,7 @@ function Widget:SetHeight(height) self:SetSize(self.width, height) end
 function Widget:GetSize() return self.width, self.height end
 function Widget:GetWidth() return self.width end
 function Widget:GetHeight() return self.height end
+function Widget:GetEffectiveScale() return self.scale or 1 end
 function Widget:GetFontString() return self.Text end
 function Widget:SetWordWrap(wrap) self.wordWrap = wrap end
 function Widget:GetStringHeight()
@@ -291,6 +292,9 @@ function GetConvertedKeyOrButton(key) return key end
 function CreateKeyChordStringUsingMetaKeyState(key) return key end
 function IsKeyPressIgnoredForBinding() return false end
 
+local cursorX, cursorY, leftMouseDown = 300, 300, false
+function GetCursorPosition() return cursorX, cursorY end
+function IsMouseButtonDown(button) return button == "LeftButton" and leftMouseDown end
 UIParent = NewWidget()
 UIParent:SetSize(1200, 800)
 SlashCmdList = {}
@@ -1187,22 +1191,36 @@ do
     grip:Fire("OnMouseDown", "RightButton")
     assert(not window.sizing)
 
+    local function BeginResize()
+        cursorX, cursorY, leftMouseDown = 300, 300, true
+        grip:Fire("OnMouseDown", "LeftButton")
+        assert(ST.UI.IsPanelResizing(window) and grip.scripts.OnUpdate)
+        return window:GetWidth(), window:GetHeight()
+    end
+
+    local function MoveResize(startWidth, startHeight, width, height)
+        local scale = window:GetEffectiveScale()
+        cursorX = 300 + (width - startWidth) * scale
+        cursorY = 300 - (height - startHeight) * scale
+        grip:Fire("OnUpdate")
+    end
+
     local function Resize(width, height)
         local left, top = window:GetLeft(), window:GetTop()
-        grip:Fire("OnMouseDown", "LeftButton")
+        local startWidth, startHeight = BeginResize()
         assert(window.point[1] == "TOPLEFT" and window.point[2] == UIParent and window.point[3] == "BOTTOMLEFT")
         assert(window:GetLeft() == left and window:GetTop() == top, "resize start preserves the panel position")
-        assert(window.sizing == "BOTTOMRIGHT" and window.alwaysStartFromMouse == false)
         assert(not window.clamped and #window.registeredDrag == 0)
         assert(window.maxWidth <= UIParent.width - left and window.maxHeight <= top)
         window:Fire("OnDragStart")
         assert(not window.moving, "window drag cannot start during resizing")
         assert(captureKey.width == math.min(228, scroll.width - 24))
-        window:ResizeTo(width, height)
+        MoveResize(startWidth, startHeight, width, height)
         assert(list.width == scroll.width and sidebar.width == 170)
         assert(scroll.offset <= list.height - scroll.height)
+        leftMouseDown = false
         grip:Fire("OnMouseUp", "LeftButton")
-        assert(not window.sizing and window.clamped and #window.registeredDrag == 1)
+        assert(not ST.UI.IsPanelResizing(window) and not grip.scripts.OnUpdate and window.clamped and #window.registeredDrag == 1)
         assert(window.maxWidth == math.max(1, UIParent.width - 16))
         assert(window.maxHeight == math.max(1, UIParent.height - 16))
         assert(SimpleTweaksDB.optionsWidth == window.width and SimpleTweaksDB.optionsHeight == window.height)
@@ -1269,19 +1287,21 @@ do
     local left, top = window:GetLeft(), window:GetTop()
     local width, height = window:GetSize()
     local savedWidth, savedHeight = SimpleTweaksDB.optionsWidth, SimpleTweaksDB.optionsHeight
-    grip:Fire("OnMouseDown", "LeftButton")
+    BeginResize()
     local sizingMaxWidth, sizingMaxHeight = window.maxWidth, window.maxHeight
     window:Fire("OnDragStop")
-    assert(window.sizing == "BOTTOMRIGHT" and window.maxWidth == sizingMaxWidth and window.maxHeight == sizingMaxHeight)
+    assert(ST.UI.IsPanelResizing(window) and window.maxWidth == sizingMaxWidth and window.maxHeight == sizingMaxHeight)
     UIParent:SetSize(800, 600)
-    assert(window.sizing == "BOTTOMRIGHT" and window.maxWidth == sizingMaxWidth and window.maxHeight == sizingMaxHeight)
+    assert(ST.UI.IsPanelResizing(window) and window.maxWidth == sizingMaxWidth and window.maxHeight == sizingMaxHeight)
     assert(window:GetLeft() == left and window:GetTop() == top and window.width == width and window.height == height)
     assert(SimpleTweaksDB.optionsWidth == savedWidth and SimpleTweaksDB.optionsHeight == savedHeight)
     window:Fire("OnDragStop")
-    assert(window.sizing == "BOTTOMRIGHT", "window drag-stop cannot end the resize")
+    assert(ST.UI.IsPanelResizing(window), "window drag-stop cannot end the resize")
+    leftMouseDown = false
+    grip:Fire("OnUpdate")
     grip:Fire("OnMouseUp", "LeftButton")
     local screenMaxWidth, screenMaxHeight = 784, 584
-    assert(not window.sizing and window.clamped)
+    assert(not ST.UI.IsPanelResizing(window) and window.clamped)
     assert(window.minWidth == 700 and window.minHeight == 400)
     assert(window.maxWidth == screenMaxWidth and window.maxHeight == screenMaxHeight)
     assert(window.width == screenMaxWidth and window.height == screenMaxHeight)
@@ -1336,18 +1356,19 @@ do
         window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", UIParent.width - width, height)
         window:SetSize(width, height)
         ST.UI.SetPanelResizeBounds(window, 700, 400, 1184, 784)
-        grip:Fire("OnMouseDown", "LeftButton")
+        local startWidth, startHeight = BeginResize()
         assert(window.width <= window.maxWidth and window.height <= window.maxHeight)
-        window:ResizeTo(width, height)
+        MoveResize(startWidth, startHeight, width, height)
         assert(window.width == width and window.height == height, "zero pointer movement must preserve size at the screen edge")
-        window:ResizeTo(width + 1, height + 1)
+        MoveResize(startWidth, startHeight, width + 1, height + 1)
         assert(window.width == width and window.height == height, "outward movement must stop at the screen edge")
-        window:ResizeTo(width - 1, height - 1)
+        MoveResize(startWidth, startHeight, width - 1, height - 1)
         if width == 700 then
             assert(window.width == 700 and window.height == 400, "the minimum size must hold at the screen edge")
         else
             assert(window.width == width - 1 and window.height == height - 1, "inward movement should resize smoothly")
         end
+        leftMouseDown = false
         grip:Fire("OnMouseUp", "LeftButton")
         assert(SimpleTweaksDB.optionsWidth == window.width and SimpleTweaksDB.optionsHeight == window.height)
     end
@@ -1355,10 +1376,26 @@ do
     TestFlushEdgeResize(700, 400)
     TestFlushEdgeResize(900, 600)
 
-    grip:Fire("OnMouseDown", "LeftButton")
-    window:ResizeTo(882.5, 572.5)
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 600)
+    window:SetSize(700, 400)
+    window.scale = 2
+    ST.UI.SetPanelResizeBounds(window, 700, 400, 1184, 784)
+    local minStartWidth, minStartHeight = BeginResize()
+    MoveResize(minStartWidth, minStartHeight, 699, 399)
+    assert(window.width == 700 and window.height == 400, "minimum size must hold before reversing")
+    MoveResize(minStartWidth, minStartHeight, 701, 401)
+    assert(window.width == 701 and window.height == 401, "reversing at minimum must follow the cursor immediately")
+    leftMouseDown = false
+    grip:Fire("OnUpdate")
+    assert(not ST.UI.IsPanelResizing(window) and not grip.scripts.OnUpdate,
+        "polling must stop the drag after release even if OnMouseUp was lost")
+    window.scale = nil
+
+    local startWidth, startHeight = BeginResize()
+    MoveResize(startWidth, startHeight, 882.5, 572.5)
     close:Click()
-    assert(not window.sizing and SimpleTweaksDB.optionsWidth == 882.5 and SimpleTweaksDB.optionsHeight == 572.5)
+    assert(not ST.UI.IsPanelResizing(window) and SimpleTweaksDB.optionsWidth == 882.5 and SimpleTweaksDB.optionsHeight == 572.5)
     assert(loadfile("SimpleTweaksOptions.lua"))()
     ST.OpenOptions()
     local reopened = assert(SimpleTweaksOptionsWindow)
@@ -1391,12 +1428,28 @@ do
     local historyPanel = ST.CreateVistaHistoryPanel(UIParent)
     assert(historyPanel and Region(historyPanel, "Noch keine Vistas aufgenommen."):IsShown())
     local historyRow
+    local historyRows, historyInput = {}, nil
     for _, frame in ipairs(frames) do
-        if frame.owner == historyPanel and frame.template == "UIPanelButtonTemplate" then
-            historyRow = frame
-            break
+        if frame.owner == historyPanel then
+            if frame.template == "UIPanelButtonTemplate" then
+                historyRows[#historyRows + 1] = frame
+            elseif frame.template == "InputBoxTemplate" then
+                historyInput = frame
+            end
         end
     end
+    historyRow = historyRows[1]
+    assert(#historyRows == 5 and historyInput, "the inline list has five buttons and a code field")
+    for _, row in ipairs(historyRows) do
+        assert(row.points.TOPLEFT[2] == 0 and row.points.RIGHT[2] == 0 and row.points.RIGHT[3] == 0)
+    end
+    local inputLeft = historyInput.points.TOPLEFT
+    local inputRight = historyInput.points.RIGHT
+    local historyInstruction = Region(historyPanel, "Aufnahme auswählen und Strg+C drücken:")
+    assert(inputLeft[2] == historyInstruction and inputLeft[3] == "BOTTOMLEFT" and inputLeft[4] == 3,
+        "the edit box left art is offset to align with the capture buttons")
+    assert(inputRight[2] == historyPanel and inputRight[4] == 0,
+        "the edit box right edge aligns with the capture buttons")
     local capture = { mapID = 1, x = 33.25, y = 44.12 }
     assert(ST.AddVistaCapture(capture))
     assert(not Region(historyPanel, "Noch keine Vistas aufgenommen."):IsShown())
