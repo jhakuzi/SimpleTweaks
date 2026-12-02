@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.2 - 2026-12-02
+
+### Features
+
+- Added a FarmHUD minimap button. Left-click toggles the projection, right-drag stores a separate position on the minimap rim and while the HUD is open, and the button can be hidden in the FarmHUD settings.
+- Added hunter range-indicator positions: left of the health bar, above the name, and the top-left corner. The nameplate positions sit in free space around drawn icons and text.
+- Escape closes the top SimpleTweaks window, with an open Vista window before settings. A focused text field, the color picker, and screenshot binding capture keep the key.
+
+### Fixes
+
+- Handle that Escape press on a SimpleTweaks keyboard listener so Forever does not block the addon for using Blizzard's secure Escape handler.
+
+### Verification
+
+- Added Lua regression coverage for the FarmHUD button, hunter range placement, and Escape close order including focus, the color picker, binding capture, and combat.
+
 ## 1.3.1 - 2026-12-02
 
 ### Fixes

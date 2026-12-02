@@ -2,7 +2,7 @@
 ## Title: SimpleTweaks
 ## Notes: Small quality-of-life tweaks for World of Warcraft: Forever.
 ## Author: SimpleTweaks
-## Version: 1.3.1
+## Version: 1.3.2
 ## IconTexture: Interface\AddOns\SimpleTweaks\Media\SimpleTweaksIcon.tga
 ## Category: Miscellaneous
 ## Category-deDE: Verschiedene
