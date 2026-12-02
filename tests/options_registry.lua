@@ -320,7 +320,15 @@ local callbacks = {
 for key, callback in pairs(callbacks) do ST[callback] = Track(key) end
 ST.SetLootReceiptEnabled = Track("lootReceiptEnabled")
 ST.UpdateFarmHud = Track("farmHudOptions")
-ST.OpenVistaHistory = Track("history")
+ST.CreateVistaHistoryPanel = function(parent, onSelect)
+    local panel = CreateFrame("Frame", nil, parent)
+    panel:SetHeight(180)
+    function panel:SelectCapture()
+        onSelect()
+    end
+    ST.testVistaHistoryPanel = panel
+    return panel
+end
 ST.OptimizeScreenshotQuality = Track("optimize")
 ST.RevertScreenshotQuality = Track("revert")
 SimpleTweaksSwing = { SetEnabled = Track("swingTimer"), SetPreview = Track("swingPreview") }
@@ -1047,7 +1055,7 @@ dropdown.choices[2].select("enUS")
 assert(back:GetText() == "Back" and Region(pane, "Screenshots and Forever Vistas"):IsShown())
 assert(screenshot:IsShown() and listener.keyboard and captureKey:GetText() == "Key already in use. Choose another key or press Esc.")
 for _, label in ipairs({ "Key binding", "Image quality", "Forever Vistas" }) do PageRow(screenshot, label) end
-for _, label in ipairs({ "Enable Forever Vistas Capture", "Open last 5 Vistas", "Optimize screenshot quality",
+for _, label in ipairs({ "Enable Forever Vistas Capture", "Optimize screenshot quality",
     "Restore original settings" }) do PageControl(screenshot, label) end
 dropdown.choices[1].select("deDE")
 listener:Fire("OnKeyDown", "F4")
@@ -1096,8 +1104,9 @@ assert(revert.enabled)
 revert:Click()
 assert(calls[#calls][1] == "revert")
 captureKey:Click()
-PageControl(screenshot, "Letzte 5 Vistas öffnen"):Click()
-assert(screenshot:IsShown() and not listener.keyboard and calls[#calls][1] == "history" and calls[#calls][2] == window)
+assert(listener.keyboard)
+ST.testVistaHistoryPanel:SelectCapture()
+assert(screenshot:IsShown() and not listener.keyboard)
 
 local function AssertCaptureStopped()
     assert(not screenshot:IsShown() and not listener.keyboard and not listener.scripts.OnKeyDown and not next(listener.events))
@@ -1379,13 +1388,22 @@ do
 
     assert(loadfile("SimpleTweaksVistaCapture.lua"))()
     SimpleTweaksDB.vistaHistory = {}
-    ST.OpenVistaHistory()
-    local historyWindow
+    local historyPanel = ST.CreateVistaHistoryPanel(UIParent)
+    assert(historyPanel and Region(historyPanel, "Noch keine Vistas aufgenommen."):IsShown())
+    local historyRow
     for _, frame in ipairs(frames) do
-        if pcall(Region, frame, "Noch keine Vistas aufgenommen.") then historyWindow = frame end
+        if frame.owner == historyPanel and frame.template == "UIPanelButtonTemplate" then
+            historyRow = frame
+            break
+        end
     end
-    assert(historyWindow and historyWindow:IsShown())
     local capture = { mapID = 1, x = 33.25, y = 44.12 }
+    assert(ST.AddVistaCapture(capture))
+    assert(not Region(historyPanel, "Noch keine Vistas aufgenommen."):IsShown())
+    assert(historyRow and historyRow:IsShown() and historyRow:GetText():find("33.25, 44.12", 1, true))
+    historyRow:Click()
+    local historyEdit = Control(historyPanel, ST.EncodeVistaCapture(capture))
+    assert(historyEdit.focused and historyEdit.highlighted)
     ST.ShowVistaCaptureCode(capture)
     local copyWindow
     for _, frame in ipairs(frames) do
@@ -1395,20 +1413,18 @@ do
     local copyBox = Control(copyWindow, ST.EncodeVistaCapture(capture))
     assert(copyBox.focused and copyBox.highlighted)
     ST.SetUILocale("enUS")
-    assert(Region(historyWindow, "No Vistas captured yet."):IsShown())
-    assert(Region(historyWindow, "Select a capture and press Ctrl+C:"):IsShown())
+    assert(not Region(historyPanel, "No Vistas captured yet."):IsShown())
+    assert(Region(historyPanel, "Select a capture and press Ctrl+C:"):IsShown())
     assert(Region(copyWindow, "Copy Vista code"):IsShown() and copyBox.focused)
     assert(Region(copyWindow, "Press Ctrl+C to copy the code:"):IsShown())
     assert(copyBox:GetText() == ST.EncodeVistaCapture(capture))
     assert(SimpleTweaksOptionsWindow:IsShown())
     function GetCurrentKeyBoardFocus() return copyBox end
     assert(PressEscape(copyWindow) == false)
-    assert(copyWindow:IsShown() and historyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
+    assert(copyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
     copyBox:Fire("OnEscapePressed")
-    assert(not copyWindow:IsShown() and historyWindow:IsShown())
+    assert(not copyWindow:IsShown())
     GetCurrentKeyBoardFocus = nil
-    assert(PressEscape(historyWindow))
-    assert(not historyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
     assert(PressEscape(SimpleTweaksOptionsWindow))
     assert(not SimpleTweaksOptionsWindow:IsShown())
     assert(not EscapeListener(SimpleTweaksOptionsWindow):IsShown())

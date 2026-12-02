@@ -1,7 +1,6 @@
 -- Vista location codes, recent captures, and copy windows adapted from Forever Vistas Capture.
 local ST = SimpleTweaks
 local L = ST.GetUIString
-local historyWindow
 local copyWindow
 local historyRows = {}
 local historyEdit
@@ -12,7 +11,6 @@ local copyHeading
 local copyInstruction
 local vistaUIInitialized = false
 local initializeVistaUI
-local historyPositionInitialized = false
 local copyRequestId = 0
 local copyCode
 
@@ -209,12 +207,6 @@ local function locationLabel(capture)
     return name
 end
 
-local function setHistoryPosition(x, y)
-    historyWindow:ClearAllPoints()
-    historyWindow:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
-    historyPositionInitialized = true
-end
-
 local function createWindow(title, width, height)
     local template = BackdropTemplateMixin and "BackdropTemplate" or nil
     local frame = CreateFrame("Frame", nil, UIParent, template)
@@ -277,26 +269,11 @@ end
 
 function ST.RefreshVistaLocale()
     if not vistaUIInitialized then return end
-    historyEmptyLabel:SetText(L("vistas.empty"))
-    historyInstruction:SetText(L("vistas.historyCopy"))
+    if historyEmptyLabel then historyEmptyLabel:SetText(L("vistas.empty")) end
+    if historyInstruction then historyInstruction:SetText(L("vistas.historyCopy")) end
     copyHeading:SetText(L("vistas.copyTitle"))
     copyInstruction:SetText(L("vistas.copy"))
-    ST.RefreshVistaHistory()
-end
-
-function ST.OpenVistaHistory(settingsWindow)
-    if not vistaUIInitialized then
-        initializeVistaUI()
-    end
-    ST.RefreshVistaHistory()
-    historyEdit:SetText("")
-    if not historyPositionInitialized and settingsWindow then
-        local right, bottom = settingsWindow:GetRight(), settingsWindow:GetBottom()
-        if right and bottom then
-            setHistoryPosition(right - UIParent:GetLeft() + 8, bottom - UIParent:GetBottom())
-        end
-    end
-    historyWindow:Show()
+    if historyRows then ST.RefreshVistaHistory() end
 end
 
 function ST.ShowVistaCaptureCode(capture)
@@ -333,47 +310,48 @@ local function showHistoryCode(index)
     historyEdit:HighlightText()
 end
 
-initializeVistaUI = function()
-    if vistaUIInitialized then
-        return
+function ST.CreateVistaHistoryPanel(parent, onSelect)
+    if not vistaUIInitialized then
+        initializeVistaUI()
     end
-    historyWindow = createWindow("Forever Vistas", 520, 312)
-    historyWindow:SetClampedToScreen(true)
-    local savedHistoryPosition = SimpleTweaksDB and SimpleTweaksDB.vistaHistoryPosition
-    if type(savedHistoryPosition) == "table" and finite(savedHistoryPosition.x) and finite(savedHistoryPosition.y) then
-        setHistoryPosition(savedHistoryPosition.x, savedHistoryPosition.y)
-    end
-    historyWindow:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local left, bottom = self:GetLeft(), self:GetBottom()
-        if left and bottom and SimpleTweaksDB then
-            SimpleTweaksDB.vistaHistoryPosition = { x = left - UIParent:GetLeft(), y = bottom - UIParent:GetBottom() }
-            historyPositionInitialized = true
-        end
-    end)
+    local panel = CreateFrame("Frame", nil, parent)
     historyRows = {}
+    historyEmptyLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    historyEmptyLabel:SetPoint("TOPLEFT", 2, -2)
+    historyInstruction = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    historyInstruction:SetPoint("BOTTOMLEFT", 2, 0)
+    historyEdit = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    historyEdit:SetHeight(24)
+    historyEdit:SetPoint("BOTTOMLEFT", 0, 0)
+    historyEdit:SetPoint("BOTTOMRIGHT", 0, 0)
+    historyEdit:SetAutoFocus(false)
+    historyEdit:SetScript("OnEscapePressed", historyEdit.ClearFocus)
     for index = 1, 5 do
         local rowIndex = index
-        local row = CreateFrame("Button", nil, historyWindow, "UIPanelButtonTemplate")
-        row:SetSize(476, 24)
-        row:SetPoint("TOPLEFT", 20, -38 - (index - 1) * 27)
+        local row = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        row:SetHeight(24)
+        row:SetPoint("TOPLEFT", 0, -22 - (index - 1) * 28)
+        row:SetPoint("RIGHT", 0, 0)
         row:SetScript("OnClick", function()
+            if onSelect then onSelect() end
             showHistoryCode(rowIndex)
         end)
         historyRows[index] = row
     end
-    historyEmptyLabel = historyWindow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    historyEmptyLabel:SetPoint("CENTER", 0, 14)
-    historyInstruction = historyWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    historyInstruction:SetPoint("BOTTOMLEFT", 20, 44)
-    historyEdit = CreateFrame("EditBox", nil, historyWindow, "InputBoxTemplate")
-    historyEdit:SetHeight(24)
-    historyEdit:SetPoint("BOTTOMLEFT", 20, 16)
-    historyEdit:SetPoint("BOTTOMRIGHT", -20, 16)
-    historyEdit:SetAutoFocus(false)
-    historyEdit:SetScript("OnEscapePressed", historyEdit.ClearFocus)
-    historyWindow:Hide()
+    historyInstruction:ClearAllPoints()
+    historyInstruction:SetPoint("TOPLEFT", 2, -22 - 5 * 28 - 2)
+    historyEdit:ClearAllPoints()
+    historyEdit:SetPoint("TOPLEFT", historyInstruction, "BOTTOMLEFT", 0, -4)
+    historyEdit:SetPoint("RIGHT", 0, 0)
+    panel:SetHeight(22 + 5 * 28 + 18 + 24)
+    ST.RefreshVistaLocale()
+    return panel
+end
 
+initializeVistaUI = function()
+    if vistaUIInitialized then
+        return
+    end
     copyWindow, copyHeading = createWindow(L("vistas.copyTitle"), 410, 112)
     copyInstruction = copyWindow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     copyInstruction:SetPoint("TOPLEFT", 20, -37)

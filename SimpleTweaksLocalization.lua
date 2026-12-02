@@ -65,7 +65,6 @@ local strings = {
     ["control.large"] = { "Groß", "Large" },
     ["control.lootReceipt"] = { "Lootfenster anzeigen", "Show loot receipt" },
     ["control.capture"] = { "Forever Vistas Capture aktivieren", "Enable Forever Vistas Capture" },
-    ["control.history"] = { "Letzte 5 Vistas öffnen", "Open last 5 Vistas" },
     ["control.optimize"] = { "Screenshot-Qualität optimieren", "Optimize screenshot quality" },
     ["control.revert"] = { "Originale Einstellungen wiederherstellen", "Restore original settings" },
     ["control.binding"] = { "Tastenkürzel: %s", "Shortcut: %s" },

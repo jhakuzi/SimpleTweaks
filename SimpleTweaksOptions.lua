@@ -373,13 +373,14 @@ local function BuildScreenshotSettings(page)
     local captureCheck = PageCheckbox(page, "control.capture", function(on)
         SetOption("fvCaptureEnabled", on)
     end)
-    local historyRow, historyLayout = PageRow(page, 24)
-    local historyButton = PageButton(page, historyRow, "control.history", 228, function()
-        stopCaptureKeyListening()
-        ST.OpenVistaHistory(optionsWindow)
-    end)
-    historyButton:SetPoint("LEFT")
-    historyLayout.arrange = function(width) return FitPageButton(historyButton, math.min(228, width)) end
+    local historyRow, historyLayout = PageRow(page, 180)
+    local historyPanel = ST.CreateVistaHistoryPanel(historyRow, stopCaptureKeyListening)
+    historyPanel:SetPoint("TOPLEFT")
+    historyPanel:SetPoint("TOPRIGHT")
+    historyLayout.arrange = function(width)
+        historyPanel:SetWidth(width)
+        return historyPanel:GetHeight()
+    end
 
     local function RefreshQualityButtons()
         local backup = SimpleTweaksDB.screenshotQualityBackup
