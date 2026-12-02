@@ -47,10 +47,16 @@ pcall(frame.RegisterEvent, frame, "PLAYER_ENTERING_WORLD")
 pcall(frame.RegisterEvent, frame, "PLAYER_LOGOUT")
 pcall(frame.RegisterEvent, frame, "ACTIONBAR_SLOT_CHANGED")
 pcall(frame.RegisterEvent, frame, "UPDATE_BONUS_ACTIONBAR")
+pcall(frame.RegisterEvent, frame, "UPDATE_VEHICLE_ACTIONBAR")
+pcall(frame.RegisterEvent, frame, "UPDATE_OVERRIDE_ACTIONBAR")
 pcall(frame.RegisterEvent, frame, "ACTIONBAR_PAGE_CHANGED")
 pcall(frame.RegisterEvent, frame, "UPDATE_SHAPESHIFT_FORM")
 pcall(frame.RegisterEvent, frame, "UPDATE_SHAPESHIFT_FORMS")
 pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_ENABLED")
+if EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("EditMode.Enter", ST.UpdateStanceBar, ST)
+    EventRegistry:RegisterCallback("EditMode.Exit", ST.UpdateStanceBar, ST)
+end
 frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
     if event == "PLAYER_LOGOUT" then
         ST.RestoreFarmHudCVars()
@@ -70,10 +76,11 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         end
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
+        ST.RefreshMacroNames()
         ST.UpdateStanceBar()
         ST.UpdateFarmHud()
         return
-    elseif event == "PLAYER_ENTERING_WORLD" or event == "ACTIONBAR_SLOT_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS" then
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "ACTIONBAR_SLOT_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_VEHICLE_ACTIONBAR" or event == "UPDATE_OVERRIDE_ACTIONBAR" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS" then
         if event == "PLAYER_ENTERING_WORLD" then
             ST.UpdateFarmHud()
         end
@@ -136,12 +143,6 @@ frame:SetScript("OnUpdate", function(_, elapsed)
     rangeUpdateElapsed = rangeUpdateElapsed + elapsed
     if rangeUpdateElapsed >= 0.2 then
         rangeUpdateElapsed = 0
-        if ST.IsEnabled("hideStanceBar") then
-            ST.UpdateStanceBar()
-        end
-        if ST.IsEnabled("hideMacroNames") then
-            ST.RefreshMacroNames()
-        end
         if ST.IsEnabled("hunterRangeIndicator") then
             ST.SetNameplateIndicatorEnabled(true)
         end

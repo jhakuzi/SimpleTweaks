@@ -1,10 +1,22 @@
 -- Makronamen auf den Aktionsleisten ausblenden.
 local ST = SimpleTweaks
 local IsEnabled = ST.IsEnabled
+local hiddenButtons = setmetatable({}, { __mode = "k" })
 
 local function UpdateMacroName(button)
     local name = button and button.Name
     if not name then
+        return
+    end
+
+    if not IsEnabled("hideMacroNames") then
+        if hiddenButtons[button] then
+            hiddenButtons[button] = nil
+            if name:IsShown() then
+                return
+            end
+            name:Show()
+        end
         return
     end
 
@@ -13,11 +25,14 @@ local function UpdateMacroName(button)
         actionType = GetActionInfo(button.action)
     end
 
-    local hide = actionType == "macro" and IsEnabled("hideMacroNames")
-    if not name.IsShown or name:IsShown() == hide then
-        if hide then
+    if actionType == "macro" then
+        if name:IsShown() then
             name:Hide()
-        else
+            hiddenButtons[button] = true
+        end
+    elseif hiddenButtons[button] then
+        hiddenButtons[button] = nil
+        if not name:IsShown() then
             name:Show()
         end
     end
@@ -28,6 +43,17 @@ local function HookMacroName(button)
 end
 
 local function RefreshMacroNames()
+    if InCombatLockdown and InCombatLockdown() then
+        return
+    end
+
+    if not IsEnabled("hideMacroNames") then
+        for button in pairs(hiddenButtons) do
+            UpdateMacroName(button)
+        end
+        return
+    end
+
     local seen = {}
     local actionFrames = ActionBarActionEventsFrame and ActionBarActionEventsFrame.frames
     if actionFrames then

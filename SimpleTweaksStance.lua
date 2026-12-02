@@ -1,45 +1,47 @@
 -- Haltungsanzeige ausblenden.
 local ST = SimpleTweaks
 local IsEnabled = ST.IsEnabled
+local hiddenAlphas = setmetatable({}, { __mode = "k" })
 
 local function ShouldHideStance()
     if not IsEnabled("hideStanceBar") then
         return false
     end
-    if EditModeManagerFrame and EditModeManagerFrame.IsShown and EditModeManagerFrame:IsShown() then
+    local manager = EditModeManagerFrame
+    if manager and manager.IsEditModeActive and manager:IsEditModeActive() then
         return false
     end
     return true
+end
+
+local function SetStanceHidden(frame, hide)
+    if not frame then
+        return
+    end
+    if hide then
+        if hiddenAlphas[frame] == nil then
+            hiddenAlphas[frame] = frame:GetAlpha()
+        end
+        if frame:GetAlpha() ~= 0 then
+            frame:SetAlpha(0)
+        end
+    elseif hiddenAlphas[frame] ~= nil then
+        local originalAlpha = hiddenAlphas[frame]
+        hiddenAlphas[frame] = nil
+        if frame:GetAlpha() ~= originalAlpha then
+            frame:SetAlpha(originalAlpha)
+        end
+    end
 end
 
 local function UpdateStanceBar()
     if InCombatLockdown and InCombatLockdown() then
         return
     end
-    local frames = { StanceBar, StanceBarFrame, ShapeshiftBarFrame }
     local hide = ShouldHideStance()
-    for i = 1, #frames do
-        local frame = frames[i]
-        if frame then
-            if type(UnregisterStateDriver) == "function" then
-                pcall(UnregisterStateDriver, frame, "visibility")
-            end
-            if hide then
-                frame.stHiddenByTweaks = true
-                if not frame.GetAlpha or frame:GetAlpha() ~= 0 then
-                    frame:SetAlpha(0)
-                end
-            elseif frame.stHiddenByTweaks then
-                frame.stHiddenByTweaks = nil
-                if not frame.GetAlpha or frame:GetAlpha() ~= 1 then
-                    frame:SetAlpha(1)
-                end
-                if frame.IsShown and not frame:IsShown() then
-                    frame:Show()
-                end
-            end
-        end
-    end
+    SetStanceHidden(StanceBar, hide)
+    SetStanceHidden(StanceBarFrame, hide)
+    SetStanceHidden(ShapeshiftBarFrame, hide)
 end
 
 ST.UpdateStanceBar = UpdateStanceBar
