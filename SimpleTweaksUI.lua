@@ -216,20 +216,31 @@ function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)
     local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     if ok and dropdown and dropdown.SetupMenu and dropdown.SignalUpdate and dropdown.CloseMenu then
         dropdown:SetWidth(width)
-        dropdown:SetupMenu(function(_, menu)
+        local function PopulateMenu(_, menu)
             for _, choice in ipairs(choices) do
                 menu:CreateRadio(choice.label, IsSelected, setValue, choice.value)
             end
-        end)
+        end
+        dropdown:SetupMenu(PopulateMenu)
         dropdown:HookScript("OnHide", dropdown.CloseMenu)
-        return dropdown, function() dropdown:SignalUpdate() end
+        local function Refresh(rebuildMenu)
+            if rebuildMenu then
+                dropdown:SetupMenu(PopulateMenu)
+            else
+                dropdown:SignalUpdate()
+            end
+        end
+        return dropdown, Refresh, function(newWidth) dropdown:SetWidth(newWidth) end
     end
     if ok and dropdown then dropdown:Hide() end
 
     if UIDropDownMenu_Initialize and UIDropDownMenu_CreateInfo and UIDropDownMenu_AddButton
         and UIDropDownMenu_SetWidth and UIDropDownMenu_SetText then
         dropdown = CreateFrame("Frame", name, parent, "UIDropDownMenuTemplate")
-        UIDropDownMenu_SetWidth(dropdown, width - 32)
+        local function SetWidth(newWidth)
+            UIDropDownMenu_SetWidth(dropdown, math.max(1, newWidth - 32))
+        end
+        SetWidth(width)
         UIDropDownMenu_Initialize(dropdown, function(_, level)
             for _, choice in ipairs(choices) do
                 local info = UIDropDownMenu_CreateInfo()
@@ -247,7 +258,7 @@ function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)
                     return
                 end
             end
-        end
+        end, SetWidth
     end
 
     -- Forever loads Blizzard_Menu before addons. Keep selection usable if neither dropdown API is available.
@@ -264,5 +275,5 @@ function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)
     end)
     return button, function()
         button:SetText(choices[FindChoice()].label)
-    end
+    end, function(newWidth) button:SetWidth(newWidth) end
 end
