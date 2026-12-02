@@ -307,7 +307,7 @@ local function BuildScreenshotSettings(page)
     end
 
     local function onCaptureKeyInput(_, input)
-        -- The binding listener and the game-menu handler can see Escape in either order.
+        -- The binding listener and the window's Escape listener can see Escape in either order.
         if input == "ESCAPE" then
             if listeningForCaptureKey then
                 bindingEscapePending = true

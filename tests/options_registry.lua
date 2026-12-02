@@ -123,6 +123,11 @@ end
 function Widget:SetVertexColor(...) self.vertexColor = { ... } end
 function Widget:SetEnabled(on) self.enabled = on end
 function Widget:EnableKeyboard(on) self.keyboard = on end
+function Widget:SetPropagateKeyboardInput(on)
+    assert(not InCombatLockdown(), "SetPropagateKeyboardInput is protected in combat")
+    self.propagate = on
+    self.propagateCalls = (self.propagateCalls or 0) + 1
+end
 function Widget:Raise() self.raised = true end
 function Widget:IsShown() return self.shown end
 function Widget:SetShown(shown)
@@ -363,11 +368,23 @@ local function LoadSavedVariables(frame)
 end
 LoadSavedVariables(frames[#frames])
 
-GameMenuEscPriority = { AddOn = 8 }
-local escapeHandlers = {}
-function RegisterGameMenuEscHandler(priority, handler)
-    assert(priority == GameMenuEscPriority.AddOn)
-    escapeHandlers[#escapeHandlers + 1] = handler
+function RegisterGameMenuEscHandler()
+    error("RegisterGameMenuEscHandler taints Blizzard Escape handling")
+end
+local function EscapeListener(frame)
+    local listener
+    for _, widget in ipairs(frames) do
+        if widget.owner == frame and widget.template == "InsecureKeyboardInputPropagatorTemplate" then
+            listener = widget
+        end
+    end
+    return listener
+end
+local function PressEscape(frame)
+    local listener = assert(EscapeListener(frame), "missing escape listener")
+    assert(listener:IsShown() and listener.keyboard)
+    listener:Fire("OnKeyDown", "ESCAPE")
+    return listener.propagate == false
 end
 do
     local first = NewWidget()
@@ -381,13 +398,11 @@ do
 
     first:Show()
     second:Show()
-    assert(#escapeHandlers == 1)
-
-    assert(escapeHandlers[1]())
-    assert(not first:IsShown() and second:IsShown())
-    assert(escapeHandlers[1]())
-    assert(not second:IsShown())
-    assert(not escapeHandlers[1]())
+    assert(PressEscape(second) == false and first:IsShown() and second:IsShown())
+    assert(PressEscape(first))
+    assert(not first:IsShown() and second:IsShown() and not EscapeListener(first):IsShown())
+    assert(PressEscape(second))
+    assert(not second:IsShown() and not EscapeListener(second):IsShown())
 
     local low = NewWidget()
     local high = NewWidget()
@@ -403,7 +418,7 @@ do
     assert(#high.hooks.OnShow == 1)
     low:Show()
     high:Show()
-    assert(escapeHandlers[1]())
+    assert(PressEscape(high))
     assert(not high:IsShown() and low:IsShown())
 
     local older = NewWidget()
@@ -420,7 +435,7 @@ do
     newer:Show()
     older:Hide()
     older:Show()
-    assert(escapeHandlers[1]())
+    assert(PressEscape(older))
     assert(not older:IsShown() and newer:IsShown())
     newer:Hide()
 
@@ -431,14 +446,24 @@ do
     ST.UI.RegisterEscapeClose(panel)
     panel:Show()
     function GetCurrentKeyBoardFocus() return edit end
-    assert(not escapeHandlers[1]())
+    assert(PressEscape(panel) == false)
     assert(panel:IsShown() and low:IsShown())
     GetCurrentKeyBoardFocus = nil
-    assert(escapeHandlers[1]())
+    assert(PressEscape(panel))
     assert(not panel:IsShown() and low:IsShown())
-    assert(escapeHandlers[1]())
+    assert(PressEscape(low))
     assert(not low:IsShown())
-    assert(#escapeHandlers == 1)
+
+    local combatFrame = NewWidget()
+    combatFrame:Hide()
+    combatFrame:SetFrameStrata("DIALOG")
+    ST.UI.RegisterEscapeClose(combatFrame)
+    combatFrame:Show()
+    inCombat = true
+    local combatListener = assert(EscapeListener(combatFrame))
+    combatListener:Fire("OnKeyDown", "ESCAPE")
+    assert(not combatFrame:IsShown() and not combatListener.propagateCalls)
+    inCombat = false
 end
 assert(SimpleTweaksDB.uiLanguage == "deDE" and SimpleTweaksDB.unrelatedSavedSetting == 42)
 assert(ST.GetUILocale() == "deDE" and ST.GetUIString("settings") == "Einstellungen")
@@ -515,7 +540,8 @@ assert(list.owner == scroll and list.width == scroll.width and list.height > scr
 
 local function Control(parent, label)
     for _, frame in ipairs(frames) do
-        if frame.owner == parent and (frame.text == label or frame.Text and frame.Text.text == label) then
+        if frame.owner == parent and frame.template ~= "InsecureKeyboardInputPropagatorTemplate"
+            and (frame.text == label or frame.Text and frame.Text.text == label) then
             return frame
         end
     end
@@ -813,7 +839,7 @@ local function TestTimerSwatches(page, prefix)
             button:Click()
             assert(picker:IsShown() and picker.raised and picker.strata == window.strata)
             if swatch == swatchFields[1] then
-                assert(not escapeHandlers[1]() and window:IsShown() and picker:IsShown())
+                assert(PressEscape(window) == false and window:IsShown() and picker:IsShown())
             end
             assert(picker.hasOpacity and picker.slider == (modern and initial[4] or 1 - initial[4]))
             assert(#calls == before, "picker setup should not overwrite saved RGBA")
@@ -1034,10 +1060,10 @@ assert(listener.keyboard and keys[1] == "F4" and keys[2] == "F2" and savedBindin
 assert(captureKey:GetText() == ST.GetUIString("binding.saveFailed"))
 listener:Fire("OnKeyDown", "ESCAPE")
 assert(not listener.keyboard and not listener.scripts.OnKeyDown and captureKey:GetText() == "Tastenkürzel: F4")
-assert(escapeHandlers[1]() and window:IsShown() and screenshot:IsShown())
+assert(PressEscape(window) and window:IsShown() and screenshot:IsShown())
 captureKey:Click()
 assert(listener.keyboard)
-assert(escapeHandlers[1]() and not listener.keyboard and window:IsShown() and screenshot:IsShown())
+assert(PressEscape(window) and not listener.keyboard and window:IsShown() and screenshot:IsShown())
 listener:Fire("OnKeyDown", "ESCAPE")
 assert(not listener.keyboard and window:IsShown())
 
@@ -1270,7 +1296,7 @@ do
     assert(listener.keyboard and captureKey.height > 24 and captureKey:GetText() == "Press a key or Esc to cancel")
     listener:Fire("OnKeyDown", "ESCAPE")
     assert(not listener.keyboard and captureKey.height >= 24)
-    assert(escapeHandlers[1]() and window:IsShown() and tinyScreenshot:IsShown())
+    assert(PressEscape(window) and window:IsShown() and tinyScreenshot:IsShown())
     dropdown.choices[1].select("deDE")
     back:Click()
     assert(not tinyScreenshot:IsShown())
@@ -1376,16 +1402,16 @@ do
     assert(copyBox:GetText() == ST.EncodeVistaCapture(capture))
     assert(SimpleTweaksOptionsWindow:IsShown())
     function GetCurrentKeyBoardFocus() return copyBox end
-    assert(not escapeHandlers[1]())
+    assert(PressEscape(copyWindow) == false)
     assert(copyWindow:IsShown() and historyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
     copyBox:Fire("OnEscapePressed")
     assert(not copyWindow:IsShown() and historyWindow:IsShown())
     GetCurrentKeyBoardFocus = nil
-    assert(escapeHandlers[1]())
+    assert(PressEscape(historyWindow))
     assert(not historyWindow:IsShown() and SimpleTweaksOptionsWindow:IsShown())
-    assert(escapeHandlers[1]())
+    assert(PressEscape(SimpleTweaksOptionsWindow))
     assert(not SimpleTweaksOptionsWindow:IsShown())
-    assert(not escapeHandlers[1]())
+    assert(not EscapeListener(SimpleTweaksOptionsWindow):IsShown())
     ExpectMessage("map", "Keep the map visible: on. /tweaks map on|off")
     ExpectMessage("karte off", "Usage: /tweaks karte an|aus")
     ExpectMessage("fsr", "/tweaks fsr on|off")

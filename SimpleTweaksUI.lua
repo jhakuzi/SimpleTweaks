@@ -5,7 +5,6 @@ ST.UI = UI
 local escapeCloseFrames = {}
 local escapeCloseGuards = {}
 local escapeCloseOrder = 0
-local escapeHandlerRegistered
 local strataOrder = {
     BACKGROUND = 1,
     LOW = 2,
@@ -43,32 +42,51 @@ local function HasKeyboardFocus(frame)
     return focus == frame
 end
 
-local function HandleEscapeClose()
+local function CanCloseFromEscape(frame)
     local picker = ColorPickerFrame
     if (type(picker) == "table" or type(picker) == "userdata") and picker.IsShown and picker:IsShown() then
         return false
     end
-    local topFrame = GetTopEscapeCloseFrame()
-    if not topFrame or HasKeyboardFocus(topFrame) then return false end
-    local guard = escapeCloseGuards[topFrame]
-    if guard and guard(topFrame) then return true end
-    topFrame:Hide()
-    return true
+    return GetTopEscapeCloseFrame() == frame and not HasKeyboardFocus(frame)
+end
+
+local function IsEscapeKey(key)
+    if key == "ESCAPE" then return true end
+    return type(GetBindingFromClick) == "function" and GetBindingFromClick(key) == "TOGGLEGAMEMENU"
+end
+
+local function CreateEscapeListener(frame)
+    -- RegisterGameMenuEscHandler writes Blizzard's secure Escape list. Forever then
+    -- blocks SimpleTweaks on the next Escape, so the key is handled on our own frame.
+    local listener = CreateFrame("Frame", nil, frame, "InsecureKeyboardInputPropagatorTemplate")
+    listener:EnableKeyboard(true)
+    listener:EnableMouse(false)
+    if listener.EnableMouseWheel then listener:EnableMouseWheel(false) end
+    if listener.ClearAllPoints then listener:ClearAllPoints() end
+    listener:SetScript("OnKeyDown", function(self, key)
+        local close = IsEscapeKey(key) and CanCloseFromEscape(frame)
+        if not (InCombatLockdown and InCombatLockdown()) and self.SetPropagateKeyboardInput then
+            self:SetPropagateKeyboardInput(not close)
+        end
+        if not close then return end
+        local guard = escapeCloseGuards[frame]
+        if not (guard and guard(frame)) then frame:Hide() end
+    end)
+    return listener
 end
 
 function UI.RegisterEscapeClose(frame)
     if not frame or escapeCloseFrames[frame] ~= nil then return end
     escapeCloseFrames[frame] = 0
+    local listener = CreateEscapeListener(frame)
     local function Activate(self)
         escapeCloseOrder = escapeCloseOrder + 1
         escapeCloseFrames[self] = escapeCloseOrder
+        listener:Show()
     end
     frame:HookScript("OnShow", Activate)
-
-    if not escapeHandlerRegistered and RegisterGameMenuEscHandler and GameMenuEscPriority then
-        RegisterGameMenuEscHandler(GameMenuEscPriority.AddOn, HandleEscapeClose)
-        escapeHandlerRegistered = true
-    end
+    frame:HookScript("OnHide", function() listener:Hide() end)
+    listener:Hide()
 
     if frame:IsShown() then Activate(frame) end
 end
