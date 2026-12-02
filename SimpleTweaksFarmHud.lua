@@ -253,7 +253,10 @@ local function CreateToggleButton(map)
         StartToggleDrag(self, map)
     end)
     button:SetScript("OnDragStop", StopToggleDrag)
-    button:SetScript("OnHide", StopToggleDrag)
+    button:SetScript("OnHide", function(self)
+        StopToggleDrag(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
     button:SetScript("OnEnter", ShowToggleTooltip)
     button:SetScript("OnLeave", function()
         GameTooltip:Hide()
@@ -264,7 +267,7 @@ end
 
 function ST.UpdateFarmHudButton()
     local map = Minimap
-    if not map or not SimpleTweaksDB or not SimpleTweaksDB.farmHud then
+    if not map or not SimpleTweaksDB or not SimpleTweaksDB.farmHud or SimpleTweaksDB.farmHudShowMinimapButton == false then
         if toggleButton then
             toggleButton:Hide()
         end

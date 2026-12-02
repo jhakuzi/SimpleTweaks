@@ -144,6 +144,7 @@ function Widget:SetupMenu(generator)
         choices[#choices + 1] = { label = label, isSelected = isSelected, select = select, value = value }
     end })
     self.choices = choices
+    self:SignalUpdate()
 end
 function Widget:SignalUpdate()
     for _, choice in ipairs(self.choices) do
@@ -367,6 +368,7 @@ SimpleTweaksDB.uiLanguage = "unsupported"
 assert(loadfile("SimpleTweaksEvents.lua"))()
 LoadSavedVariables(frames[#frames])
 assert(ST.GetUILocale() == "deDE" and SimpleTweaksDB.uiLanguage == "deDE")
+assert(SimpleTweaksDB.farmHudShowMinimapButton == true and ST.GetRangeIndicatorPosition() == "leftOfHealthBar")
 
 fallbackPanel = true
 local fallback, nativeTitle = ST.UI.CreatePanel(nil, UIParent)
@@ -390,9 +392,11 @@ function UIDropDownMenu_AddButton(info, level) table.insert(level, info) end
 function UIDropDownMenu_SetWidth(frame, width) frame:SetWidth(width) end
 function UIDropDownMenu_SetText(frame, text) frame:SetText(text) end
 local languages = { { label = "Deutsch", value = "deDE" }, { label = "English", value = "enUS" } }
-local legacyDropdown, refreshLegacy = ST.UI.CreateDropdown(UIParent, "LegacyDropdown", 120, languages,
+local legacyDropdown, refreshLegacy, sizeLegacy = ST.UI.CreateDropdown(UIParent, "LegacyDropdown", 120, languages,
     ST.GetUILocale, function(value) ST.SetUILocale(value) end)
-assert(legacyDropdown.template == "UIDropDownMenuTemplate")
+assert(legacyDropdown.template == "UIDropDownMenuTemplate" and legacyDropdown.width == 88)
+sizeLegacy(95)
+assert(legacyDropdown.width == 63)
 refreshLegacy()
 assert(legacyDropdown:GetText() == "Deutsch")
 local choices = {}
@@ -402,10 +406,12 @@ choices[2].func(nil, choices[2].arg1)
 refreshLegacy()
 assert(legacyDropdown:GetText() == "English" and SimpleTweaksDB.uiLanguage == "enUS")
 UIDropDownMenu_Initialize = nil
-local fallbackButton, refreshFallback = ST.UI.CreateDropdown(UIParent, "MissingDropdown", 120, languages,
+local fallbackButton, refreshFallback, sizeFallback = ST.UI.CreateDropdown(UIParent, "MissingDropdown", 120, languages,
     ST.GetUILocale, function(value) ST.SetUILocale(value) end)
 refreshFallback()
 assert(fallbackButton.template == "GameMenuButtonTemplate" and fallbackButton:GetText() == "English")
+sizeFallback(95)
+assert(fallbackButton.width == 95)
 fallbackButton:Click()
 refreshFallback()
 assert(fallbackButton:GetText() == "Deutsch" and SimpleTweaksDB.uiLanguage == "deDE")
@@ -463,6 +469,7 @@ local expectedKeys = {
 }
 local pageTitles = {
     swing = "Schwungtimer", fiveSec = "5-Sekunden-Regel", farmHud = "FarmHUD",
+    hunterRange = "Jäger Reichweitenindikator",
     loot = "Sofort plündern", screenshot = "Screenshots und Forever Vistas",
 }
 local categories = {}
@@ -828,9 +835,39 @@ ColorPickerFrame:Hide()
 SlashCmdList.SIMPLETWEAKS("optionen")
 assert(Region(pane, "Kampf"):IsShown() and not back:IsShown())
 
+local range = EnterPage("hunterRangeIndicator", "Jäger Reichweitenindikator")
+PageRow(range, "Namensplakette")
+PageRow(range, "Position")
+local position = PageControl(range, "Links vom Lebensbalken")
+assert(position.template == "WowStyle1DropdownTemplate" and #position.choices == 3 and position.width == 186)
+assert(position.choices[1].isSelected("leftOfHealthBar"))
+assert(position.choices[2].label == "Über dem Namen" and position.choices[3].label == "Oben links")
+position.choices[2].select("aboveName")
+assert(SimpleTweaksDB.hunterRangeIndicatorPosition == "aboveName" and position.text == "Über dem Namen")
+assert(calls[#calls][1] == "hunterRangeIndicator" and calls[#calls][2] == SimpleTweaksDB.hunterRangeIndicator)
+dropdown.choices[2].select("enUS")
+assert(Region(pane, "Hunter range indicator"):IsShown())
+PageRow(range, "Nameplate")
+assert(position.text == "Above Name" and position.choices[1].label == "Left of Health Bar")
+assert(position.choices[3].label == "Top Left")
+position.choices[1].select("leftOfHealthBar")
+assert(position.text == "Left of Health Bar" and SimpleTweaksDB.hunterRangeIndicatorPosition == "leftOfHealthBar")
+position.choices[3].select("topLeft")
+assert(position.text == "Top Left" and SimpleTweaksDB.hunterRangeIndicatorPosition == "topLeft")
+dropdown.choices[1].select("deDE")
+back:Click()
+assert(EnterPage("hunterRangeIndicator", "Jäger Reichweitenindikator") == range and position.text == "Oben links")
+back:Click()
+
 nav[4]:Click()
 local farm = EnterPage("farmHud", "FarmHUD")
 PageRow(farm, "Minimap-Projektion")
+local farmButtonCheck = PageControl(farm, "Minimap-Knopf anzeigen")
+AssertPageCheckbox(farmButtonCheck)
+assert(farmButtonCheck:GetChecked())
+farmButtonCheck:Click()
+assert(not SimpleTweaksDB.farmHudShowMinimapButton and calls[#calls][1] == "farmHud")
+assert(messages[#messages]:find("FarmHUD-Minimap-Knopf ausgeblendet.", 1, true))
 PageControl(farm, "Karte mit Blickrichtung drehen"):Click()
 AssertPageCheckbox(PageControl(farm, "Karte mit Blickrichtung drehen"))
 assert(SimpleTweaksDB.farmHudRotate and calls[#calls][1] == "farmHudOptions")
@@ -844,9 +881,24 @@ PageRow(farm, "Minimap projection")
 for _, label in ipairs({ "Rotate the map with your facing", "Show blue quest areas", "Small", "Medium", "Large" }) do
     PageControl(farm, label)
 end
+assert(PageControl(farm, "Show Minimap Button") == farmButtonCheck and not farmButtonCheck:GetChecked())
+farmButtonCheck:Click()
+assert(SimpleTweaksDB.farmHudShowMinimapButton and calls[#calls][1] == "farmHud")
+assert(messages[#messages]:find("FarmHUD minimap button enabled.", 1, true))
+farmButtonCheck:Click()
 assert(farm:IsShown() and PageControl(farm, "Large").selected)
-dropdown.choices[1].select("deDE")
 back:Click()
+local farmMasterCheck = ST.optionChecks.farmHud
+farmMasterCheck:Click()
+assert(not SimpleTweaksDB.farmHud and messages[#messages]:find("FarmHUD projection option disabled.", 1, true))
+farmMasterCheck:Click()
+assert(SimpleTweaksDB.farmHud and not SimpleTweaksDB.farmHudShowMinimapButton)
+assert(messages[#messages]:find("FarmHUD projection option enabled.", 1, true))
+dropdown.choices[1].select("deDE")
+farmMasterCheck:Click()
+assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen deaktiviert.", 1, true))
+farmMasterCheck:Click()
+assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen aktiviert.", 1, true))
 
 local loot = EnterPage("instantLoot", "Sofort plündern")
 PageRow(loot, "Beuteanzeige")
@@ -1113,6 +1165,10 @@ do
     UIParent:SetSize(400, 390)
     assert(window.width == 384 and window.height == 374)
     assert(SimpleTweaksDB.optionsWidth == preferredWidth and SimpleTweaksDB.optionsHeight == preferredHeight)
+    local tinyRange = EnterPage("hunterRangeIndicator", "Jäger Reichweitenindikator")
+    assert(position.width < 186 and position.point[1] == "TOPLEFT")
+    SortPageRows(tinyRange)
+    back:Click()
     local tinyScreenshot = EnterPage("hideInterfaceScreenshot", "Screenshots und Forever Vistas")
     assert(captureKey.width < 228)
     local captureCheckbox = PageControl(tinyScreenshot, "Forever Vistas Capture aktivieren")
@@ -1238,6 +1294,7 @@ do
     assert(loadfile("SimpleTweaksEvents.lua"))()
     LoadSavedVariables(frames[#frames])
     assert(messages[#messages]:find("Loaded. Use /tweaks to open settings.", 1, true))
+    assert(not SimpleTweaksDB.farmHudShowMinimapButton and SimpleTweaksDB.hunterRangeIndicatorPosition == "topLeft")
 end
 
 print("native resize, settings layout, registry, search, navigation, locales, color pickers, previews, bindings, and slash commands passed")

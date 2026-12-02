@@ -14,6 +14,7 @@ ST.DEFAULTS = {
     disableMapFade = true,
     hideMacroNames = true,
     hunterRangeIndicator = false,
+    hunterRangeIndicatorPosition = "leftOfHealthBar",
     hideStanceBar = false,
     npcNameOnly = false,
     showFps = false,
@@ -21,6 +22,7 @@ ST.DEFAULTS = {
     lootReceiptEnabled = true,
     comboPoints = false,
     farmHud = false,
+    farmHudShowMinimapButton = true,
     farmHudSize = 440,
     farmHudRotate = false,
     farmHudQuestBlobs = true,
@@ -85,6 +87,14 @@ end
 
 function ST.IsEnabled(setting)
     return SimpleTweaksDB ~= nil and SimpleTweaksDB[setting] ~= false
+end
+
+function ST.GetRangeIndicatorPosition()
+    local position = SimpleTweaksDB and SimpleTweaksDB.hunterRangeIndicatorPosition
+    if position == "aboveName" or position == "topLeft" then
+        return position
+    end
+    return ST.DEFAULTS.hunterRangeIndicatorPosition
 end
 
 function ST.NamePlateFor(unit)

@@ -20,7 +20,7 @@ ST.TweakRegistry = {
     entries = {
         Tweak("disableMapFade", "world"),
         Tweak("hideMacroNames", "interface"),
-        Tweak("hunterRangeIndicator", "combat"),
+        Tweak("hunterRangeIndicator", "combat", "hunterRange"),
         Tweak("hideStanceBar", "interface"),
         Tweak("npcNameOnly", "interface"),
         Tweak("showFps", "interface"),

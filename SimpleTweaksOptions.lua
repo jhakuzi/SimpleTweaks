@@ -47,7 +47,7 @@ local function SetOption(setting, enabled)
         RefreshComboPoints()
     elseif setting == "hunterRangeIndicator" then
         SetNameplateIndicatorEnabled(enabled)
-    elseif setting == "farmHud" then
+    elseif setting == "farmHud" or setting == "farmHudShowMinimapButton" then
         ST.UpdateFarmHudButton()
     elseif setting == "farmHudRotate" or setting == "farmHudQuestBlobs" then
         ST.UpdateFarmHud()
@@ -691,8 +691,39 @@ local function BuildTimerSettings(page, prefix, mod)
     end
 end
 
+local function BuildHunterRangeSettings(page)
+    PageSection(page, "section.nameplate")
+    local row, layout = PageRow(page, 26)
+    local width = 186
+    local choices = {
+        { value = ST.DEFAULTS.hunterRangeIndicatorPosition, key = "control.rangeLeftOfHealthBar" },
+        { value = "aboveName", key = "control.rangeAboveName" },
+        { value = "topLeft", key = "control.rangeTopLeft" },
+    }
+    for _, choice in ipairs(choices) do choice.label = L(choice.key) end
+    local dropdown, refresh, setWidth
+    dropdown, refresh, setWidth = UI.CreateDropdown(row, "SimpleTweaksOptionsHunterRangePosition", width,
+        choices, ST.GetRangeIndicatorPosition, function(value)
+            SimpleTweaksDB.hunterRangeIndicatorPosition = value
+            refresh()
+            SetNameplateIndicatorEnabled(IsEnabled("hunterRangeIndicator"))
+        end)
+    AlignPageControl(page, row, layout, "control.position", dropdown, width, function(availableWidth)
+        setWidth(math.min(availableWidth, width))
+        return 26
+    end)
+    page.enter = refresh
+    page.refreshLocale = function()
+        for _, choice in ipairs(choices) do choice.label = L(choice.key) end
+        refresh(true)
+    end
+end
+
 local function BuildFarmHudSettings(page)
     PageSection(page, "section.minimap")
+    local showButton = PageCheckbox(page, "control.farmHudShowMinimapButton", function(on)
+        SetOption("farmHudShowMinimapButton", on)
+    end)
     local rotate = PageCheckbox(page, "control.rotate", function(on) SetOption("farmHudRotate", on) end)
     local questAreas = PageCheckbox(page, "control.questAreas", function(on) SetOption("farmHudQuestBlobs", on) end)
     local refreshSize = PageChoices(page, "control.size",
@@ -703,6 +734,7 @@ local function BuildFarmHudSettings(page)
             ST.UpdateFarmHud()
         end)
     page.enter = function()
+        showButton:SetChecked(IsEnabled("farmHudShowMinimapButton"))
         rotate:SetChecked(SimpleTweaksDB.farmHudRotate)
         questAreas:SetChecked(SimpleTweaksDB.farmHudQuestBlobs)
         refreshSize()
@@ -716,6 +748,7 @@ local function BuildLootSettings(page)
 end
 
 local PAGE_BUILDERS = {
+    hunterRange = BuildHunterRangeSettings,
     swing = function(page) BuildTimerSettings(page, "swingTimer", SimpleTweaksSwing) end,
     fiveSec = function(page) BuildTimerSettings(page, "fiveSec", SimpleTweaksFiveSec) end,
     farmHud = BuildFarmHudSettings,
