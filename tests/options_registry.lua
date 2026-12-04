@@ -1190,6 +1190,19 @@ do
         "shrinking coalesces expensive layout flushes instead of running every frame")
     AssertCollectionNoClipping()
 
+    -- Verify no-op searchBox OnTextChanged and same-column horizontal resize skip UpdateScrollChildRect
+    print = function() end
+    collection:SetSize(960, 560)
+    ST.EmotePerf("start")
+    search:Fire("OnTextChanged")
+    collection:SetSize(980, 560)
+    local horizReport = ST.EmotePerf("stop")
+    print = prevPrint
+    assert(horizReport.stats.FlushCollectionLayout and horizReport.stats.FlushCollectionLayout.calls == 1,
+        "no-op search OnTextChanged does not trigger a redundant layout flush")
+    assert(not horizReport.stats.UpdateScrollChildRect,
+        "same-column horizontal resize skips UpdateScrollChildRect across all panes")
+
     SimpleTweaksDB.emoteCollectionWidth = nil
     SimpleTweaksDB.emoteCollectionHeight = nil
     ST.CloseEmoteCollection()

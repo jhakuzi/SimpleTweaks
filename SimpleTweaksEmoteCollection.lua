@@ -408,13 +408,15 @@ local function ResizeChrome(width, height)
     local listLeft = width - outerPad - listWidth
     local centerWidth = math.max(96, listLeft - centerLeft - gap)
 
+    local bodyHeightChanged = (collectionChrome.chromeBodyH ~= bodyHeight)
     local sidebar = panel.sidebar
     local sidebarScrollWidth = math.max(1, navWidth - pad * 2 - barOffset)
     local sidebarScrollHeight = math.max(1, bodyHeight - pad * 2)
-    if collectionChrome.chromeNavW ~= navWidth or collectionChrome.chromeBodyH ~= bodyHeight then
+    if collectionChrome.chromeNavW ~= navWidth or bodyHeightChanged then
         sidebar:SetSize(navWidth, bodyHeight)
         panel.sidebarScroll:SetSize(sidebarScrollWidth, sidebarScrollHeight)
         collectionChrome.sidebarDirty = true
+        if bodyHeightChanged then collectionChrome.sidebarRectDirty = true end
         collectionChrome.chromeNavW = navWidth
     end
 
@@ -425,34 +427,36 @@ local function ResizeChrome(width, height)
         panel.collectionInset:SetPoint("TOPLEFT", panel, "TOPLEFT", centerLeft, bodyTop)
         collectionChrome.chromeCenterL = centerLeft
     end
-    if collectionChrome.chromeCenterW ~= centerWidth or collectionChrome.chromeBodyH ~= bodyHeight then
+    if collectionChrome.chromeCenterW ~= centerWidth or bodyHeightChanged then
         panel.collectionInset:SetSize(centerWidth, bodyHeight)
         collectionScroll:SetSize(collectionScrollWidth, collectionScrollHeight)
         if collectionChrome.lastSearchWidth and collectionChrome.lastSearchWidth > collectionScrollWidth then
             AlignSearchBox(collectionScrollWidth)
         end
         collectionChrome.catalogDirty = true
+        if bodyHeightChanged then collectionChrome.catalogRectDirty = true end
         collectionChrome.chromeCenterW = centerWidth
     end
 
     local listTop = (listStatus and listStatus:IsShown()) and collectionChrome.listStatusTop or collectionChrome.listIdleTop
+    local listTopChanged = (collectionChrome.chromeListTop ~= listTop)
     local listScrollWidth = math.max(1, listWidth - pad * 2 - barOffset)
     local listScrollHeight = math.max(1, bodyHeight - listTop - collectionChrome.listBottom)
     if collectionChrome.chromeListL ~= listLeft then
         listInset:SetPoint("TOPLEFT", panel, "TOPLEFT", listLeft, bodyTop)
         collectionChrome.chromeListL = listLeft
     end
-    if collectionChrome.chromeListW ~= listWidth or collectionChrome.chromeBodyH ~= bodyHeight
-        or collectionChrome.chromeListTop ~= listTop then
+    if collectionChrome.chromeListW ~= listWidth or bodyHeightChanged or listTopChanged then
         listInset:SetSize(listWidth, bodyHeight)
         if listScroll then
-            if collectionChrome.chromeListTop ~= listTop then
+            if listTopChanged then
                 listScroll:ClearAllPoints()
                 listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", pad, -listTop)
             end
             listScroll:SetSize(listScrollWidth, listScrollHeight)
         end
         collectionChrome.listDirty = true
+        if bodyHeightChanged or listTopChanged then collectionChrome.listRectDirty = true end
         collectionChrome.chromeListW = listWidth
         collectionChrome.chromeListTop = listTop
     end
@@ -1325,12 +1329,16 @@ local function FlushCollectionLayout(forceFilter, forceLayout)
             sidebarContent:SetWidth(sidebarScrollW)
         end
         local sideH = math.max(collectionChrome.sideY or 0, sidebarScrollH)
-        if sidebarContent:GetHeight() ~= sideH then
+        local sideHeightChanged = (sidebarContent:GetHeight() ~= sideH)
+        if sideHeightChanged then
             sidebarContent:SetHeight(sideH)
         end
-        UpdateScrollRectTracked(panel.sidebarScroll)
-        ClampScrollOffset(panel.sidebarScroll)
-        if sidebarBar then sidebarBar.Update() end
+        if collectionChrome.sidebarRectDirty or sideHeightChanged or filterChanged or forceLayout then
+            UpdateScrollRectTracked(panel.sidebarScroll)
+            ClampScrollOffset(panel.sidebarScroll)
+            if sidebarBar then sidebarBar.Update() end
+            collectionChrome.sidebarRectDirty = false
+        end
         collectionChrome.sidebarDirty = false
     end
 
@@ -1352,12 +1360,16 @@ local function FlushCollectionLayout(forceFilter, forceLayout)
                 end
             end
             local listH = math.max(ST.EmoteWheelSlotCount(selectedList) * 24, listScrollH)
-            if listContent:GetHeight() ~= listH then
+            local listHeightChanged = (listContent:GetHeight() ~= listH)
+            if listHeightChanged then
                 listContent:SetHeight(listH)
             end
-            UpdateScrollRectTracked(listScroll)
-            ClampScrollOffset(listScroll)
-            if listBar then listBar.Update() end
+            if collectionChrome.listRectDirty or listHeightChanged or forceLayout then
+                UpdateScrollRectTracked(listScroll)
+                ClampScrollOffset(listScroll)
+                if listBar then listBar.Update() end
+                collectionChrome.listRectDirty = false
+            end
         end
         collectionChrome.listDirty = false
     end
@@ -1391,12 +1403,13 @@ local function FlushCollectionLayout(forceFilter, forceLayout)
     if heightChanged then
         collectionContent:SetHeight(contentHeight)
     end
-    if collectionChrome.catalogDirty or needsRows or heightChanged or filterChanged or forceLayout then
+    if collectionChrome.catalogRectDirty or needsRows or heightChanged or filterChanged or forceLayout then
         UpdateScrollRectTracked(collectionScroll)
         ClampScrollOffset(collectionScroll)
         if collectionBar then collectionBar.Update() end
-        collectionChrome.catalogDirty = false
+        collectionChrome.catalogRectDirty = false
     end
+    collectionChrome.catalogDirty = false
 
     if (collectionChrome.visibleCount or 0) == 0 then
         emptyLabel:ClearAllPoints()
@@ -1443,11 +1456,13 @@ local function CoalescedResizeUpdate()
     local now = GetTime()
     local lastFlush = collectionChrome.lastResizeFlush or 0
     if (now - lastFlush) >= collectionChrome.resizeInterval then
+        local t0 = perf.enabled and PerfNow() or nil
         collectionChrome.lastResizeFlush = now
         FlushCollectionLayout(false, false)
         if not collectionChrome.pendingLayout then
             DetachResizeCoalescer()
         end
+        if t0 then PerfRecord("CoalescedResizeUpdate", PerfNow() - t0) end
     end
 end
 
@@ -1519,9 +1534,11 @@ local function CreateCollection()
         searchBox.Instructions:SetText(L("emoteCollection.search"))
     end
     searchBox:HookScript("OnTextChanged", function(self)
+        local nextSearch = Trim(self:GetText())
+        if nextSearch == currentSearch then return end
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
         CloseContextMenu()
-        currentSearch = Trim(self:GetText())
+        currentSearch = nextSearch
         pinnedCategory = "all"
         collectionScroll:SetVerticalScroll(0)
         panel.sidebarScroll:SetVerticalScroll(0)
