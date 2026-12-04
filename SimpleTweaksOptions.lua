@@ -68,6 +68,10 @@ local function SetOption(setting, enabled)
     elseif setting == "emoteWheelNamesOnly" and ST.RefreshEmoteWheelLocale then
         ST.RefreshEmoteWheelLocale()
     end
+    if (setting == "hunterRangeIndicator" or setting == "npcNameOnly" or setting == "showFps" or setting == "comboPoints")
+        and ST.UpdatePeriodicRefresh then
+        ST.UpdatePeriodicRefresh()
+    end
     local messageKey = (enabled and "enabled." or "disabled.") .. setting
     Print(L(messageKey, L("optionChanged")))
     if optionChecks[setting] then optionChecks[setting]:SetChecked(enabled) end
@@ -1051,61 +1055,170 @@ local function BuildEmoteWheelSettings(page)
         end)
     end
     RefreshChoiceLabels()
+    local labelsReady = true
     local PICK_ROW = 22
     local PICK_ROWS = 8
+    local PICK_WIDTH = 252
+    local function FillTexture(texture, r, g, b, a)
+        if texture.SetColorTexture then
+            texture:SetColorTexture(r, g, b, a)
+        else
+            texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+            texture:SetVertexColor(r, g, b, a)
+        end
+    end
+    local function ShowEmoteIcon(button, emote)
+        local path = emote and emote.icon
+        local icon = button.icon
+        if path and icon and icon.SetTexture then
+            icon:SetTexture(path)
+            if icon.Show then
+                icon:Show()
+            end
+        elseif icon and icon.Hide then
+            icon:Hide()
+        end
+        if not button.label then
+            return
+        end
+        button.label:ClearAllPoints()
+        button.label:SetPoint("RIGHT", button, "RIGHT", -6, 0)
+        if path and icon then
+            button.label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        else
+            button.label:SetPoint("LEFT", button, "LEFT", 8, 0)
+        end
+        button.label:SetJustifyH("LEFT")
+    end
     local picker = CreateFrame("Frame", "SimpleTweaksEmotePick", UIParent, "BackdropTemplate")
     picker:Hide()
     picker:SetFrameStrata("DIALOG")
     picker:SetFrameLevel(200)
     picker:SetClampedToScreen(true)
     picker:EnableMouse(true)
-    picker:SetSize(248, PICK_ROWS * PICK_ROW + 12)
+    picker:SetSize(PICK_WIDTH, PICK_ROWS * PICK_ROW + 16)
+    local background = picker:CreateTexture(nil, "BACKGROUND")
+    background:SetPoint("TOPLEFT", 4, -4)
+    background:SetPoint("BOTTOMRIGHT", -4, 4)
+    FillTexture(background, 0.07, 0.05, 0.035, 1)
     if picker.SetBackdrop then
         picker:SetBackdrop({
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 10,
-            insets = { left = 2, right = 2, top = 2, bottom = 2 },
+            edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
         })
-        picker:SetBackdropColor(0.08, 0.06, 0.045, 0.97)
-        picker:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.9)
+        picker:SetBackdropColor(0.07, 0.05, 0.035, 1)
+        picker:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
     end
-    local scroll, content = UI.CreateScrollFrame(picker, "SimpleTweaksEmotePickScroll", 230, PICK_ROWS * PICK_ROW, PICK_ROW)
-    scroll:SetPoint("TOPLEFT", picker, "TOPLEFT", 6, -6)
-    content:SetWidth(208)
+    local scroll = CreateFrame("ScrollFrame", "SimpleTweaksEmotePickScroll", picker)
+    scroll:SetSize(PICK_WIDTH - 28, PICK_ROWS * PICK_ROW)
+    scroll:SetPoint("TOPLEFT", picker, "TOPLEFT", 8, -8)
+    scroll:EnableMouseWheel(true)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(scroll:GetWidth(), scroll:GetHeight())
+    scroll:SetScrollChild(content)
+    local track = picker:CreateTexture(nil, "ARTWORK")
+    track:SetWidth(5)
+    track:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -8, -8)
+    track:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -8, 8)
+    FillTexture(track, 0.22, 0.16, 0.09, 0.85)
+    local thumb = picker:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(5)
+    FillTexture(thumb, 0.82, 0.62, 0.28, 1)
     local function ScrollChoices(_, delta)
         local offset = scroll:GetVerticalScroll() - delta * PICK_ROW
-        local range = scroll:GetVerticalScrollRange()
         if offset < 0 then
             offset = 0
         end
+        local range = scroll:GetVerticalScrollRange()
         if offset > range then
             offset = range
         end
         scroll:SetVerticalScroll(offset)
     end
     scroll:SetScript("OnMouseWheel", ScrollChoices)
-    local choiceButtons = {}
-    for index, choice in ipairs(emoteChoices) do
+    local function LayoutThumb()
+        local range = scroll:GetVerticalScrollRange()
+        local visible = scroll:GetHeight()
+        if range <= 0 then
+            thumb:Hide()
+            return
+        end
+        thumb:Show()
+        local thumbHeight = math.max(24, visible * visible / (visible + range))
+        local travel = math.max(0, visible - thumbHeight)
+        thumb:SetHeight(thumbHeight)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -travel * scroll:GetVerticalScroll() / range)
+    end
+    local rows = {}
+    local painting = false
+    local function EnsureLabels()
+        if labelsReady then
+            return
+        end
+        RefreshChoiceLabels()
+        labelsReady = true
+    end
+    local function SelectedIndex()
+        local current = selectedSlot and ST.EmoteWheelTokens(editWheel)[selectedSlot]
+        for index, choice in ipairs(emoteChoices) do
+            if choice.value == current then
+                return index
+            end
+        end
+    end
+    local function FitContent()
+        content:SetHeight(math.max(#emoteChoices * PICK_ROW, scroll:GetHeight()))
+        scroll:UpdateScrollChildRect()
+    end
+    local function PaintRows()
+        if painting then
+            return
+        end
+        painting = true
+        local first = math.floor(scroll:GetVerticalScroll() / PICK_ROW + 0.001)
+        local current = selectedSlot and ST.EmoteWheelTokens(editWheel)[selectedSlot]
+        for row = 1, PICK_ROWS do
+            local button = rows[row]
+            local choice = emoteChoices[first + row]
+            if not choice then
+                button:Hide()
+            else
+                local y = -((first + row - 1) * PICK_ROW)
+                button:Show()
+                button:ClearAllPoints()
+                button:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
+                button:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, y)
+                button.emoteId = choice.value
+                if button.label then
+                    button.label:SetText(choice.label)
+                end
+                ShowEmoteIcon(button, ST.EmoteByToken(choice.value))
+                if button.highlight and button.highlight.SetShown then
+                    button.highlight:SetShown(choice.value == current)
+                end
+            end
+        end
+        LayoutThumb()
+        painting = false
+    end
+    for row = 1, PICK_ROWS do
         local button = CreateFrame("Button", nil, content)
         button:SetHeight(PICK_ROW)
-        button.emoteId = choice.value
-        button:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(index - 1) * PICK_ROW)
-        button:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, 0)
+        button:Hide()
         local highlight = button:CreateTexture(nil, "BACKGROUND")
         highlight:SetAllPoints(button)
-        if highlight.SetColorTexture then
-            highlight:SetColorTexture(1, 0.82, 0.15, 0.28)
-        end
+        FillTexture(highlight, 1, 0.82, 0.15, 0.35)
         highlight:Hide()
         button.highlight = highlight
         local icon = button:CreateTexture(nil, "ARTWORK")
         icon:SetSize(16, 16)
-        icon:SetPoint("LEFT", button, "LEFT", 2, 0)
+        icon:SetPoint("LEFT", button, "LEFT", 6, 0)
+        icon:Hide()
         button.icon = icon
         local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        label:SetPoint("RIGHT", button, "RIGHT", -4, 0)
         label:SetJustifyH("LEFT")
         if label.SetWordWrap then
             label:SetWordWrap(false)
@@ -1121,45 +1234,17 @@ local function BuildEmoteWheelSettings(page)
             refreshPreview()
             picker:Hide()
         end)
-        choiceButtons[index] = button
+        rows[row] = button
     end
+    scroll:SetScript("OnVerticalScroll", PaintRows)
     local function ApplyPicker()
-        RefreshChoiceLabels()
-        local current = selectedSlot and ST.EmoteWheelTokens(editWheel)[selectedSlot]
-        local selectedIndex
-        for index, choice in ipairs(emoteChoices) do
-            local button = choiceButtons[index]
-            local emote = ST.EmoteByToken(choice.value)
-            button.emoteId = choice.value
-            if button.label then
-                button.label:SetText(choice.label)
-            end
-            if emote and button.icon and button.icon.SetTexture then
-                button.icon:SetTexture(emote.icon)
-            end
-            local selected = choice.value == current
-            if button.highlight and button.highlight.SetShown then
-                button.highlight:SetShown(selected)
-            end
-            if selected then
-                selectedIndex = index
-            end
-        end
-        content:SetHeight(math.max(#emoteChoices * PICK_ROW, scroll:GetHeight()))
-        scroll:UpdateScrollChildRect()
-        return selectedIndex
+        EnsureLabels()
+        PaintRows()
     end
     local function Reveal(index)
         local offset = 0
         if index then
-            local top = (index - 1) * PICK_ROW
-            local visible = scroll:GetHeight()
-            offset = scroll:GetVerticalScroll()
-            if top < offset then
-                offset = top
-            elseif top + PICK_ROW > offset + visible then
-                offset = top + PICK_ROW - visible
-            end
+            offset = (index - 1) * PICK_ROW
         end
         if offset < 0 then
             offset = 0
@@ -1179,7 +1264,9 @@ local function BuildEmoteWheelSettings(page)
             return
         end
         picker.anchor = anchor
-        Reveal(ApplyPicker())
+        EnsureLabels()
+        FitContent()
+        Reveal(SelectedIndex())
         picker:ClearAllPoints()
         picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
         picker:Show()
@@ -1230,9 +1317,7 @@ local function BuildEmoteWheelSettings(page)
         previewNumber:SetText(tostring(editWheel))
         for index, button in ipairs(previewSlots) do
             local emote = ST.EmoteByToken(tokens[index])
-            if emote and button.icon and button.icon.SetTexture then
-                button.icon:SetTexture(emote.icon)
-            end
+            ShowEmoteIcon(button, emote)
             button.chosen = index == selectedSlot or nil
             if button.icon and button.icon.SetVertexColor then
                 if index == selectedSlot then
@@ -1245,9 +1330,7 @@ local function BuildEmoteWheelSettings(page)
         for index, button in ipairs(listEditor) do
             local emote = ST.EmoteByToken(tokens[index])
             if emote then
-                if button.icon and button.icon.SetTexture then
-                    button.icon:SetTexture(emote.icon)
-                end
+                ShowEmoteIcon(button, emote)
                 if button.label then
                     button.label:SetText(ST.EmoteLabel(emote))
                 end
@@ -1290,10 +1373,13 @@ local function BuildEmoteWheelSettings(page)
         if nameBox and not nameBox.focused then
             ShowName()
         end
+        labelsReady = false
         refreshPreview()
         ApplyStyle()
         if picker:IsShown() then
-            Reveal(ApplyPicker())
+            EnsureLabels()
+            FitContent()
+            Reveal(SelectedIndex())
         end
     end
     bindingListener:SetScript("OnEvent", function(_, event)

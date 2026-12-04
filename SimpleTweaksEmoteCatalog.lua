@@ -40,13 +40,10 @@ local OWNED = {
     wave = true,
 }
 
-local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-
 local function Icon(key)
     if OWNED[key] then
         return "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Emotes\\" .. key .. ".tga"
     end
-    return FALLBACK_ICON
 end
 
 ST.EMOTE_CATALOG = {

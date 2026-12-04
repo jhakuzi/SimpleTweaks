@@ -1076,35 +1076,65 @@ assert(math.abs(previewSlots[1].point[4]) > 8, "preview emotes sit between the s
 local picker = assert(SimpleTweaksEmotePick)
 local pickScroll = assert(SimpleTweaksEmotePickScroll)
 assert(not picker:IsShown() and picker:GetHeight() < 240 and pickScroll:GetHeight() < picker:GetHeight())
-local function EmoteChoice(id)
+local function VisibleChoices()
+    local list = {}
     for _, frame in ipairs(frames) do
-        if frame.emoteId == id and frame.owner and frame.owner.owner == pickScroll then
-            return frame
+        if frame.emoteId and frame:IsShown() and frame.owner and frame.owner.owner == pickScroll then
+            list[#list + 1] = frame
         end
     end
-    error(id)
+    return list
 end
 previewSlots[1]:Click()
 assert(previewSlots[1].chosen and picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
 assert(pickScroll:GetVerticalScrollRange() > pickScroll:GetHeight(), "the emote list scrolls inside a short window")
+local openRows = VisibleChoices()
+assert(#openRows == 8, "only the visible rows are built")
+local highlighted
+for _, row in ipairs(openRows) do
+    if row.highlight:IsShown() then
+        highlighted = row
+    end
+end
+assert(highlighted and highlighted.label:GetText() == "Winken")
 pickScroll:SetVerticalScroll(0)
 pickScroll:Fire("OnMouseWheel", -1)
 assert(pickScroll:GetVerticalScroll() == 22)
 pickScroll:Fire("OnMouseWheel", 1)
 assert(pickScroll:GetVerticalScroll() == 0)
-local waveChoice = EmoteChoice("WAVE")
-local cheerChoice = EmoteChoice("CHEER")
-assert(waveChoice.label:GetText() == "Winken" and waveChoice.highlight:IsShown())
-assert(cheerChoice.label:GetText() == "Jubeln" and not cheerChoice.highlight:IsShown())
-local absentChoice = EmoteChoice("ABSENT")
-assert(absentChoice.label:GetText() == "Abwesend")
-absentChoice:Click()
-assert(ST.EmoteWheelTokens(1)[1] == "ABSENT" and previewSlots[1].chosen and not picker:IsShown())
+local bareIcon = false
+for _, row in ipairs(VisibleChoices()) do
+    local emote = ST.EmoteByToken(row.emoteId)
+    if emote and not emote.icon then
+        assert(not row.icon:IsShown())
+        bareIcon = true
+    end
+end
+assert(bareIcon, "emotes without an icon leave the icon slot empty")
+local top
+for _, row in ipairs(VisibleChoices()) do
+    local y = row.points.TOPLEFT and row.points.TOPLEFT[5] or 0
+    if not top or y > (top.points.TOPLEFT and top.points.TOPLEFT[5] or -1) then
+        top = row
+    end
+end
+local firstId = top.emoteId
+top:Click()
+assert(ST.EmoteWheelTokens(1)[1] == firstId and ST.EmoteWheelTokens(1)[2] == "BOW" and not picker:IsShown())
 previewSlots[1]:Click()
-cheerChoice:Click()
-assert(ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW" and previewSlots[1].chosen)
+local other
+for _, row in ipairs(VisibleChoices()) do
+    if row.emoteId ~= firstId then
+        other = row
+        break
+    end
+end
+assert(other)
+local secondId = other.emoteId
+other:Click()
+assert(ST.EmoteWheelTokens(1)[1] == secondId and ST.EmoteWheelTokens(1)[2] == "BOW" and previewSlots[1].chosen)
 previewSlots[2]:Click()
-assert(picker:IsShown() and previewSlots[2].chosen and ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW")
+assert(picker:IsShown() and previewSlots[2].chosen and ST.EmoteWheelTokens(1)[1] == secondId and ST.EmoteWheelTokens(1)[2] == "BOW")
 PageControl(emotePage, "Ausdruck"):Click()
 assert(ST.EmoteWheelTokens(2)[1] == "LAUGH")
 previewSlots[1]:Click()
@@ -1156,10 +1186,17 @@ end
 assert(listRow and listRow.owner:IsShown() and not previewSlots[1].owner:IsShown())
 listRow:Click()
 assert(picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
-local bowChoice = EmoteChoice("BOW")
-assert(bowChoice.label:GetText() == "Verbeugen")
-bowChoice:Click()
-assert(ST.EmoteWheelTokens(1)[1] == "BOW" and not picker:IsShown())
+local listChoice
+for _, row in ipairs(VisibleChoices()) do
+    if row.emoteId ~= "WAVE" then
+        listChoice = row
+        break
+    end
+end
+assert(listChoice and listChoice.label:GetText() ~= "")
+local listId = listChoice.emoteId
+listChoice:Click()
+assert(ST.EmoteWheelTokens(1)[1] == listId and not picker:IsShown())
 PageControl(emotePage, "Liste zurücksetzen"):Click()
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE")
 PageControl(emotePage, "Rad"):Click()

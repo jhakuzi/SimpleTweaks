@@ -144,22 +144,49 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
         ST.Print(ST.GetUIString("loaded"))
     end
     frame:UnregisterEvent("ADDON_LOADED")
+    ST.UpdatePeriodicRefresh()
 end)
-frame:SetScript("OnUpdate", function(_, elapsed)
-    rangeUpdateElapsed = rangeUpdateElapsed + elapsed
-    if rangeUpdateElapsed >= 0.2 then
-        rangeUpdateElapsed = 0
-        if ST.IsEnabled("hunterRangeIndicator") then
-            ST.SetNameplateIndicatorEnabled(true)
-        end
-        if ST.IsEnabled("npcNameOnly") then
-            ST.RefreshNpcNameOnly()
-        end
-        if SimpleTweaksDB and SimpleTweaksDB.showFps then
-            ST.UpdateFpsCounter()
-        end
-        if SimpleTweaksDB and SimpleTweaksDB.comboPoints then
-            ST.RefreshComboPoints()
-        end
+
+local periodicRunning = false
+
+local function NeedsPeriodicRefresh()
+    if not SimpleTweaksDB then
+        return false
     end
-end)
+    return ST.IsEnabled("hunterRangeIndicator")
+        or ST.IsEnabled("npcNameOnly")
+        or SimpleTweaksDB.showFps == true
+        or SimpleTweaksDB.comboPoints == true
+end
+
+local function OnPeriodicUpdate(_, elapsed)
+    rangeUpdateElapsed = rangeUpdateElapsed + elapsed
+    if rangeUpdateElapsed < 0.2 then
+        return
+    end
+    rangeUpdateElapsed = 0
+    if ST.IsEnabled("hunterRangeIndicator") then
+        ST.SetNameplateIndicatorEnabled(true)
+    end
+    if ST.IsEnabled("npcNameOnly") then
+        ST.RefreshNpcNameOnly()
+    end
+    if SimpleTweaksDB.showFps then
+        ST.UpdateFpsCounter()
+    end
+    if SimpleTweaksDB.comboPoints then
+        ST.RefreshComboPoints()
+    end
+end
+
+function ST.UpdatePeriodicRefresh()
+    local needed = NeedsPeriodicRefresh()
+    if needed == periodicRunning then
+        return
+    end
+    periodicRunning = needed
+    rangeUpdateElapsed = 0
+    frame:SetScript("OnUpdate", needed and OnPeriodicUpdate or nil)
+end
+
+ST.UpdatePeriodicRefresh()

@@ -13,7 +13,6 @@ local OUTER_PICK_RADIUS_SQ = OUTER_PICK_RADIUS * OUTER_PICK_RADIUS
 local SLOT_STEP = (2 * math.pi) / SLOT_COUNT
 local UNSET = {}
 local ARROW_Y = 108
-local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
 local GOLD_R, GOLD_G, GOLD_B = 0.82, 0.50, 0.22
 local LINE_R, LINE_G, LINE_B = 0.55, 0.36, 0.16
@@ -168,8 +167,13 @@ local function SetRing(texture)
 end
 
 local function SetIcon(texture, path)
+    if type(path) ~= "string" or path == "" then
+        texture:Hide()
+        return
+    end
+    texture:Show()
     if texture:SetTexture(path) == false then
-        texture:SetTexture(FALLBACK_ICON)
+        texture:Hide()
     end
 end
 

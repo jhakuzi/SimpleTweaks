@@ -28,5 +28,5 @@ stanceUpdates = 0; editModeCallbacks['EditMode.Exit'](); assert(macroRefreshes==
 macroRefreshes, stanceUpdates = 0, 0
 frame.OnEvent(frame,'PLAYER_REGEN_ENABLED'); assert(macroRefreshes==1 and stanceUpdates==1)
 macroRefreshes, stanceUpdates = 0, 0
-frame.OnUpdate(frame, 0.2); assert(macroRefreshes==0 and stanceUpdates==0)
+assert(not frame.OnUpdate, "the refresh loop stays off while nothing needs it")
 print('action, shapeshift, Edit Mode, and combat-end events refresh; 200 ms loop does not')
