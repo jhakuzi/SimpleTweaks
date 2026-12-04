@@ -324,17 +324,133 @@ function UI.CreateSearchBox(parent, name)
     return box
 end
 
-function UI.CreateScrollFrame(parent, name, width, height, step)
-    local frame = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
+function UI.CreateScrollFrame(parent, name, width, height, step, useNativeBar)
+    local template = "UIPanelScrollFrameTemplate"
+    if useNativeBar == false then template = nil end
+    local frame = CreateFrame("ScrollFrame", name, parent, template)
     frame:SetSize(width, height)
     frame:EnableMouseWheel(true)
-    frame.ScrollBar.scrollStep = step
+    if frame.ScrollBar then frame.ScrollBar.scrollStep = step end
 
     local content = CreateFrame("Frame", nil, frame)
     content:SetSize(width, height)
     content:SetPoint("TOPLEFT", frame, "TOPLEFT")
     frame:SetScrollChild(content)
     return frame, content
+end
+
+-- Slim native bronze scrollbar used by the Emote picker and collection panes.
+-- The scroll frame owns its content; this control only paints and drives it.
+function UI.CreateScrollBar(scroll, owner, name, step, trackOffset)
+    if not scroll or not owner then return nil end
+    local stock = scroll.ScrollBar
+    if stock then stock:Hide() end
+
+    local track = owner:CreateTexture(nil, "ARTWORK")
+    track:SetWidth(5)
+    trackOffset = trackOffset or 12
+    track:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", trackOffset, 0)
+    track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", trackOffset, 0)
+    track:SetColorTexture(0.22, 0.16, 0.09, 0.85)
+
+    local thumb = owner:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(5)
+    thumb:SetColorTexture(0.82, 0.62, 0.28, 1)
+
+    local grip = CreateFrame("Button", name, owner)
+    grip:SetWidth(12)
+    grip:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    grip:EnableMouse(true)
+    grip:EnableMouseWheel(true)
+    grip:Hide()
+
+    local function ClampScroll(offset)
+        local range = scroll:GetVerticalScrollRange()
+        if offset < 0 then return 0 end
+        if offset > range then return range end
+        return offset
+    end
+    local function Scroll(_, delta)
+        local amount = step or scroll:GetHeight() / 4
+        scroll:SetVerticalScroll(ClampScroll(scroll:GetVerticalScroll() - delta * amount))
+    end
+    scroll:SetScript("OnMouseWheel", Scroll)
+    grip:SetScript("OnMouseWheel", Scroll)
+    local function BindWheel(frame)
+        if frame and frame.EnableMouseWheel then
+            frame:EnableMouseWheel(true)
+            frame:SetScript("OnMouseWheel", Scroll)
+        end
+    end
+
+    local thumbDrag
+    local function StopDrag()
+        thumbDrag = nil
+        grip:SetScript("OnUpdate", nil)
+    end
+    local function Metrics()
+        local range = scroll:GetVerticalScrollRange()
+        local visible = scroll:GetHeight()
+        if range <= 0 then return 0, 0, 0 end
+        local height = math.min(visible, math.max(24, visible * visible / (visible + range)))
+        return range, height, math.max(0, visible - height)
+    end
+    local function Drag()
+        if not thumbDrag or not IsMouseButtonDown("LeftButton") then
+            StopDrag()
+            return
+        end
+        local _, cursorY = GetCursorPosition()
+        local scale = owner:GetEffectiveScale()
+        if not scale or scale == 0 then scale = 1 end
+        local range, _, travel = Metrics()
+        if travel > 0 then
+            local delta = thumbDrag.cursorY - cursorY / scale
+            scroll:SetVerticalScroll(ClampScroll(thumbDrag.offset + delta * range / travel))
+        end
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or scroll:GetVerticalScrollRange() <= 0 then return end
+        local _, cursorY = GetCursorPosition()
+        local scale = owner:GetEffectiveScale()
+        if not scale or scale == 0 then scale = 1 end
+        thumbDrag = { cursorY = cursorY / scale, offset = scroll:GetVerticalScroll() }
+        grip:SetScript("OnUpdate", Drag)
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then StopDrag() end
+    end)
+
+    local function Update()
+        local range, height, travel = Metrics()
+        if range <= 0 then
+            thumb:Hide()
+            grip:Hide()
+            StopDrag()
+            return
+        end
+        local along = travel * scroll:GetVerticalScroll() / range
+        thumb:SetHeight(height)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
+        grip:SetHeight(height)
+        grip:ClearAllPoints()
+        grip:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
+        thumb:Show()
+        grip:Show()
+    end
+    scroll:HookScript("OnVerticalScroll", Update)
+    owner:HookScript("OnHide", function()
+        StopDrag()
+        thumb:Hide()
+        grip:Hide()
+    end)
+    owner:HookScript("OnShow", Update)
+    grip:HookScript("OnHide", StopDrag)
+    Update()
+    local control = { track = track, thumb = thumb, grip = grip, Update = Update, BindWheel = BindWheel }
+    scroll._simpleTweaksScrollBar = control
+    return control
 end
 
 function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)

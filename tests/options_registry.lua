@@ -6,12 +6,14 @@ local Widget = {}
 local function noOp() end
 for _, method in ipairs({
     "SetMovable", "EnableMouse", "StartMoving", "StopMovingOrSizing",
-    "SetTextColor", "SetColorTexture", "SetFontObject", "SetNormalFontObject",
+    "SetFontObject", "SetNormalFontObject",
     "SetAllPoints", "SetBackdropColor", "SetBackdropBorderColor", "SetTexture",
     "SetTextInsets",
 }) do
     Widget[method] = noOp
 end
+function Widget:SetTextColor(...) self.textColor = { ... } end
+function Widget:SetColorTexture(...) self.color = { ... } end
 
 local function NewWidget(owner, template)
     return setmetatable({
@@ -98,6 +100,8 @@ function Widget:GetWidth() return self.width end
 function Widget:GetHeight() return self.height end
 function Widget:GetEffectiveScale() return self.scale or 1 end
 function Widget:GetFontString() return self.Text end
+function Widget:SetFontString(fontString) self.Text = fontString end
+function Widget:SetHighlightTexture(texture) self.highlightTexture = texture end
 function Widget:SetWordWrap(wrap) self.wordWrap = wrap end
 function Widget:GetStringHeight()
     local text = self:GetText():gsub("[\128-\191]", "")
@@ -112,7 +116,6 @@ function Widget:GetStringHeight()
     return lines * lineHeight
 end
 function Widget:SetNormalTexture(texture) self.normalTexture = texture end
-function Widget:SetHighlightTexture(texture) self.highlightTexture = texture end
 function Widget:SetPushedTexture(texture) self.pushedTexture = texture end
 function Widget:SetResizable(resizable) self.resizable = resizable end
 function Widget:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
@@ -412,6 +415,16 @@ ST.OpenEmoteCollection()
 local collection = assert(SimpleTweaksEmoteCollection)
 assert(collection:IsShown() and collection.width == 1160 and collection.height == 650,
     "the collection opens at the available UI size")
+local occupiedListRow, emptyListRow
+for _, frame in ipairs(frames) do
+    if frame.listSlot and frame.owner == collection.listContent then
+        if frame.listEmote and not occupiedListRow then occupiedListRow = frame end
+        if frame.listSlot == 20 then emptyListRow = frame end
+    end
+end
+assert(occupiedListRow and occupiedListRow.quietStyle and #occupiedListRow.dragGrip.dots == 6
+    and occupiedListRow.dragGrip:IsShown(), "occupied list rows use the neutral style and six-dot grip")
+assert(emptyListRow and not emptyListRow.dragGrip:IsShown(), "empty destination rows stay quiet without a grip")
 local collectionEmotes = {}
 for _, frame in ipairs(frames) do
     if frame.emote then collectionEmotes[frame.emote.id] = true end
@@ -424,21 +437,32 @@ for _, wheel in ipairs(ST.EMOTE_WHEELS) do
         assert(collectionEmotes[emote.id], "the collection includes wheel emote " .. emote.id)
     end
 end
-local collectionScroll
+local collectionScroll = collection.collectionScroll
 local greetingsButton
 for _, frame in ipairs(frames) do
-    if frame.template == "UIPanelScrollFrameTemplate" and frame.owner == collection.collectionInset then
-        collectionScroll = frame
-    elseif frame.text and frame.text:match("^Grüße")
+    if frame.text and frame.text:match("^Grüße")
         and frame.owner and frame.owner.owner == collection.sidebarScroll then
         greetingsButton = frame
     end
 end
 assert(collectionScroll and greetingsButton, "the collection has a grouped scroll view and category navigation")
+for _, scrollBar in ipairs({ collection.sidebarBar, collection.collectionBar, collection.listBar }) do
+    assert(scrollBar and scrollBar.track:GetWidth() == 5 and scrollBar.grip:GetWidth() == 12,
+        "each collection pane uses the shared bronze track and wide drag target")
+    assert(scrollBar.track.color[1] == 0.22 and scrollBar.thumb.color[1] == 0.82,
+        "collection scrollbars retain the emote picker bronze palette")
+end
+assert(not collectionScroll.template and not collection.listScroll.template and not collection.sidebarScroll.template,
+    "collection panes use custom scrollbars without stock arrow buttons")
 greetingsButton:Click()
 assert(collectionScroll.offset > 0,
     "category navigation jumps to its section " .. tostring(collectionScroll.offset) .. "/"
         .. tostring(collectionScroll.scrollRange) .. " target " .. tostring(greetingsButton.categoryTop))
+collectionScroll:SetVerticalScroll(0)
+collectionScroll:Fire("OnMouseWheel", -1)
+assert(collectionScroll.offset == 29,
+    "the collection's shared scrollbar helper handles wheel scrolling")
+collectionScroll:Fire("OnMouseWheel", 1)
 local search = assert(SimpleTweaksEmoteCollectionSearch)
 search:SetText("hello")
 assert(collectionScroll.offset == 0, "search returns the collection to its first result")
@@ -449,6 +473,8 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(helloButton and helloButton:GetText() == "Hallo", "search finds the localized catalog label")
+assert(helloButton.quietStyle and helloButton.template == nil and #helloButton.dragGrip.dots == 6,
+    "catalog entries are neutral rows with a separate six-dot drag grip")
 helloButton:Click("LeftButton")
 assert(not playedCollectionEmote, "left-clicking the emote tile does not play it")
 local helloPlayButton
@@ -458,6 +484,11 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(helloPlayButton and helloPlayButton:GetText() == "▶", "each tile has a dedicated play button")
+assert(helloPlayButton.quietStyle and helloPlayButton.template == nil
+    and helloPlayButton.owner == helloButton and helloPlayButton.points.RIGHT
+    and helloPlayButton.quietBackground.color[4] == 0
+    and helloPlayButton.label.textColor[1] > helloPlayButton.label.textColor[3],
+    "the play glyph is an independent transparent native text control")
 helloPlayButton:Click("LeftButton")
 assert(playedCollectionEmote == "HELLO", "the dedicated play control performs the emote")
 search:SetText("   /APOLOGIZE   ")
@@ -1485,6 +1516,9 @@ assert(pickScroll:GetVerticalScroll() == 22)
 pickScroll:Fire("OnMouseWheel", 1)
 assert(pickScroll:GetVerticalScroll() == 0)
 local thumbGrip = assert(SimpleTweaksEmotePickThumb)
+assert(pickScroll._simpleTweaksScrollBar.grip == thumbGrip
+    and pickScroll._simpleTweaksScrollBar.track:GetWidth() == 5,
+    "the picker and collection share one scrollbar implementation")
 assert(thumbGrip.owner == picker and thumbGrip:GetWidth() > 5 and thumbGrip:IsShown())
 thumbGrip:Fire("OnMouseDown", "RightButton")
 assert(not thumbGrip.scripts.OnUpdate)
@@ -1521,6 +1555,8 @@ end
 local firstId = top.emoteId
 top:Click()
 assert(ST.EmoteWheelTokens(1)[1] == firstId and ST.EmoteWheelTokens(1)[2] == "BOW" and not picker:IsShown())
+assert(not thumbGrip:IsShown() and not thumbGrip.scripts.OnUpdate,
+    "hiding the picker hides its thumb and clears an active drag")
 previewSlots[1]:Click()
 local other
 for _, row in ipairs(VisibleChoices()) do

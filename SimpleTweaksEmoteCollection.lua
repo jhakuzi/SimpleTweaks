@@ -95,6 +95,9 @@ local collectionScroll
 local listInset
 local listScroll
 local listContent
+local sidebarBar
+local collectionBar
+local listBar
 local listDropdown
 local refreshListDropdown
 local setListDropdownWidth
@@ -146,6 +149,47 @@ local function Trim(value)
     return string.gsub(value or "", "^%s*(.-)%s*$", "%1")
 end
 
+local function CreateQuietButton(parent, fontObject)
+    local button = CreateFrame("Button", nil, parent)
+    button:EnableMouse(true)
+    local label = button:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlightSmall")
+    label:SetPoint("LEFT", button, "LEFT", 5, 0)
+    label:SetPoint("RIGHT", button, "RIGHT", -5, 0)
+    label:SetJustifyH("LEFT")
+    if label.SetWordWrap then label:SetWordWrap(false) end
+    button.label = label
+    button:SetFontString(label)
+    local background = button:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints(button)
+    background:SetColorTexture(0.10, 0.085, 0.065, 0.94)
+    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints(button)
+    highlight:SetColorTexture(0.72, 0.56, 0.30, 0.14)
+    button:SetHighlightTexture(highlight)
+    button.quietBackground = background
+    button.quietHighlight = highlight
+    button.quietStyle = true
+    return button
+end
+
+local function CreateDragGrip(parent, offset)
+    local grip = CreateFrame("Frame", nil, parent)
+    grip:SetSize(10, 12)
+    grip:EnableMouse(false)
+    grip:SetPoint("LEFT", parent, "LEFT", offset or 4, 0)
+    grip.dots = {}
+    for row = 1, 3 do
+        for column = 1, 2 do
+            local dot = grip:CreateTexture(nil, "ARTWORK")
+            dot:SetSize(2, 2)
+            dot:SetPoint("TOPLEFT", grip, "TOPLEFT", (column - 1) * 4, -(row - 1) * 4)
+            dot:SetColorTexture(0.78, 0.68, 0.48, 0.9)
+            grip.dots[#grip.dots + 1] = dot
+        end
+    end
+    return grip
+end
+
 local function ResizeCollection(width, height)
     local navWidth = math.min(176, math.max(72, width * 0.19))
     local listWidth = math.min(230, math.max(112, width * 0.25))
@@ -166,17 +210,18 @@ local function ResizeCollection(width, height)
     sidebar:ClearAllPoints()
     sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", left, bodyTop)
     sidebar:SetSize(navWidth, bodyHeight)
-    panel.sidebarScroll:SetSize(navWidth - 8, bodyHeight - 4)
+    panel.sidebarScroll:SetSize(math.max(1, navWidth - 22), bodyHeight - 16)
     panel.sidebarScroll:ClearAllPoints()
-    panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 4, -4)
+    panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 4, -8)
 
     panel.collectionInset:ClearAllPoints()
     panel.collectionInset:SetPoint("TOPLEFT", panel, "TOPLEFT", centerLeft, bodyTop)
     panel.collectionInset:SetSize(centerWidth, bodyHeight)
     collectionScroll:ClearAllPoints()
     collectionScroll:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", 8, -8)
-    collectionScroll:SetSize(centerWidth - 16, bodyHeight - 16)
-    collectionContent:SetWidth(math.max(1, centerWidth - 32))
+    collectionScroll:SetSize(math.max(1, centerWidth - 22), bodyHeight - 16)
+    collectionContent:SetWidth(math.max(1, centerWidth - 30))
+    sidebarContent:SetWidth(math.max(1, navWidth - 30))
 
     listInset:ClearAllPoints()
     listInset:SetPoint("TOPLEFT", panel, "TOPLEFT", listLeft, bodyTop)
@@ -185,12 +230,17 @@ local function ResizeCollection(width, height)
     if listScroll then
         listScroll:ClearAllPoints()
         listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -58)
-        listScroll:SetSize(listWidth - 16, math.max(1, bodyHeight - 66))
-        listContent:SetWidth(math.max(1, listWidth - 40))
+        listScroll:SetSize(math.max(1, listWidth - 22), math.max(1, bodyHeight - 66))
+        listContent:SetWidth(math.max(1, listWidth - 30))
         listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
         for _, row in ipairs(listRows) do row:SetWidth(listContent:GetWidth()) end
         listScroll:UpdateScrollChildRect()
+        if listBar then listBar.Update() end
     end
+    panel.sidebarScroll:UpdateScrollChildRect()
+    collectionScroll:UpdateScrollChildRect()
+    if sidebarBar then sidebarBar.Update() end
+    if collectionBar then collectionBar.Update() end
 end
 
 local function EmoteDisplayLabel(token)
@@ -489,14 +539,10 @@ local function RefreshCollection()
                 local gridIndex = index - 1
                 tile:Show()
                 play:Show()
-                tile:SetWidth(math.max(20, tileWidth - 24))
+                tile:SetWidth(tileWidth)
                 tile:ClearAllPoints()
                 tile:SetPoint("TOPLEFT", collectionContent, "TOPLEFT",
                     (gridIndex % columns) * (tileWidth + TILE_GAP),
-                    -(y + math.floor(gridIndex / columns) * (TILE_HEIGHT + TILE_GAP)))
-                play:ClearAllPoints()
-                play:SetPoint("TOPLEFT", collectionContent, "TOPLEFT",
-                    (gridIndex % columns) * (tileWidth + TILE_GAP) + tileWidth - 20,
                     -(y + math.floor(gridIndex / columns) * (TILE_HEIGHT + TILE_GAP)))
                 tile:SetText(emote.label)
                 tile.emote = emote
@@ -536,6 +582,7 @@ local function RefreshCollection()
                 collectionScroll:SetVerticalScroll(math.min(button.categoryTop or 0,
                     collectionScroll:GetVerticalScrollRange()))
             end)
+            sidebarBar.BindWheel(button)
             sideY = sideY + 27
         else
             button:Hide()
@@ -545,6 +592,8 @@ local function RefreshCollection()
     collectionContent:SetHeight(math.max(y, collectionScroll:GetHeight()))
     collectionScroll:UpdateScrollChildRect()
     panel.sidebarScroll:UpdateScrollChildRect()
+    if sidebarBar then sidebarBar.Update() end
+    if collectionBar then collectionBar.Update() end
     if visibleCount == 0 then emptyLabel:Show() else emptyLabel:Hide() end
     if visibleCount == 0 then
         emptyLabel:ClearAllPoints()
@@ -586,9 +635,16 @@ local function CreateCollection()
         RefreshCollection()
     end)
 
-    panel.sidebarScroll, sidebarContent = UI.CreateScrollFrame(panel.sidebar, nil, 150, 400, 27)
-    collectionScroll, collectionContent = UI.CreateScrollFrame(panel.collectionInset, nil, 600, 400, TILE_HEIGHT + TILE_GAP)
-    listScroll, listContent = UI.CreateScrollFrame(listInset, nil, 180, 400, 24)
+    panel.sidebarScroll, sidebarContent = UI.CreateScrollFrame(panel.sidebar, nil, 150, 400, 27, false)
+    collectionScroll, collectionContent = UI.CreateScrollFrame(panel.collectionInset, nil, 600, 400, TILE_HEIGHT + TILE_GAP, false)
+    listScroll, listContent = UI.CreateScrollFrame(listInset, nil, 180, 400, 24, false)
+    panel.collectionScroll = collectionScroll
+    sidebarBar = UI.CreateScrollBar(panel.sidebarScroll, panel.sidebar, nil, 27, 10)
+    collectionBar = UI.CreateScrollBar(collectionScroll, panel.collectionInset, nil, TILE_HEIGHT + TILE_GAP, 6)
+    listBar = UI.CreateScrollBar(listScroll, listInset, nil, 24, 6)
+    panel.sidebarBar = sidebarBar
+    panel.collectionBar = collectionBar
+    panel.listBar = listBar
     panel.listScroll = listScroll
     panel.listContent = listContent
     listChoices = {}
@@ -622,18 +678,18 @@ local function CreateCollection()
     panel.listChoices = listChoices
 
     for slot = 1, 20 do
-        local row = UI.CreateButton(listContent, "", 140, 22)
+        local row = CreateQuietButton(listContent)
+        row:SetSize(140, 22)
+        local grip = CreateDragGrip(row, 4)
+        row.dragGrip = grip
+        local label = row.label
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", row, "LEFT", 18, 0)
+        label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        row:SetFontString(label)
         row.listSlot = slot
         row:SetPoint("TOPLEFT", listContent, "TOPLEFT", 0, -(slot - 1) * 24)
         row:SetPoint("TOPRIGHT", listContent, "TOPRIGHT", 0, -(slot - 1) * 24)
-        local label = row:GetFontString()
-        if label then
-            label:ClearAllPoints()
-            label:SetPoint("LEFT", row, "LEFT", 5, 0)
-            label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-            label:SetJustifyH("LEFT")
-            if label.SetWordWrap then label:SetWordWrap(false) end
-        end
         local highlight = row:CreateTexture(nil, "OVERLAY")
         highlight:SetAllPoints(row)
         if highlight.SetColorTexture then
@@ -653,6 +709,7 @@ local function CreateCollection()
             if panel.FinishCollectionDrag then panel.FinishCollectionDrag() end
         end)
         row:SetScript("OnEnter", function(self)
+            self.quietHighlight:Show()
             if self.listEmote and not dragState then
                 activeTooltip = self
                 GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -662,11 +719,13 @@ local function CreateCollection()
             end
         end)
         row:SetScript("OnLeave", function(self)
+            self.quietHighlight:Hide()
             if activeTooltip == self then
                 activeTooltip = nil
                 GameTooltip:Hide()
             end
         end)
+        listBar.BindWheel(row)
         listRows[slot] = row
     end
     listContent:SetHeight(20 * 24)
@@ -678,6 +737,8 @@ local function CreateCollection()
             local emote = ST.EmoteByToken(tokens[slot])
             row.listEmote = emote
             row.listLabel = emote and EmoteDisplayLabel(tokens[slot]) or L("emoteCollection.emptySlot")
+            row.dragGrip:SetShown(emote ~= nil)
+            row.quietBackground:SetColorTexture(0.10, 0.085, 0.065, emote and 0.94 or 0.52)
             row:SetText(string.format("%02d. %s", slot, row.listLabel))
             if activeTooltip == row then
                 activeTooltip = nil
@@ -686,6 +747,7 @@ local function CreateCollection()
         end
         listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
         listScroll:UpdateScrollChildRect()
+        if listBar then listBar.Update() end
     end
     NotifyListChanged = function()
         RefreshListColumn()
@@ -785,19 +847,21 @@ local function CreateCollection()
         categoryButtons[category.id] = button
 
         for _, emote in ipairs(category.emotes) do
-            local tile = UI.CreateButton(collectionContent, "", TILE_WIDTH - 24, TILE_HEIGHT)
+            local tile = CreateQuietButton(collectionContent)
+            tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
             tile:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            tile.dragGrip = CreateDragGrip(tile, 4)
             local tileLabel = tile:GetFontString()
-            if tileLabel then
-                tileLabel:ClearAllPoints()
-                tileLabel:SetPoint("LEFT", tile, "LEFT", 6, 0)
-                tileLabel:SetPoint("RIGHT", tile, "RIGHT", -4, 0)
-                tileLabel:SetJustifyH("LEFT")
-                if tileLabel.SetWordWrap then tileLabel:SetWordWrap(false) end
-            end
+            tile:SetFontString(tileLabel)
+            tileLabel:ClearAllPoints()
+            tileLabel:SetPoint("LEFT", tile, "LEFT", 17, 0)
+            tileLabel:SetPoint("RIGHT", tile, "RIGHT", -23, 0)
+            tileLabel:SetJustifyH("LEFT")
+            if tileLabel.SetWordWrap then tileLabel:SetWordWrap(false) end
             tile:SetScript("OnClick", function(self, mouseButton)
                 if mouseButton == "RightButton" then OpenContextMenu(self.emote) end
             end)
+            collectionBar.BindWheel(tile)
             tile:RegisterForDrag("LeftButton")
             tile:SetScript("OnDragStart", function(self)
                 if panel.BeginCollectionDrag then
@@ -807,7 +871,18 @@ local function CreateCollection()
             tile:SetScript("OnDragStop", function()
                 if panel.FinishCollectionDrag then panel.FinishCollectionDrag() end
             end)
-            local play = UI.CreateButton(collectionContent, "▶", 20, TILE_HEIGHT)
+            local play = CreateQuietButton(tile, "GameFontHighlightSmall")
+            play:SetSize(20, TILE_HEIGHT)
+            play:SetPoint("RIGHT", tile, "RIGHT")
+            play:SetText("▶")
+            play.quietBackground:SetColorTexture(0, 0, 0, 0)
+            play.quietHighlight:SetColorTexture(0.72, 0.56, 0.30, 0.1)
+            local playLabel = play:GetFontString()
+            if playLabel then
+                playLabel:ClearAllPoints()
+                playLabel:SetPoint("CENTER", play, "CENTER")
+                playLabel:SetTextColor(0.9, 0.8, 0.55)
+            end
             play:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             play:SetScript("OnClick", function(self, mouseButton)
                 if mouseButton == "RightButton" then
@@ -816,8 +891,10 @@ local function CreateCollection()
                     ST.PerformEmote(self.emote.token)
                 end
             end)
+            collectionBar.BindWheel(play)
             local function ShowTileTooltip(self)
                 if dragState then return end
+                self.quietHighlight:Show()
                 activeTooltip = self
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 GameTooltip:SetText(self.emote.label, 1, 0.82, 0.15)
@@ -832,12 +909,14 @@ local function CreateCollection()
             tile:SetScript("OnEnter", ShowTileTooltip)
             play:SetScript("OnEnter", ShowTileTooltip)
             tile:SetScript("OnLeave", function(self)
+                self.quietHighlight:Hide()
                 if activeTooltip == self then
                     activeTooltip = nil
                     GameTooltip:Hide()
                 end
             end)
             play:SetScript("OnLeave", function(self)
+                self.quietHighlight:Hide()
                 if activeTooltip == self then
                     activeTooltip = nil
                     GameTooltip:Hide()
