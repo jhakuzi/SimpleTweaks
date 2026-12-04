@@ -27,7 +27,9 @@ local LIST_WIDTH = 210
 local LIST_EDGE = 10
 local LIST_BORDER_EDGE = 12
 local LIST_TOP = 18 + LIST_EDGE
-local LIST_MIN_HEIGHT = math.max(LIST_TOP + LIST_EDGE, LIST_BORDER_EDGE * 2 + 2)
+local LIST_MIN_BACKDROP_HEIGHT = math.max(LIST_TOP + LIST_EDGE, LIST_BORDER_EDGE * 2 + 2)
+local LIST_MIN_PANEL_HEIGHT = 120
+local LIST_NINESLICE_MARGIN = 4
 local LIST_CAPACITY = 20
 local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + LIST_EDGE
 
@@ -643,11 +645,15 @@ local function ShowOutsideClick(frame)
 end
 
 local function SetListTitle(text)
+    if list.SetTitle then
+        ST.UI.SetPanelTitle(list, text, true)
+        return
+    end
     if not list.title then
         list.title = list:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        list.title:SetPoint("TOP", list, "TOP", 0, -8)
+        list.title:SetPoint("TOP", list, "TOP", 0, -12)
         list.title:SetJustifyH("CENTER")
-        list.title:SetWidth(LIST_WIDTH - 24)
+        list.title:SetWidth(LIST_WIDTH - 36)
         if list.title.SetWordWrap then
             list.title:SetWordWrap(false)
         end
@@ -656,6 +662,105 @@ local function SetListTitle(text)
         end
     end
     list.title:SetText(text)
+end
+
+local function SafeGetPoint(region, index)
+    if not region or not region.GetPoint then
+        return nil
+    end
+    if region.GetNumPoints and region:GetNumPoints() < index then
+        return nil
+    end
+    local ok, point, relativeTo, relativePoint, x, y = pcall(region.GetPoint, region, index)
+    if not ok then
+        return nil
+    end
+    return point, relativeTo, relativePoint, x, y
+end
+
+local function CornerReach(corner, isTop)
+    if not corner or not corner.GetHeight then
+        return 0
+    end
+    local size = corner:GetHeight() or 0
+    if size <= 0 then
+        return 0
+    end
+    local yOffset = 0
+    local point, _, _, _, y = SafeGetPoint(corner, 1)
+    if type(y) == "number" and type(point) == "string" then
+        if isTop and point:find("TOP", 1, true) then
+            yOffset = y
+        elseif not isTop and point:find("BOTTOM", 1, true) then
+            yOffset = y
+        end
+    end
+    if isTop then
+        return math.max(0, size - yOffset)
+    end
+    return math.max(0, size + yOffset)
+end
+
+local function VerticalAnchorInset(region)
+    if not region or not region.GetPoint then
+        return 0
+    end
+    local count = region.GetNumPoints and region:GetNumPoints() or 2
+    local topPad, bottomPad = 0, 0
+    for index = 1, count do
+        local point, _, _, _, y = SafeGetPoint(region, index)
+        if not point then
+            break
+        end
+        if type(y) == "number" then
+            if point:find("TOP", 1, true) then
+                topPad = math.max(topPad, -y)
+            elseif point:find("BOTTOM", 1, true) then
+                bottomPad = math.max(bottomPad, y)
+            end
+        end
+    end
+    return topPad + bottomPad
+end
+
+local function NineSliceMinHeight(frame)
+    local ns = frame and frame.NineSlice
+    if not ns then
+        return 0
+    end
+    local topReach = math.max(
+        CornerReach(ns.TopLeftCorner, true),
+        CornerReach(ns.TopRightCorner, true)
+    )
+    local bottomReach = math.max(
+        CornerReach(ns.BottomLeftCorner, false),
+        CornerReach(ns.BottomRightCorner, false)
+    )
+    if topReach <= 0 or bottomReach <= 0 then
+        return 0
+    end
+    topReach = math.max(topReach, LIST_TOP)
+    local edgeGap = math.max(
+        VerticalAnchorInset(ns.LeftEdge),
+        VerticalAnchorInset(ns.RightEdge)
+    )
+    local nsInset = VerticalAnchorInset(ns)
+    return math.ceil(topReach + bottomReach + edgeGap + nsInset) + LIST_NINESLICE_MARGIN
+end
+
+local function ListMinHeight(frame)
+    if frame and frame.nativePanel then
+        local cached = frame.minNineSliceHeight
+        if not cached then
+            local measured = NineSliceMinHeight(frame)
+            if measured > 0 then
+                frame.minNineSliceHeight = measured
+                cached = measured
+            end
+        end
+        return math.max(LIST_TOP + LIST_EDGE, cached or LIST_MIN_PANEL_HEIGHT)
+    end
+    return LIST_MIN_BACKDROP_HEIGHT
 end
 
 local listHover = UNSET
@@ -723,35 +828,24 @@ local function RefreshList()
     end
     list.shownSlots = shownSlots
     local rows = #shownSlots
-    if list.divider then
-        list.divider:SetShown(rows > 0)
-    end
-    local height = math.max(LIST_MIN_HEIGHT, LIST_TOP + rows * LIST_ROW + LIST_EDGE)
-    list:SetHeight(height)
-    if list.OnBackdropSizeChanged then
-        list:OnBackdropSizeChanged()
+    local height = math.max(ListMinHeight(list), LIST_TOP + rows * LIST_ROW + LIST_EDGE)
+    if list:GetHeight() ~= height then
+        list:SetHeight(height)
+        if list.OnBackdropSizeChanged then
+            list:OnBackdropSizeChanged()
+        end
     end
     ShowListHover(ListRowAtCursor())
 end
 
 local function CreateList()
-    local frame = ST.UI.CreateCompactPanel("SimpleTweaksEmoteList", UIParent, 0.94)
+    local frame, nativePanel = ST.UI.CreatePanel("SimpleTweaksEmoteList", UIParent)
+    frame.nativePanel = nativePanel
     frame:SetSize(LIST_WIDTH, LIST_HEIGHT)
     frame:SetFrameStrata("HIGH")
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     EnableWheelInput(frame)
-    local divider = frame:CreateTexture(nil, "ARTWORK")
-    divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -24)
-    divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -24)
-    if divider.SetColorTexture then
-        divider:SetColorTexture(0.55, 0.39, 0.2, 0.65)
-    else
-        divider:SetTexture("Interface\\Buttons\\WHITE8X8")
-        divider:SetVertexColor(0.55, 0.39, 0.2, 0.65)
-    end
-    frame.divider = divider
     local lastListX, lastListY
     local function TrackListCursor()
         if type(GetCursorPosition) == "function" then
@@ -903,8 +997,8 @@ function ST.OpenEmoteWheel()
         local frame = EnsureList()
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", EnsureTrigger(), "CENTER", 0, 0)
-        RefreshList()
         frame:Show()
+        RefreshList()
         ShowOutsideClick(frame)
         return
     end

@@ -48,6 +48,7 @@ function Widget:GetWidth() return self.width end
 function Widget:GetHeight() return self.height end
 function Widget:SetPoint(...) self.points = { { ... } } end
 function Widget:GetPoint(index) return unpack(self.points[index or 1]) end
+function Widget:GetNumPoints() return #self.points end
 function Widget:ClearAllPoints() self.points = {} end
 function Widget:SetAllPoints(relative) self:SetPoint("ALL", relative) end
 function Widget:SetFrameStrata(strata) self.strata = strata end
@@ -98,7 +99,9 @@ function Widget:SetTexture(path)
     if path == "Interface\\Icons\\Ability_Rogue_Sprint" then return false end
     return true
 end
-function Widget:SetVertexColor() end
+function Widget:SetVertexColor(...) self.vertexColor = { ... } end
+function Widget:SetColorTexture(...) self.colorTexture = { ... } end
+function Widget:SetTextColor(...) self.textColor = { ... } end
 function Widget:SetAlpha() end
 function Widget:SetIgnoreParentAlpha() end
 function Widget:SetBackdrop(backdrop) self.backdrop = backdrop end
@@ -112,6 +115,33 @@ function CreateFrame(kind, name, parent, template)
     frame.kind = kind
     frame.name = name
     frame.template = template
+    if template == "DefaultPanelTemplate" then
+        frame.Bg = frame:CreateTexture()
+        frame.TopTileStreaks = frame:CreateTexture()
+        local titleContainer = NewWidget(frame)
+        titleContainer.TitleText = titleContainer:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        frame.TitleContainer = titleContainer
+        function frame:SetTitle(text)
+            self.titleText = text
+            self.TitleContainer.TitleText:SetText(text)
+        end
+        local nineSlice = NewWidget(frame)
+        nineSlice.TopLeftCorner = nineSlice:CreateTexture()
+        nineSlice.TopLeftCorner:SetSize(48, 54)
+        nineSlice.TopLeftCorner:SetPoint("TOPLEFT", nineSlice, "TOPLEFT", -6, 6)
+        nineSlice.TopRightCorner = nineSlice:CreateTexture()
+        nineSlice.TopRightCorner:SetSize(48, 54)
+        nineSlice.TopRightCorner:SetPoint("TOPRIGHT", nineSlice, "TOPRIGHT", 6, 6)
+        nineSlice.BottomLeftCorner = nineSlice:CreateTexture()
+        nineSlice.BottomLeftCorner:SetSize(48, 50)
+        nineSlice.BottomLeftCorner:SetPoint("BOTTOMLEFT", nineSlice, "BOTTOMLEFT", -6, -6)
+        nineSlice.BottomRightCorner = nineSlice:CreateTexture()
+        nineSlice.BottomRightCorner:SetSize(48, 50)
+        nineSlice.BottomRightCorner:SetPoint("BOTTOMRIGHT", nineSlice, "BOTTOMRIGHT", 6, -6)
+        nineSlice.LeftEdge = nineSlice:CreateTexture()
+        nineSlice.RightEdge = nineSlice:CreateTexture()
+        frame.NineSlice = nineSlice
+    end
     if name then _G[name] = frame end
     return frame
 end
@@ -450,8 +480,20 @@ cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
 local list = assert(SimpleTweaksEmoteList)
 assert(list:IsShown() and not wheel:IsShown())
-assert(list.template == "BackdropTemplate" and list.backdrop and list.backdrop.edgeSize == 12,
-    "the in-game emote list uses a compact backdrop frame instead of DefaultPanelTemplate NineSlice")
+assert(list.template == "DefaultPanelTemplate" and list.nativePanel,
+    "the in-game emote list uses the classic DefaultPanelTemplate WoW frame")
+assert(list.Bg and list.Bg.colorTexture
+    and list.Bg.colorTexture[1] == 0.06 and list.Bg.colorTexture[2] == 0.045
+    and list.Bg.colorTexture[3] == 0.03 and list.Bg.colorTexture[4] == 0.9,
+    "the in-game emote list restores the original panel background color and alpha")
+assert(list.TopTileStreaks and not list.TopTileStreaks:IsShown(),
+    "DefaultPanelTemplate top tile streaks stay hidden")
+assert(list.titleText == "Sozial" and list.TitleContainer.TitleText.text == "Sozial"
+    and list.TitleContainer.TitleText.textColor[1] == 1
+    and list.TitleContainer.TitleText.textColor[2] == 0.82
+    and list.TitleContainer.TitleText.textColor[3] == 0.15
+    and list.divider == nil,
+    "the in-game emote list uses the separate native title bar instead of an inline divider")
 assert(list:GetHeight() == 28 + 12 * 22 + 10)
 local function PointAtListRow(index)
     local centerX, centerY = list:GetCenter()
@@ -479,6 +521,14 @@ for _, child in ipairs(list.children) do
     end
 end
 assert(textRow and textRow.icon:IsShown())
+assert(textRow.highlight and textRow.highlight.colorTexture
+    and textRow.highlight.colorTexture[1] == 1
+    and textRow.highlight.colorTexture[2] == 0.82
+    and textRow.highlight.colorTexture[3] == 0.15
+    and textRow.highlight.colorTexture[4] == 0.28,
+    "the row hover highlight keeps the original warm gold wash")
+list:Fire("OnUpdate")
+assert(textRow.highlight:IsShown(), "hovering row 1 shows its highlight")
 assert(select(2, textRow.label:GetPoint()) == textRow.icon)
 SimpleTweaksDB.emoteWheelHideListIcons = true
 ST.RefreshEmoteWheel()
@@ -486,6 +536,19 @@ assert(not textRow.icon:IsShown() and select(2, textRow.label:GetPoint()) == tex
 SimpleTweaksDB.emoteWheelHideListIcons = false
 ST.RefreshEmoteWheel()
 assert(textRow.icon:IsShown())
+ST.SetEmoteListLabel(1, "WAVE", "Winke")
+ST.RefreshEmoteWheel()
+assert(textRow.label.text == "Winke", "custom list labels remain supported on the classic list")
+textRow:Fire("OnEnter")
+assert(tooltip.lines[1] == "Winke" and tooltip.lines[2] == "/wave")
+SimpleTweaksDB.emoteWheelNamesOnly = true
+textRow:Fire("OnEnter")
+assert(tooltip.lines[1] == "Winke" and tooltip.lines[2] == nil)
+SimpleTweaksDB.emoteWheelNamesOnly = false
+textRow:Fire("OnLeave")
+ST.SetEmoteListLabel(1, "WAVE", "")
+ST.RefreshEmoteWheel()
+assert(textRow.label.text == "Winken")
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and emotes[#emotes] == "WAVE")
 cursorX, cursorY = 900, 480
@@ -523,38 +586,50 @@ ST.SetEmoteWheelStyle("list")
 cursorX, cursorY = 900, 480
 local beforeFavorites = #emotes
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 28 + 2 * 22 + 10
-    and list:GetHeight() > list.backdrop.edgeSize * 2 and list.divider:IsShown(),
-    "filled favorites pack into the list with valid vertical border height")
+-- Mock NineSlice corners: top reach (54 - 6 = 48) + bottom reach (50 - 6 = 44) + margin (4) = 96.
+assert(list:IsShown() and list:GetHeight() == 96,
+    "short two-emote lists keep enough height for DefaultPanelTemplate NineSlice corners")
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)
 PointAtListRow(2)
 assert(ST.EmoteSlotAtCursor() == 13)
+PointAtListRow(3)
+assert(ST.EmoteSlotAtCursor() == nil, "empty padding below short lists does not trigger a slot")
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and #emotes == beforeFavorites, "release outside the favorites list cancels")
 
 ST.ClearEmoteWheelSlot(4, 13)
-local resizesBeforeSingle = list.backdropResizes or 0
 cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 28 + 1 * 22 + 10
-    and list:GetHeight() > list.backdrop.edgeSize * 2
-    and list.divider:IsShown()
-    and (list.backdropResizes or 0) > resizesBeforeSingle,
-    "a single-emote list fits snugly at 60px with non-overlapping 12px border corners")
+assert(list:IsShown() and list:GetHeight() == 96,
+    "a single-emote list stays tall enough for its NineSlice borders so corners never protrude")
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1, "the single emote row is selectable")
+PointAtListRow(2)
+assert(ST.EmoteSlotAtCursor() == nil, "padding under the single emote row stays non-interactive")
+PointAtListRow(1)
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and emotes[#emotes] == "DANCE", "releasing on the single emote performs it")
+
+-- Verify fallback floor when NineSlice corner metrics are unavailable on a native panel.
+local savedNineSlice = list.NineSlice
+list.NineSlice = nil
+list.minNineSliceHeight = nil
+cursorX, cursorY = 900, 480
+ST.EmoteWheelKey("down")
+assert(list:IsShown() and list:GetHeight() == 120,
+    "without inspectable NineSlice corners a native single-emote list falls back to 120px")
+cursorX, cursorY = 0, 0
+ST.EmoteWheelKey("up")
+list.NineSlice = savedNineSlice
+list.minNineSliceHeight = nil
 
 ST.ResetEmoteWheelLayout(4)
 cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 28 + 10
-    and list:GetHeight() > list.backdrop.edgeSize * 2
-    and not list.divider:IsShown(),
-    "an empty list stays compact and still keeps vertical border height strictly positive")
+assert(list:IsShown() and list:GetHeight() == 96,
+    "an empty list also keeps enough height for its DefaultPanelTemplate frame")
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 ST.SetEmoteWheelSlot(4, 1, "DANCE")
