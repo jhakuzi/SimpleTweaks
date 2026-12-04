@@ -363,4 +363,15 @@ assert(emotes[#emotes] == "CHEER" and not wheel:IsShown())
 ST.ResetEmoteWheelLayout(1)
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE" and ST.EmoteWheelTokens(1)[4] == "CHEER")
 
+SimpleTweaksDB.emoteWheelShowButton = false
+ST.UpdateEmoteWheelButton()
+assert(not button:IsShown(), "the click button can be hidden")
+ST.EmoteWheelKey("down")
+assert(wheel:IsShown(), "the key still opens the wheel without the button")
+ST.EmoteWheelKey("up")
+assert(not wheel:IsShown() and not button:IsShown())
+SimpleTweaksDB.emoteWheelShowButton = true
+ST.UpdateEmoteWheelButton()
+assert(button:IsShown())
+
 print("emote wheel count, paging, activation, drag, locale, escape, and hold passed")

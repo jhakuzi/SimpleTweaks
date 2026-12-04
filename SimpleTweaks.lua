@@ -33,6 +33,7 @@ ST.DEFAULTS = {
     emoteWheel = false,
     emoteWheelCount = 3,
     emoteWheelNamesOnly = false,
+    emoteWheelShowButton = true,
     emoteWheelX = 340,
     emoteWheelY = 40,
     swingTimer = false,

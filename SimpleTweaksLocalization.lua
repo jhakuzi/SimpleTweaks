@@ -73,6 +73,7 @@ local strings = {
     ["control.emoteWheel3"] = { "3 Räder", "3 wheels" },
     ["control.emoteWheelReset"] = { "Position zurücksetzen", "Reset position" },
     ["control.emoteWheelNamesOnly"] = { "Nur den Namen anzeigen", "Show only the name" },
+    ["control.emoteWheelShowButton"] = { "Klick-Button anzeigen", "Show click button" },
     ["control.emoteWheelEdit"] = { "Dieses Rad", "This wheel" },
     ["control.emoteWheelName"] = { "Name", "Name" },
     ["control.emoteWheelEmote"] = { "Emote", "Emote" },
@@ -245,6 +246,8 @@ local strings = {
     ["disabled.emoteWheel"] = { "Emote-Rad deaktiviert.", "Emote wheel disabled." },
     ["enabled.emoteWheelNamesOnly"] = { "Nur der Emote-Name wird angezeigt.", "Only the emote name is shown." },
     ["disabled.emoteWheelNamesOnly"] = { "Emote-Name und Befehl werden angezeigt.", "The emote name and command are shown." },
+    ["enabled.emoteWheelShowButton"] = { "Klick-Button angezeigt.", "Click button shown." },
+    ["disabled.emoteWheelShowButton"] = { "Klick-Button ausgeblendet.", "Click button hidden." },
 
     ["emoteWheel.triggerTitle"] = { "Emote-Rad", "Emote wheel" },
     ["emoteWheel.open"] = { "Linksklick: öffnen oder schließen", "Left-click: open or close" },

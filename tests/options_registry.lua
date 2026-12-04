@@ -1058,6 +1058,12 @@ assert(not PageControl(emotePage, "3 Räder").selected)
 PageControl(emotePage, "2 Räder"):Click()
 assert(SimpleTweaksDB.emoteWheelCount == 2 and PageControl(emotePage, "2 Räder").selected)
 PageControl(emotePage, "Position zurücksetzen"):Click()
+local showClickButton = PageControl(emotePage, "Klick-Button anzeigen")
+assert(showClickButton:GetChecked())
+showClickButton:Click()
+assert(SimpleTweaksDB.emoteWheelShowButton == false and messages[#messages]:find("Klick-Button ausgeblendet.", 1, true))
+showClickButton:Click()
+assert(SimpleTweaksDB.emoteWheelShowButton and messages[#messages]:find("Klick-Button angezeigt.", 1, true))
 PageRow(emotePage, "Tastenbelegung")
 PageRow(emotePage, "Rad anpassen")
 local namesOnly = PageControl(emotePage, "Nur den Namen anzeigen")
@@ -1102,12 +1108,32 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(nameBox and nameBox:GetText() == "Sozial" and nameBox.maxLetters == 24)
+local countButton = PageControl(emotePage, "1 Rad")
+local socialButton = PageControl(emotePage, "Sozial")
+local expression = PageControl(emotePage, "Ausdruck")
+local posture = PageControl(emotePage, "Haltung")
+assert(countButton.width == socialButton.width and socialButton.width == expression.width and expression.width == posture.width)
+assert(countButton.point[1] == "LEFT" and socialButton.point[1] == "LEFT" and countButton.point[2] == socialButton.point[2])
+assert(nameBox.point[2] == socialButton.point[2] + 5)
+assert(math.abs(nameBox.width + 5 - (socialButton.width * 3 + 8)) < 0.01)
+local hint
+for _, row in ipairs(SortPageRows(emotePage)) do
+    for _, region in ipairs(row.fontStrings) do
+        if region.text == "Klick auf eine Position öffnet die Liste und ersetzt das Emote." then
+            hint = region
+        end
+    end
+end
+assert(hint and hint.justifyH == "CENTER" and hint.points.TOPLEFT and hint.points.TOPRIGHT)
 nameBox:SetText("Freunde")
 assert(ST.EmoteWheelName(1) == "Freunde" and PageControl(emotePage, "Freunde"))
 nameBox:SetText("")
 assert(ST.EmoteWheelName(1) == "Sozial" and PageControl(emotePage, "Sozial"))
 local emoteKey = PageControl(emotePage, "Tastenkürzel: F8")
-assert(emoteKey.width == 228)
+local resetPosition = PageControl(emotePage, "Position zurücksetzen")
+local resetWheel = PageControl(emotePage, "Rad zurücksetzen")
+assert(emoteKey.width == 228 and resetPosition.width == emoteKey.width and resetWheel.width == emoteKey.width)
+assert(resetPosition.point[1] == "LEFT" and resetWheel.point[1] == "LEFT" and not resetPosition.point[2] and not resetWheel.point[2])
 local emoteListener
 for _, frame in ipairs(frames) do
     if frame.owner == emotePage and frame.events and frame.events.UPDATE_BINDINGS then
@@ -1135,6 +1161,7 @@ PageRow(emotePage, "Number of wheels")
 PageRow(emotePage, "Key binding")
 PageRow(emotePage, "Edit wheel")
 assert(PageControl(emotePage, "Show only the name"))
+assert(PageControl(emotePage, "Show click button"))
 assert(emoteKey:GetText() == "Shortcut: G")
 for _, label in ipairs({ "1 wheel", "2 wheels", "3 wheels", "Reset position" }) do
     PageControl(emotePage, label)

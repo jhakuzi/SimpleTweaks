@@ -63,6 +63,8 @@ local function SetOption(setting, enabled)
         ST.SetQuestTrackerOutline(enabled)
     elseif setting == "emoteWheel" and ST.SetEmoteWheelEnabled then
         ST.SetEmoteWheelEnabled(enabled)
+    elseif setting == "emoteWheelShowButton" and ST.UpdateEmoteWheelButton then
+        ST.UpdateEmoteWheelButton()
     elseif setting == "emoteWheelNamesOnly" and ST.RefreshEmoteWheelLocale then
         ST.RefreshEmoteWheelLocale()
     end
@@ -771,12 +773,23 @@ local function BuildLootSettings(page)
 end
 
 local function BuildEmoteWheelSettings(page)
+    local FIELD, GAP = 228, 4
+    local CHOICE = (FIELD - GAP * 2) / 3
+    local INPUT_BORDER = 5
+    local function ChoiceSpan(available)
+        available = math.max(1, available)
+        local buttonWidth = math.min(CHOICE, available)
+        local perLine = math.max(1, math.floor((available + GAP) / (buttonWidth + GAP)))
+        local count = math.min(3, perLine)
+        return count * buttonWidth + (count - 1) * GAP
+    end
+
     PageSection(page, "section.emoteWheel")
     local refreshCount = PageChoices(page, "control.emoteWheels", {
         { 1, "control.emoteWheel1" },
         { 2, "control.emoteWheel2" },
         { 3, "control.emoteWheel3" },
-    }, 78, ST.GetEmoteWheelCount, function(count)
+    }, CHOICE, ST.GetEmoteWheelCount, function(count)
         if ST.SetEmoteWheelCount then
             ST.SetEmoteWheelCount(count)
         else
@@ -784,15 +797,18 @@ local function BuildEmoteWheelSettings(page)
         end
     end)
     local stopBinding, refreshBinding, bindingListener = AddBindingButton(page, "SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL")
+    local showButton = PageCheckbox(page, "control.emoteWheelShowButton", function(on)
+        SetOption("emoteWheelShowButton", on)
+    end)
     local resetRow, resetLayout = PageRow(page, 24, 8)
-    local reset = PageButton(page, resetRow, "control.emoteWheelReset", 220, function()
+    local reset = PageButton(page, resetRow, "control.emoteWheelReset", FIELD, function()
         if ST.ResetEmoteWheelPosition then
             ST.ResetEmoteWheelPosition()
         end
     end)
     reset:SetPoint("LEFT")
     resetLayout.arrange = function(width)
-        return FitPageButton(reset, math.min(220, width))
+        return FitPageButton(reset, math.min(FIELD, width))
     end
 
     PageSection(page, "section.emoteWheelEdit")
@@ -826,7 +842,7 @@ local function BuildEmoteWheelSettings(page)
         { 1, "emoteWheel.name.1" },
         { 2, "emoteWheel.name.2" },
         { 3, "emoteWheel.name.3" },
-    }, 96, function() return editWheel end, function(index)
+    }, CHOICE, function() return editWheel end, function(index)
         editWheel = index
         selectedSlot = nil
         ShowName()
@@ -836,7 +852,7 @@ local function BuildEmoteWheelSettings(page)
     local nameRow, nameLayout = PageRow(page, 24)
     nameBox = CreateFrame("EditBox", "SimpleTweaksEmoteWheelName", nameRow, "InputBoxTemplate")
     nameBox:SetAutoFocus(false)
-    nameBox:SetSize(220, 20)
+    nameBox:SetSize(FIELD - INPUT_BORDER, 20)
     nameBox:SetMaxLetters(24)
     nameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     nameBox:SetScript("OnEscapePressed", function(self)
@@ -853,7 +869,17 @@ local function BuildEmoteWheelSettings(page)
             refreshPreview()
         end
     end)
-    AlignPageControl(page, nameRow, nameLayout, "control.emoteWheelName", nameBox, 220)
+    AlignPageControl(page, nameRow, nameLayout, "control.emoteWheelName", nameBox, FIELD)
+    local placeName = nameLayout.arrange
+    nameLayout.arrange = function(width, column)
+        local height = placeName(width, column)
+        local available = column > 0 and (width - column) or width
+        local span = math.min(FIELD, ChoiceSpan(available))
+        local point = nameBox.point
+        nameBox:SetPoint(point[1], (point[2] or 0) + INPUT_BORDER, point[3] or 0)
+        nameBox:SetWidth(math.max(1, span - INPUT_BORDER))
+        return height
+    end
 
     local previewSize, previewRadius, previewSlot = 202, 55, 24
     local previewRow, previewLayout = PageRow(page, previewSize + 18)
@@ -903,9 +929,14 @@ local function BuildEmoteWheelSettings(page)
 
     local hintRow, hintLayout = PageRow(page, 22)
     local hint = PageText(page, hintRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "emoteWheel.editHint")
-    hint:SetPoint("LEFT")
-    hint:SetJustifyH("LEFT")
-    hintLayout.arrange = function(width) return math.max(22, WrapText(hint, width) + 2) end
+    hint:SetJustifyH("CENTER")
+    hintLayout.arrange = function(width)
+        hint:ClearAllPoints()
+        hint:SetPoint("TOPLEFT")
+        hint:SetPoint("TOPRIGHT")
+        hint:SetJustifyH("CENTER")
+        return math.max(22, WrapText(hint, width) + 2)
+    end
 
     local emoteChoices = {}
     local seenEmote = {}
@@ -967,14 +998,14 @@ local function BuildEmoteWheelSettings(page)
     end
 
     local resetWheelRow, resetWheelLayout = PageRow(page, 24, 8)
-    local resetWheel = PageButton(page, resetWheelRow, "control.emoteWheelResetLayout", 220, function()
+    local resetWheel = PageButton(page, resetWheelRow, "control.emoteWheelResetLayout", FIELD, function()
         ST.ResetEmoteWheelLayout(editWheel)
         selectedSlot = nil
         refreshPreview()
     end)
     resetWheel:SetPoint("LEFT")
     resetWheelLayout.arrange = function(width)
-        return FitPageButton(resetWheel, math.min(220, width))
+        return FitPageButton(resetWheel, math.min(FIELD, width))
     end
 
     refreshPreview = function()
@@ -1001,6 +1032,7 @@ local function BuildEmoteWheelSettings(page)
         refreshCount()
         refreshEditWheel()
         namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
+        showButton:SetChecked(SimpleTweaksDB.emoteWheelShowButton ~= false)
         refreshPreview()
         ShowName()
         ShowWheelNames()

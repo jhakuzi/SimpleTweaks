@@ -593,7 +593,7 @@ function ST.ResetEmoteWheelPosition()
 end
 
 function ST.UpdateEmoteWheelButton()
-    if not Enabled() then
+    if not Enabled() or (SimpleTweaksDB and SimpleTweaksDB.emoteWheelShowButton == false) then
         if trigger then
             trigger:Hide()
         end
