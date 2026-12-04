@@ -83,7 +83,7 @@ local strings = {
     ["binding.listening"] = { "Taste drücken oder mit Esc abbrechen", "Press a key or Esc to cancel" },
     ["binding.screenshot"] = { "Screenshot mit SimpleTweaks", "Take screenshot with SimpleTweaks" },
     ["binding.farmHud"] = { "FarmHUD-Projektion umschalten", "Toggle FarmHUD projection" },
-    ["binding.emoteWheel"] = { "Emote-Rad umschalten", "Toggle emote wheel" },
+    ["binding.emoteWheel"] = { "Emote-Rad halten", "Hold emote wheel" },
 
     ["farmHud.show"] = { "FarmHUD anzeigen", "Show FarmHUD" },
     ["farmHud.reset"] = { "Minimap zurücksetzen", "Restore the minimap" },
@@ -190,8 +190,8 @@ local strings = {
     ["description.suppressAddonToasts"] = { "Blendet beim Einloggen oder Neuladen Chatmeldungen anderer Addons aus.", "Hide chat messages from other addons during login or reload." },
     ["description.questTrackerOutline"] = { "Umrandet Schrift im Questverfolger für bessere Lesbarkeit.", "Add a dark outline to text in the quest tracker." },
     ["description.emoteWheel"] = {
-        "Drei feste Räder mit je zwölf Emotes. Das Mausrad wechselt. Einstellungen behalten 1, 2 oder 3 Räder.",
-        "Three fixed wheels of twelve emotes. The mouse wheel switches them. Settings keep 1, 2, or 3 wheels.",
+        "Drei feste Räder mit je zwölf Emotes. Das Mausrad wechselt; Einstellungen behalten 1, 2 oder 3 Räder. Die gebundene Taste öffnet das Rad am Cursor, loslassen löst das Emote aus.",
+        "Three fixed wheels of twelve emotes. The mouse wheel switches them; settings keep 1, 2, or 3 wheels. The bound key opens the wheel at the cursor, and releasing it uses the emote.",
     },
 
     ["enabled.disableMapFade"] = { "Karten-Ausblenden deaktiviert.", "Map fading disabled." },
@@ -243,6 +243,10 @@ local strings = {
     ["emoteWheel.scroll"] = { "Mausrad: zwischen den Rädern wechseln", "Mouse wheel: switch wheels" },
     ["emoteWheel.drag"] = { "Rechtsklick ziehen: verschieben", "Right-click and drag to move." },
     ["emoteWheel.current"] = { "Aktuelles Rad: %s", "Current wheel: %s" },
+    ["emoteWheel.hold"] = {
+        "Taste halten: Rad am Cursor, loslassen benutzt das Emote",
+        "Hold the key: wheel at the cursor, release uses the emote",
+    },
     ["emoteWheel.pageCount"] = { "%d / %d", "%d / %d" },
     ["emoteWheel.name.1"] = { "Sozial", "Social" },
     ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },

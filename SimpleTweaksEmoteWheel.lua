@@ -1,71 +1,73 @@
--- Emote-Rad: drei feste Räder im Blizzard-Look. Das Mausrad wechselt das Rad.
+-- Emote-Rad: drei feste Räder. Die gebundene Taste öffnet das Rad am Cursor.
 local ST = SimpleTweaks
 
 local SLOT_COUNT = 12
 local RADIUS = 116
-local SLOT_SIZE = 36
+local SLOT_SIZE = 44
 local HUB_SIZE = 62
-local WHEEL_SIZE = RADIUS * 2 + SLOT_SIZE + 36
+local WHEEL_SIZE = RADIUS * 2 + SLOT_SIZE + 28
+local HUB_PICK_RADIUS = 46
+local OUTER_PICK_RADIUS = 148
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local QUICKSLOT = "Interface\\Buttons\\UI-Quickslot2"
-local HIGHLIGHT = "Interface\\Buttons\\ButtonHilight-Square"
-local PUSHED = "Interface\\Buttons\\UI-Quickslot-Depress"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
 
 local function Emote(token, icon)
-    return { token = token, icon = "Interface\\Icons\\" .. icon }
+    return {
+        token = token,
+        icon = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Emotes\\" .. icon .. ".tga",
+    }
 end
 
 ST.EMOTE_WHEELS = {
     {
         name = "emoteWheel.name.1",
         emotes = {
-            Emote("WAVE", "Ability_Rogue_Sprint"),
-            Emote("BOW", "Ability_Warrior_Charge"),
-            Emote("SALUTE", "Ability_Warrior_OffensiveStance"),
-            Emote("CHEER", "Ability_Warrior_BattleShout"),
-            Emote("THANK", "Spell_Holy_LayOnHands"),
-            Emote("WELCOME", "Spell_Holy_BlessingOfProtection"),
-            Emote("HELLO", "Spell_Holy_MagicalSentry"),
-            Emote("BYE", "Ability_Rogue_Feint"),
-            Emote("FLIRT", "Spell_Holy_Renew"),
-            Emote("KISS", "Spell_Holy_FlashHeal"),
-            Emote("HUG", "Spell_Nature_Rejuvenation"),
-            Emote("DANCE", "Ability_DualWield"),
+            Emote("WAVE", "wave"),
+            Emote("BOW", "bow"),
+            Emote("SALUTE", "salute"),
+            Emote("CHEER", "cheer"),
+            Emote("THANK", "commend"),
+            Emote("WELCOME", "greet"),
+            Emote("HELLO", "hello"),
+            Emote("BYE", "bye"),
+            Emote("FLIRT", "flirt"),
+            Emote("KISS", "kiss"),
+            Emote("HUG", "hug"),
+            Emote("DANCE", "dance"),
         },
     },
     {
         name = "emoteWheel.name.2",
         emotes = {
-            Emote("LAUGH", "Spell_Nature_Polymorph"),
-            Emote("ROFL", "Ability_Rogue_Eviscerate"),
-            Emote("CRY", "Spell_Shadow_ShadowWordPain"),
-            Emote("RUDE", "Ability_Warrior_WarCry"),
-            Emote("ROAR", "Ability_Racial_BloodRage"),
-            Emote("THREATEN", "Ability_GolemThunderClap"),
-            Emote("FLEX", "Ability_Warrior_Revenge"),
-            Emote("VICTORY", "Spell_Holy_Resurrection"),
-            Emote("POINT", "Ability_Hunter_AimedShot"),
-            Emote("SHRUG", "Ability_Hunter_BeastSoothe"),
-            Emote("NOD", "Spell_Holy_Heal"),
-            Emote("NO", "Ability_Kick"),
+            Emote("LAUGH", "laugh"),
+            Emote("ROFL", "guffaw"),
+            Emote("CRY", "cry"),
+            Emote("RUDE", "insult"),
+            Emote("ROAR", "angry"),
+            Emote("THREATEN", "threaten"),
+            Emote("FLEX", "flex"),
+            Emote("VICTORY", "victory"),
+            Emote("POINT", "pointup"),
+            Emote("SHRUG", "shrug"),
+            Emote("NOD", "agree"),
+            Emote("NO", "disagree"),
         },
     },
     {
         name = "emoteWheel.name.3",
         emotes = {
-            Emote("SIT", "Spell_Nature_Sleep"),
-            Emote("KNEEL", "Ability_Hunter_Pet_Wolf"),
-            Emote("SLEEP", "Spell_Frost_FrostNova"),
-            Emote("DRINK", "INV_Drink_05"),
-            Emote("EAT", "INV_Misc_Food_08"),
-            Emote("YAWN", "Spell_Shadow_UnholyFrenzy"),
-            Emote("PRAY", "Spell_Holy_DivineSpirit"),
-            Emote("TRAIN", "Ability_Hunter_CriticalShot"),
-            Emote("CHARGE", "Spell_Nature_Lightning"),
-            Emote("APPLAUD", "Spell_Nature_Regeneration"),
-            Emote("SURRENDER", "Ability_TownWatch"),
-            Emote("WHISTLE", "INV_Misc_Note_01"),
+            Emote("SIT", "sit"),
+            Emote("KNEEL", "kneel"),
+            Emote("SLEEP", "sleep"),
+            Emote("DRINK", "drink"),
+            Emote("EAT", "eat"),
+            Emote("YAWN", "sleepy"),
+            Emote("PRAY", "pray"),
+            Emote("TRAIN", "ding"),
+            Emote("CHARGE", "charge"),
+            Emote("APPLAUD", "applaud"),
+            Emote("SURRENDER", "surrender"),
+            Emote("WHISTLE", "breath"),
         },
     },
 }
@@ -76,6 +78,7 @@ local slices
 local arrows
 local hub
 local page = 1
+local holding = false
 local L = ST.GetUIString
 
 local function Enabled()
@@ -111,6 +114,30 @@ end
 
 function ST.GetEmoteWheelPage()
     return page
+end
+
+function ST.EmoteSlotAtCursor()
+    if not wheel or not wheel:IsShown() or type(GetCursorPosition) ~= "function" then
+        return nil
+    end
+    local centerX, centerY = wheel:GetCenter()
+    if not centerX then
+        return nil
+    end
+    local scale = wheel:GetEffectiveScale()
+    if not scale or scale == 0 then
+        scale = 1
+    end
+    local cursorX, cursorY = GetCursorPosition()
+    local dx = cursorX / scale - centerX
+    local dy = cursorY / scale - centerY
+    local distance = math.sqrt(dx * dx + dy * dy)
+    if distance < HUB_PICK_RADIUS or distance > OUTER_PICK_RADIUS then
+        return nil
+    end
+    local step = 2 * math.pi / SLOT_COUNT
+    local raw = (math.pi / 2 - math.atan2(dy, dx)) / step
+    return math.floor(raw + 0.5) % SLOT_COUNT + 1
 end
 
 local function WheelCount()
@@ -182,6 +209,7 @@ local function ShowTriggerTooltip(button)
     if wheelData then
         GameTooltip:AddLine(L("emoteWheel.current"):format(L(wheelData.name)), 0.9, 0.8, 0.5)
     end
+    GameTooltip:AddLine(L("emoteWheel.hold"), 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
 
@@ -211,6 +239,33 @@ RefreshHub = function()
     end
 end
 
+local function ApplyHighlight(slot)
+    if not slices then
+        return
+    end
+    for index, slice in ipairs(slices) do
+        if slice.icon then
+            if slot == index then
+                slice.icon:SetVertexColor(1, 0.92, 0.62)
+                slice.icon:SetAlpha(1)
+            else
+                slice.icon:SetVertexColor(1, 1, 1)
+                slice.icon:SetAlpha(slot and 0.42 or 1)
+            end
+        end
+    end
+    if not hub then
+        return
+    end
+    local emote = slot and CurrentEmote(slot)
+    if emote then
+        hub.nameText:SetText(L("emote." .. emote.token))
+        hub.pageText:SetText("/" .. emote.token:lower())
+    else
+        RefreshHub()
+    end
+end
+
 local function RefreshWheel()
     if not wheel then
         return
@@ -226,6 +281,7 @@ local function RefreshWheel()
         end
     end
     RefreshHub()
+    ApplyHighlight(ST.EmoteSlotAtCursor())
     if trigger and GameTooltip:IsOwned(trigger) then
         ShowTriggerTooltip(trigger)
     end
@@ -283,22 +339,8 @@ local function CreateSlice(parent, index)
     button:SetPoint("CENTER", parent, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetPoint("TOPLEFT", 3, -3)
-    icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    icon:SetAllPoints(button)
     button.icon = icon
-    if button.CreateMaskTexture and icon.AddMaskTexture then
-        local mask = button:CreateMaskTexture()
-        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMP", "CLAMP")
-        mask:SetAllPoints(icon)
-        icon:AddMaskTexture(mask)
-    end
-
-    local border = button:CreateTexture(nil, "OVERLAY")
-    border:SetPoint("CENTER")
-    border:SetSize(58, 58)
-    border:SetTexture(QUICKSLOT)
-    button:SetHighlightTexture(HIGHLIGHT, "ADD")
-    button:SetPushedTexture(PUSHED)
     button:RegisterForClicks("LeftButtonUp")
     button:SetScript("OnClick", function(self) UseSlot(self.slot) end)
     button:SetScript("OnEnter", ShowSliceTooltip)
@@ -310,10 +352,10 @@ local function CreateSlice(parent, index)
     return button
 end
 
-local function CreateArrow(parent, delta, x)
+local function CreateArrow(parent, delta, x, y)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(22, 22)
-    button:SetPoint("CENTER", parent, "CENTER", x, 0)
+    button:SetPoint("CENTER", parent, "CENTER", x, y or 0)
     button.wheelDelta = delta
     local prefix = delta < 0 and "Next" or "Prev"
     local path = "Interface\\Buttons\\UI-SpellbookIcon-" .. prefix .. "Page-"
@@ -334,10 +376,6 @@ local function CreateHub(parent)
     button:RegisterForClicks("LeftButtonUp")
     button:SetScript("OnClick", ST.CloseEmoteWheel)
     EnableWheelInput(button)
-
-    local ring = button:CreateTexture(nil, "OVERLAY")
-    ring:SetAllPoints(button)
-    SetRing(ring)
 
     local nameText = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     nameText:SetPoint("CENTER", button, "CENTER", 0, 6)
@@ -364,11 +402,19 @@ local function CreateWheel()
         frame:SetMouseMotionEnabled(true)
     end
     EnableWheelInput(frame)
+    frame:SetScript("OnUpdate", function()
+        ApplyHighlight(ST.EmoteSlotAtCursor())
+    end)
     frame:SetScript("OnHide", function()
+        holding = false
         for _, slice in ipairs(slices) do
             HideOwnedTooltip(slice)
         end
     end)
+
+    local plate = frame:CreateTexture(nil, "BACKGROUND")
+    plate:SetAllPoints(frame)
+    plate:SetTexture("Interface\\AddOns\\" .. ST.addonName .. "\\Media\\EmoteWheelPlate.tga")
 
     slices = {}
     for index = 1, SLOT_COUNT do
@@ -379,8 +425,8 @@ local function CreateWheel()
     hub = CreateHub(frame)
     hub:SetFrameLevel(frame:GetFrameLevel() + 3)
     arrows = {
-        CreateArrow(frame, 1, -46),
-        CreateArrow(frame, -1, 46),
+        CreateArrow(frame, 1, 0, 150),
+        CreateArrow(frame, -1, 0, -150),
     }
     arrows[1]:SetFrameLevel(frame:GetFrameLevel() + 4)
     arrows[2]:SetFrameLevel(frame:GetFrameLevel() + 4)
@@ -446,6 +492,48 @@ local function EnsureWheel()
     wheel:ClearAllPoints()
     wheel:SetPoint("CENTER", EnsureTrigger(), "CENTER", 0, 0)
     return wheel
+end
+
+local function PlaceWheelAtCursor()
+    if not wheel or type(GetCursorPosition) ~= "function" then
+        return
+    end
+    local scale = UIParent:GetEffectiveScale()
+    if not scale or scale == 0 then
+        scale = 1
+    end
+    local originX, originY = UIParent:GetCenter()
+    local cursorX, cursorY = GetCursorPosition()
+    wheel:ClearAllPoints()
+    wheel:SetPoint("CENTER", UIParent, "CENTER", cursorX / scale - originX, cursorY / scale - originY)
+end
+
+function ST.EmoteWheelKey(state)
+    if not Enabled() then
+        return
+    end
+    if type(state) ~= "string" then
+        state = type(keystate) == "string" and keystate or "down"
+    end
+    if state == "up" then
+        if not holding then
+            return
+        end
+        holding = false
+        local slot = ST.EmoteSlotAtCursor()
+        if slot then
+            UseSlot(slot)
+        else
+            ST.CloseEmoteWheel()
+        end
+        return
+    end
+    ClampPage()
+    local frame = EnsureWheel()
+    PlaceWheelAtCursor()
+    holding = true
+    frame:Show()
+    RefreshWheel()
 end
 
 function ST.CloseEmoteWheel()

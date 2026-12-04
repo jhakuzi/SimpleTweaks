@@ -5,11 +5,12 @@
 ### Features
 
 - Added an emote wheel with three fixed wheels of twelve emotes. The mouse wheel or the hub arrows switch wheels. Settings keep the first wheel, the first two, or all three, and can reset the trigger position.
-- The trigger, hub, and slots use the client minimap ring, quickslot border, spellbook arrows, tooltips, and game fonts.
+- Each emote uses its own silhouette icon on a dark gold-ringed plate. The bound key opens the wheel at the cursor while held; releasing it uses the emote under the cursor, or cancels on the hub.
+- The round trigger still opens the wheel on the button. It uses the client minimap ring, spellbook arrows, tooltips, and game fonts.
 
 ### Verification
 
-- Added Lua regression coverage for wheel count, mouse-wheel paging, emote activation, dragging, locale, and Escape.
+- Added Lua regression coverage for wheel count, mouse-wheel paging, emote activation, dragging, locale, Escape, and hold-to-cast at the cursor.
 
 ## 1.3.3 - 2026-12-02
 

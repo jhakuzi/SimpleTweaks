@@ -1,5 +1,7 @@
 Screenshot capture, screenshot quality handling, Vista location/history functions, keybinding UI, and the Data Matrix and QR screenshot marker are adapted from Forever Vistas Capture by Nachten. The marker in `SimpleTweaksVistaMarker.lua` is based on [Forever Vistas Capture at `d5497ab`](https://github.com/jhakuzi/forever-vistas-capture/commit/d5497ab0c94ceb08b48af4b29ff6bc418f64e25a).
 
+The white silhouette icons in `Media/Emotes` come from the emoticon set supplied with Stryk's Emote Wheel. That archive did not include a license. The wheel plate in `Media/EmoteWheelPlate.tga` is original to SimpleTweaks.
+
 MIT License
 
 Copyright (c) 2026 Nachten

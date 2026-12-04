@@ -188,7 +188,12 @@ assert(wheel:IsShown() and wheel.strata == "HIGH" and wheel.mouseClick == false 
 assert(#wheel.slices == 12)
 local first = wheel.slices[1]
 assert(math.abs(first.points[1][4]) < 0.001 and math.abs(first.points[1][5] - 116) < 0.001)
-assert(first.icon.texture == "Interface\\Icons\\INV_Misc_QuestionMark", "missing icons use the client question mark")
+assert(first.icon.texture:find("Emotes\\wave.tga", 1, true), first.icon.texture)
+local waveFile = assert(io.open("Media/Emotes/wave.tga", "rb"))
+waveFile:close()
+local plateFile = assert(io.open("Media/EmoteWheelPlate.tga", "rb"))
+plateFile:close()
+assert(wheel.children[1].texture:find("EmoteWheelPlate.tga", 1, true), wheel.children[1].texture)
 assert(wheel.slices[2].points[1][4] > 0)
 assert(wheel.hub.nameText.text == "Sozial" and wheel.hub.pageText.text == "1 / 3")
 assert(wheel.hub:IsShown())
@@ -197,6 +202,8 @@ for _, child in ipairs(wheel.children) do
     if child.wheelDelta then arrows[#arrows + 1] = child end
 end
 assert(#arrows == 2 and arrows[1]:IsShown() and arrows[2]:IsShown())
+assert(arrows[1].points[1][4] == 0 and arrows[1].points[1][5] == 150)
+assert(arrows[2].points[1][4] == 0 and arrows[2].points[1][5] == -150)
 
 first:Fire("OnEnter")
 assert(tooltip.owner == first and tooltip.lines[1] == "Winken" and tooltip.lines[2] == "/wave")
@@ -235,13 +242,15 @@ assert(ST.GetEmoteWheelPage() == 1 and wheel.hub.nameText.text == "Sozial")
 
 button:Fire("OnEnter")
 assert(tooltip.lines[1] == "Emote-Rad" and tooltip.lines[5] == "Aktuelles Rad: Sozial")
+assert(tooltip.lines[6] == "Taste halten: Rad am Cursor, loslassen benutzt das Emote")
 ST.SetUILocale("enUS")
 assert(wheel.hub.nameText.text == "Social" and tooltip.lines[1] == "Emote wheel")
 assert(tooltip.lines[5] == "Current wheel: Social")
-assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Toggle emote wheel")
+assert(tooltip.lines[6] == "Hold the key: wheel at the cursor, release uses the emote")
+assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Hold emote wheel")
 ST.SetUILocale("deDE")
 assert(wheel.hub.nameText.text == "Sozial")
-assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Emote-Rad umschalten")
+assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Emote-Rad halten")
 
 local centerX, centerY = button:GetCenter()
 cursorX, cursorY = centerX, centerY
@@ -271,9 +280,52 @@ SimpleTweaksDB.emoteWheel = false
 ST.SetEmoteWheelEnabled(false)
 assert(not button:IsShown() and not wheel:IsShown())
 ST.ToggleEmoteWheel()
+ST.EmoteWheelKey("down")
 assert(not wheel:IsShown())
 SimpleTweaksDB.emoteWheel = true
 ST.SetEmoteWheelEnabled(true)
 assert(button:IsShown() and not wheel:IsShown())
 
-print("emote wheel count, paging, activation, drag, locale, and escape passed")
+local before = #emotes
+cursorX, cursorY = 900, 480
+ST.EmoteWheelKey("down")
+assert(wheel:IsShown() and wheel.points[1][2] == UIParent)
+assert(wheel.points[1][4] == 400 and wheel.points[1][5] == 180)
+assert(ST.EmoteSlotAtCursor() == nil, "the cursor starts on the hub")
+ST.EmoteWheelKey("up")
+assert(not wheel:IsShown() and #emotes == before, "release on the hub cancels")
+
+cursorX, cursorY = 700, 420
+ST.EmoteWheelKey("down")
+assert(wheel.points[1][4] == 200 and wheel.points[1][5] == 120)
+local wheelX, wheelY = wheel:GetCenter()
+cursorX, cursorY = wheelX, wheelY + 116
+assert(ST.EmoteSlotAtCursor() == 1)
+ST.EmoteWheelKey("up")
+assert(not wheel:IsShown() and emotes[#emotes] == "WAVE")
+
+ST.OpenEmoteWheel()
+assert(wheel.points[1][2] == button, "a click still opens the wheel on the trigger")
+ST.CloseEmoteWheel()
+local quiet = #emotes
+ST.EmoteWheelKey("up")
+assert(not wheel:IsShown() and #emotes == quiet, "key up after close does not cast")
+
+cursorX, cursorY = 800, 500
+ST.EmoteWheelKey("down")
+wheelX, wheelY = wheel:GetCenter()
+cursorX, cursorY = wheelX + 116, wheelY
+assert(ST.EmoteSlotAtCursor() == 4)
+ST.EmoteWheelKey("up")
+assert(emotes[#emotes] == "CHEER")
+
+cursorX, cursorY = 640, 360
+ST.EmoteWheelKey("down")
+wheelX, wheelY = wheel:GetCenter()
+cursorX, cursorY = wheelX, wheelY + 200
+assert(ST.EmoteSlotAtCursor() == nil)
+local outside = #emotes
+ST.EmoteWheelKey("up")
+assert(not wheel:IsShown() and #emotes == outside, "release outside the disc cancels")
+
+print("emote wheel count, paging, activation, drag, locale, escape, and hold passed")

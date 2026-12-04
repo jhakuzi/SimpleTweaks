@@ -1448,7 +1448,7 @@ do
     ExpectMessage("emote", "Emote-Rad: an. /tweaks emote an|aus")
     assert(BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT == "Screenshot mit SimpleTweaks")
     assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD == "FarmHUD-Projektion umschalten")
-    assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Emote-Rad umschalten")
+    assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Emote-Rad halten")
 
     assert(loadfile("SimpleTweaksScreenshot.lua"))()
     SimpleTweaksDB.screenshotQualityBackup = nil
@@ -1531,7 +1531,7 @@ do
     assert(messages[#messages]:find("There are no original screenshot settings to restore.", 1, true))
     assert(BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT == "Take screenshot with SimpleTweaks")
     assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD == "Toggle FarmHUD projection")
-    assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Toggle emote wheel")
+    assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Hold emote wheel")
     SimpleTweaksDB.suppressAddonToasts = false
     assert(loadfile("SimpleTweaksEvents.lua"))()
     LoadSavedVariables(frames[#frames])
