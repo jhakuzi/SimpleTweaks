@@ -146,6 +146,12 @@ function Widget:SetVerticalScroll(offset)
     self.offset = math.min(offset, self.scrollRange)
     self:Fire("OnVerticalScroll", self.offset)
 end
+function Widget:GetVerticalScroll()
+    return self.offset or 0
+end
+function Widget:GetVerticalScrollRange()
+    return self.scrollRange or 0
+end
 function Widget:SetupMenu(generator)
     local choices = {}
     generator(self, { CreateRadio = function(_, label, isSelected, select, value)
@@ -1035,20 +1041,6 @@ assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen deaktiv
 farmMasterCheck:Click()
 assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen aktiviert.", 1, true))
 
-MenuUtil = {
-    CreateContextMenu = function(owner, generator)
-        local choices = {}
-        generator(owner, {
-            CreateRadio = function(_, label, isSelected, select, value)
-                choices[#choices + 1] = {
-                    label = label, isSelected = isSelected, select = select, value = value,
-                }
-            end,
-        })
-        owner.menu = choices
-        owner.menuOpen = true
-    end,
-}
 local emotePage = EnterPage("emoteWheel", "Emote-Rad")
 PageRow(emotePage, "Räder")
 assert(PageControl(emotePage, "3 Räder").selected)
@@ -1081,27 +1073,38 @@ for _, frame in ipairs(frames) do
 end
 assert(previewSlots[1] and previewSlots[2] and previewSlots[12])
 assert(math.abs(previewSlots[1].point[4]) > 8, "preview emotes sit between the spokes")
+local picker = assert(SimpleTweaksEmotePick)
+local pickScroll = assert(SimpleTweaksEmotePickScroll)
+assert(not picker:IsShown() and picker:GetHeight() < 240 and pickScroll:GetHeight() < picker:GetHeight())
+local function EmoteChoice(id)
+    for _, frame in ipairs(frames) do
+        if frame.emoteId == id and frame.owner and frame.owner.owner == pickScroll then
+            return frame
+        end
+    end
+    error(id)
+end
 previewSlots[1]:Click()
-assert(previewSlots[1].chosen and previewSlots[1].menuOpen and ST.EmoteWheelTokens(1)[1] == "WAVE")
-local waveChoice, cheerChoice
-for _, choice in ipairs(previewSlots[1].menu) do
-    if choice.value == "WAVE" then waveChoice = choice end
-    if choice.value == "CHEER" then cheerChoice = choice end
-end
-assert(waveChoice and waveChoice.label == "Winken" and waveChoice.isSelected("WAVE"))
-assert(cheerChoice and cheerChoice.label == "Jubeln" and not cheerChoice.isSelected("CHEER"))
-assert(#previewSlots[1].menu > 200)
-local absentChoice
-for _, choice in ipairs(previewSlots[1].menu) do
-    if choice.value == "ABSENT" then absentChoice = choice end
-end
-assert(absentChoice and absentChoice.label == "Abwesend")
-absentChoice.select("ABSENT")
-assert(ST.EmoteWheelTokens(1)[1] == "ABSENT" and previewSlots[1].chosen)
-cheerChoice.select("CHEER")
+assert(previewSlots[1].chosen and picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
+assert(pickScroll:GetVerticalScrollRange() > pickScroll:GetHeight(), "the emote list scrolls inside a short window")
+pickScroll:SetVerticalScroll(0)
+pickScroll:Fire("OnMouseWheel", -1)
+assert(pickScroll:GetVerticalScroll() == 22)
+pickScroll:Fire("OnMouseWheel", 1)
+assert(pickScroll:GetVerticalScroll() == 0)
+local waveChoice = EmoteChoice("WAVE")
+local cheerChoice = EmoteChoice("CHEER")
+assert(waveChoice.label:GetText() == "Winken" and waveChoice.highlight:IsShown())
+assert(cheerChoice.label:GetText() == "Jubeln" and not cheerChoice.highlight:IsShown())
+local absentChoice = EmoteChoice("ABSENT")
+assert(absentChoice.label:GetText() == "Abwesend")
+absentChoice:Click()
+assert(ST.EmoteWheelTokens(1)[1] == "ABSENT" and previewSlots[1].chosen and not picker:IsShown())
+previewSlots[1]:Click()
+cheerChoice:Click()
 assert(ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW" and previewSlots[1].chosen)
 previewSlots[2]:Click()
-assert(previewSlots[2].menuOpen and previewSlots[2].chosen and ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW")
+assert(picker:IsShown() and previewSlots[2].chosen and ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW")
 PageControl(emotePage, "Ausdruck"):Click()
 assert(ST.EmoteWheelTokens(2)[1] == "LAUGH")
 previewSlots[1]:Click()
@@ -1152,14 +1155,11 @@ for _, frame in ipairs(frames) do
 end
 assert(listRow and listRow.owner:IsShown() and not previewSlots[1].owner:IsShown())
 listRow:Click()
-assert(listRow.menuOpen and ST.EmoteWheelTokens(1)[1] == "WAVE")
-local bowChoice
-for _, choice in ipairs(listRow.menu) do
-    if choice.value == "BOW" then bowChoice = choice end
-end
-assert(bowChoice and bowChoice.label == "Verbeugen")
-bowChoice.select("BOW")
-assert(ST.EmoteWheelTokens(1)[1] == "BOW")
+assert(picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
+local bowChoice = EmoteChoice("BOW")
+assert(bowChoice.label:GetText() == "Verbeugen")
+bowChoice:Click()
+assert(ST.EmoteWheelTokens(1)[1] == "BOW" and not picker:IsShown())
 PageControl(emotePage, "Liste zurücksetzen"):Click()
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE")
 PageControl(emotePage, "Rad"):Click()

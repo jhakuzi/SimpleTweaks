@@ -849,6 +849,7 @@ local function BuildEmoteWheelSettings(page)
     local editWheel = 1
     local selectedSlot
     local refreshPreview
+    local hidePicker = function() end
     local nameBox
     local suppressName
     local editButtons
@@ -876,6 +877,7 @@ local function BuildEmoteWheelSettings(page)
     }, CHOICE, function() return editWheel end, function(index)
         editWheel = index
         selectedSlot = nil
+        hidePicker()
         ShowName()
         refreshPreview()
     end)
@@ -1049,47 +1051,141 @@ local function BuildEmoteWheelSettings(page)
         end)
     end
     RefreshChoiceLabels()
-    local legacyMenu
-    local function PopulateEmoteMenu(menu)
-        RefreshChoiceLabels()
-        for _, choice in ipairs(emoteChoices) do
-            menu:CreateRadio(choice.label, function(value)
-                return ST.EmoteWheelTokens(editWheel)[selectedSlot] == value
-            end, function(value)
-                ST.SetEmoteWheelSlot(editWheel, selectedSlot, value)
-                refreshPreview()
-            end, choice.value)
-        end
+    local PICK_ROW = 22
+    local PICK_ROWS = 8
+    local picker = CreateFrame("Frame", "SimpleTweaksEmotePick", UIParent, "BackdropTemplate")
+    picker:Hide()
+    picker:SetFrameStrata("DIALOG")
+    picker:SetFrameLevel(200)
+    picker:SetClampedToScreen(true)
+    picker:EnableMouse(true)
+    picker:SetSize(248, PICK_ROWS * PICK_ROW + 12)
+    if picker.SetBackdrop then
+        picker:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 10,
+            insets = { left = 2, right = 2, top = 2, bottom = 2 },
+        })
+        picker:SetBackdropColor(0.08, 0.06, 0.045, 0.97)
+        picker:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.9)
     end
-    local function OpenLegacyMenu(anchor)
-        if not (UIDropDownMenu_Initialize and ToggleDropDownMenu and UIDropDownMenu_CreateInfo and UIDropDownMenu_AddButton) then
-            return
+    local scroll, content = UI.CreateScrollFrame(picker, "SimpleTweaksEmotePickScroll", 230, PICK_ROWS * PICK_ROW, PICK_ROW)
+    scroll:SetPoint("TOPLEFT", picker, "TOPLEFT", 6, -6)
+    content:SetWidth(208)
+    local function ScrollChoices(_, delta)
+        local offset = scroll:GetVerticalScroll() - delta * PICK_ROW
+        local range = scroll:GetVerticalScrollRange()
+        if offset < 0 then
+            offset = 0
         end
-        if not legacyMenu then
-            legacyMenu = CreateFrame("Frame", "SimpleTweaksEmotePickMenu", previewRow, "UIDropDownMenuTemplate")
-            UIDropDownMenu_Initialize(legacyMenu, function(_, level)
-                PopulateEmoteMenu({
-                    CreateRadio = function(_, label, isSelected, setSelected, value)
-                        local info = UIDropDownMenu_CreateInfo()
-                        info.text = label
-                        info.arg1 = value
-                        info.checked = isSelected(value)
-                        info.func = function(_, picked) setSelected(picked) end
-                        UIDropDownMenu_AddButton(info, level)
-                    end,
-                })
-            end, "MENU")
+        if offset > range then
+            offset = range
         end
-        ToggleDropDownMenu(1, nil, legacyMenu, anchor, 0, 0)
+        scroll:SetVerticalScroll(offset)
+    end
+    scroll:SetScript("OnMouseWheel", ScrollChoices)
+    local choiceButtons = {}
+    for index, choice in ipairs(emoteChoices) do
+        local button = CreateFrame("Button", nil, content)
+        button:SetHeight(PICK_ROW)
+        button.emoteId = choice.value
+        button:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(index - 1) * PICK_ROW)
+        button:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, 0)
+        local highlight = button:CreateTexture(nil, "BACKGROUND")
+        highlight:SetAllPoints(button)
+        if highlight.SetColorTexture then
+            highlight:SetColorTexture(1, 0.82, 0.15, 0.28)
+        end
+        highlight:Hide()
+        button.highlight = highlight
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(16, 16)
+        icon:SetPoint("LEFT", button, "LEFT", 2, 0)
+        button.icon = icon
+        local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        label:SetPoint("RIGHT", button, "RIGHT", -4, 0)
+        label:SetJustifyH("LEFT")
+        if label.SetWordWrap then
+            label:SetWordWrap(false)
+        end
+        button.label = label
+        if button.RegisterForClicks then
+            button:RegisterForClicks("LeftButtonUp")
+        end
+        button:EnableMouseWheel(true)
+        button:SetScript("OnMouseWheel", ScrollChoices)
+        button:SetScript("OnClick", function(self)
+            ST.SetEmoteWheelSlot(editWheel, selectedSlot, self.emoteId)
+            refreshPreview()
+            picker:Hide()
+        end)
+        choiceButtons[index] = button
+    end
+    local function ApplyPicker()
+        RefreshChoiceLabels()
+        local current = selectedSlot and ST.EmoteWheelTokens(editWheel)[selectedSlot]
+        local selectedIndex
+        for index, choice in ipairs(emoteChoices) do
+            local button = choiceButtons[index]
+            local emote = ST.EmoteByToken(choice.value)
+            button.emoteId = choice.value
+            if button.label then
+                button.label:SetText(choice.label)
+            end
+            if emote and button.icon and button.icon.SetTexture then
+                button.icon:SetTexture(emote.icon)
+            end
+            local selected = choice.value == current
+            if button.highlight and button.highlight.SetShown then
+                button.highlight:SetShown(selected)
+            end
+            if selected then
+                selectedIndex = index
+            end
+        end
+        content:SetHeight(math.max(#emoteChoices * PICK_ROW, scroll:GetHeight()))
+        scroll:UpdateScrollChildRect()
+        return selectedIndex
+    end
+    local function Reveal(index)
+        local offset = 0
+        if index then
+            local top = (index - 1) * PICK_ROW
+            local visible = scroll:GetHeight()
+            offset = scroll:GetVerticalScroll()
+            if top < offset then
+                offset = top
+            elseif top + PICK_ROW > offset + visible then
+                offset = top + PICK_ROW - visible
+            end
+        end
+        if offset < 0 then
+            offset = 0
+        end
+        local range = scroll:GetVerticalScrollRange()
+        if offset > range then
+            offset = range
+        end
+        scroll:SetVerticalScroll(offset)
+    end
+    hidePicker = function()
+        picker:Hide()
     end
     OpenEmoteList = function(anchor)
-        if type(MenuUtil) == "table" and type(MenuUtil.CreateContextMenu) == "function" then
-            MenuUtil.CreateContextMenu(anchor, function(_, menu)
-                PopulateEmoteMenu(menu)
-            end)
+        if picker:IsShown() and picker.anchor == anchor then
+            picker:Hide()
             return
         end
-        OpenLegacyMenu(anchor)
+        picker.anchor = anchor
+        Reveal(ApplyPicker())
+        picker:ClearAllPoints()
+        picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+        picker:Show()
+    end
+    if ST.UI.RegisterEscapeClose then
+        ST.UI.RegisterEscapeClose(picker)
     end
 
     local resetWheelRow, resetWheelLayout = PageRow(page, 24, 8)
@@ -1161,6 +1257,9 @@ local function BuildEmoteWheelSettings(page)
                 button.highlight:SetShown(listMode and index == selectedSlot)
             end
         end
+        if picker:IsShown() then
+            ApplyPicker()
+        end
     end
 
     page.enter = function()
@@ -1179,6 +1278,7 @@ local function BuildEmoteWheelSettings(page)
         bindingListener:RegisterEvent("PLAYER_REGEN_ENABLED")
     end
     page.leave = function()
+        picker:Hide()
         bindingListener:UnregisterEvent("UPDATE_BINDINGS")
         bindingListener:UnregisterEvent("PLAYER_REGEN_DISABLED")
         bindingListener:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -1192,6 +1292,9 @@ local function BuildEmoteWheelSettings(page)
         end
         refreshPreview()
         ApplyStyle()
+        if picker:IsShown() then
+            Reveal(ApplyPicker())
+        end
     end
     bindingListener:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" or not bindingListener.keyboard then
