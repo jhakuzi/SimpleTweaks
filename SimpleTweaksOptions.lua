@@ -877,6 +877,7 @@ local function BuildEmoteWheelSettings(page)
     local previewNumber = previewRow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     previewNumber:SetPoint("CENTER", previewRow, "CENTER", 0, previewShift)
     local previewSlots = {}
+    local OpenEmoteList
     for index = 1, 12 do
         local button = CreateFrame("Button", nil, previewRow)
         button:SetSize(previewSlot, previewSlot)
@@ -892,11 +893,9 @@ local function BuildEmoteWheelSettings(page)
             button:RegisterForClicks("LeftButtonUp")
         end
         button:SetScript("OnClick", function(self)
-            if selectedSlot and selectedSlot ~= self.slot then
-                ST.SwapEmoteWheelSlots(editWheel, selectedSlot, self.slot)
-            end
             selectedSlot = self.slot
             refreshPreview()
+            OpenEmoteList(self)
         end)
         previewSlots[index] = button
     end
@@ -924,28 +923,48 @@ local function BuildEmoteWheelSettings(page)
         end
     end
     RefreshChoiceLabels()
-    local emoteRow, emoteLayout = PageRow(page, 24)
-    local emoteDropdown, refreshEmoteDropdown, setEmoteWidth = UI.CreateDropdown(
-        emoteRow, "SimpleTweaksEmoteWheelEmote", 220, emoteChoices,
-        function()
-            local tokens = ST.EmoteWheelTokens(editWheel)
-            return tokens[selectedSlot or 1]
-        end,
-        function(token)
-            if not selectedSlot then
-                selectedSlot = 1
-            end
-            ST.SetEmoteWheelSlot(editWheel, selectedSlot, token)
-            refreshPreview()
+    local legacyMenu
+    local function PopulateEmoteMenu(menu)
+        RefreshChoiceLabels()
+        for _, choice in ipairs(emoteChoices) do
+            menu:CreateRadio(choice.label, function(value)
+                return ST.EmoteWheelTokens(editWheel)[selectedSlot] == value
+            end, function(value)
+                ST.SetEmoteWheelSlot(editWheel, selectedSlot, value)
+                refreshPreview()
+            end, choice.value)
         end
-    )
-    AlignPageControl(page, emoteRow, emoteLayout, "control.emoteWheelEmote", emoteDropdown, 220, function(width)
-        local dropdownWidth = math.min(220, width)
-        if setEmoteWidth then
-            setEmoteWidth(dropdownWidth)
+    end
+    local function OpenLegacyMenu(anchor)
+        if not (UIDropDownMenu_Initialize and ToggleDropDownMenu and UIDropDownMenu_CreateInfo and UIDropDownMenu_AddButton) then
+            return
         end
-        return 24
-    end)
+        if not legacyMenu then
+            legacyMenu = CreateFrame("Frame", "SimpleTweaksEmotePickMenu", previewRow, "UIDropDownMenuTemplate")
+            UIDropDownMenu_Initialize(legacyMenu, function(_, level)
+                PopulateEmoteMenu({
+                    CreateRadio = function(_, label, isSelected, setSelected, value)
+                        local info = UIDropDownMenu_CreateInfo()
+                        info.text = label
+                        info.arg1 = value
+                        info.checked = isSelected(value)
+                        info.func = function(_, picked) setSelected(picked) end
+                        UIDropDownMenu_AddButton(info, level)
+                    end,
+                })
+            end, "MENU")
+        end
+        ToggleDropDownMenu(1, nil, legacyMenu, anchor, 0, 0)
+    end
+    OpenEmoteList = function(anchor)
+        if type(MenuUtil) == "table" and type(MenuUtil.CreateContextMenu) == "function" then
+            MenuUtil.CreateContextMenu(anchor, function(_, menu)
+                PopulateEmoteMenu(menu)
+            end)
+            return
+        end
+        OpenLegacyMenu(anchor)
+    end
 
     local resetWheelRow, resetWheelLayout = PageRow(page, 24, 8)
     local resetWheel = PageButton(page, resetWheelRow, "control.emoteWheelResetLayout", 220, function()
@@ -975,10 +994,6 @@ local function BuildEmoteWheelSettings(page)
                     button.icon:SetVertexColor(0.96, 0.90, 0.78)
                 end
             end
-        end
-        RefreshChoiceLabels()
-        if refreshEmoteDropdown then
-            refreshEmoteDropdown(true)
         end
     end
 

@@ -196,8 +196,8 @@ local strings = {
     ["description.suppressAddonToasts"] = { "Blendet beim Einloggen oder Neuladen Chatmeldungen anderer Addons aus.", "Hide chat messages from other addons during login or reload." },
     ["description.questTrackerOutline"] = { "Umrandet Schrift im Questverfolger für bessere Lesbarkeit.", "Add a dark outline to text in the quest tracker." },
     ["description.emoteWheel"] = {
-        "Drei feste Räder mit je zwölf Emotes. Das Mausrad wechselt; Einstellungen behalten 1, 2 oder 3 Räder. In der Vorschau lassen sich Emotes tauschen. Die gebundene Taste öffnet das Rad am Cursor, loslassen löst das Emote aus.",
-        "Three fixed wheels of twelve emotes. The mouse wheel switches them; settings keep 1, 2, or 3 wheels. The preview swaps emotes. The bound key opens the wheel at the cursor, and releasing it uses the emote.",
+        "Ein Emote-Rad mit 12 Emotes.",
+        "An emote wheel with 12 emotes.",
     },
 
     ["enabled.disableMapFade"] = { "Karten-Ausblenden deaktiviert.", "Map fading disabled." },
@@ -257,8 +257,8 @@ local strings = {
     },
     ["emoteWheel.pageCount"] = { "%d / %d", "%d / %d" },
     ["emoteWheel.editHint"] = {
-        "Klick wählt einen Platz. Ein weiterer Klick tauscht die beiden Emotes.",
-        "Click a slot to select it. Another click swaps the two emotes.",
+        "Klick auf eine Position öffnet die Liste und ersetzt das Emote.",
+        "Click a slot to open the list and replace that emote.",
     },
     ["emoteWheel.name.1"] = { "Sozial", "Social" },
     ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },

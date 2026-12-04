@@ -1034,6 +1034,20 @@ assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen deaktiv
 farmMasterCheck:Click()
 assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen aktiviert.", 1, true))
 
+MenuUtil = {
+    CreateContextMenu = function(owner, generator)
+        local choices = {}
+        generator(owner, {
+            CreateRadio = function(_, label, isSelected, select, value)
+                choices[#choices + 1] = {
+                    label = label, isSelected = isSelected, select = select, value = value,
+                }
+            end,
+        })
+        owner.menu = choices
+        owner.menuOpen = true
+    end,
+}
 local emotePage = EnterPage("emoteWheel", "Emote-Rad")
 PageRow(emotePage, "Räder")
 assert(PageControl(emotePage, "3 Räder").selected)
@@ -1061,9 +1075,18 @@ end
 assert(previewSlots[1] and previewSlots[2] and previewSlots[12])
 assert(math.abs(previewSlots[1].point[4]) > 8, "preview emotes sit between the spokes")
 previewSlots[1]:Click()
-assert(previewSlots[1].chosen and ST.EmoteWheelTokens(1)[1] == "WAVE")
+assert(previewSlots[1].chosen and previewSlots[1].menuOpen and ST.EmoteWheelTokens(1)[1] == "WAVE")
+local waveChoice, cheerChoice
+for _, choice in ipairs(previewSlots[1].menu) do
+    if choice.value == "WAVE" then waveChoice = choice end
+    if choice.value == "CHEER" then cheerChoice = choice end
+end
+assert(waveChoice and waveChoice.label == "Winken" and waveChoice.isSelected("WAVE"))
+assert(cheerChoice and cheerChoice.label == "Jubeln" and not cheerChoice.isSelected("CHEER"))
+cheerChoice.select("CHEER")
+assert(ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW" and previewSlots[1].chosen)
 previewSlots[2]:Click()
-assert(ST.EmoteWheelTokens(1)[1] == "BOW" and ST.EmoteWheelTokens(1)[2] == "WAVE" and previewSlots[2].chosen)
+assert(previewSlots[2].menuOpen and previewSlots[2].chosen and ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW")
 PageControl(emotePage, "Ausdruck"):Click()
 assert(ST.EmoteWheelTokens(2)[1] == "LAUGH")
 previewSlots[1]:Click()
