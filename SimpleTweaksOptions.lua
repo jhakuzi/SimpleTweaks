@@ -812,7 +812,7 @@ local function BuildEmoteWheelSettings(page)
         refreshPreview()
     end)
 
-    local previewSize, previewRadius, previewSlot = 188, 70, 28
+    local previewSize, previewRadius, previewSlot = 188, 58, 28
     local previewRow, previewLayout = PageRow(page, previewSize)
     local function PreviewLayer(name, r, g, b)
         local texture = previewRow:CreateTexture(nil, "BACKGROUND")

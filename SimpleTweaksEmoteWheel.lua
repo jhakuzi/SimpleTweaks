@@ -2,7 +2,7 @@
 local ST = SimpleTweaks
 
 local SLOT_COUNT = 12
-local RADIUS = 82
+local RADIUS = 64
 local SLOT_SIZE = 32
 local HUB_SIZE = 46
 local WHEEL_SIZE = 210
