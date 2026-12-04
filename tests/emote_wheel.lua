@@ -168,6 +168,9 @@ assert(ST.StepEmoteWheel(2, 1, 3) == 1)
 assert(ST.StepEmoteWheel(1, 1, 3) == 3)
 assert(ST.StepEmoteWheel(1, -1, 1) == 1)
 assert(ST.StepEmoteWheel(5, 0, 2) == 1)
+assert(ST.StepEmoteWheel(1, -1, 4) == 2 and ST.StepEmoteWheel(1, 1, 4) == 4)
+assert(ST.EmoteWheelSlotCount(1) == 12 and ST.EmoteWheelSlotCount(4) == 20)
+assert(not ST.EmoteWheelFavoritesEnabled() and ST.EmotePageWheel(1) == 1)
 assert(ST.PerformEmote("WAVE") and emotes[#emotes] == "WAVE")
 assert(not ST.PerformEmote("RUDE") and not ST.PerformEmote("CRY") and not ST.PerformEmote(""))
 
@@ -435,6 +438,33 @@ ST.EmoteWheelKey("down")
 assert(wheel:IsShown() and not list:IsShown())
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
+
+ST.SetEmoteWheelFavorites(true)
+assert(ST.EmoteWheelFavoritesEnabled() and ST.GetEmoteWheelPage() == 2 and ST.EmotePageWheel(1) == 4)
+ST.CycleEmoteWheel(1)
+assert(ST.GetEmoteWheelPage() == 1 and ST.EmoteWheelName(4) == "Favoriten")
+ST.SetEmoteWheelSlot(4, 1, "DANCE")
+ST.SetEmoteWheelSlot(4, 13, "BOW")
+ST.SetEmoteWheelStyle("list")
+cursorX, cursorY = 900, 480
+local beforeFavorites = #emotes
+ST.EmoteWheelKey("down")
+assert(list:IsShown() and list:GetHeight() == 28 + 2 * 22 + 10, "filled favorites pack into the list")
+PointAtListRow(1)
+assert(ST.EmoteSlotAtCursor() == 1)
+PointAtListRow(2)
+assert(ST.EmoteSlotAtCursor() == 13)
+cursorX, cursorY = 0, 0
+ST.EmoteWheelKey("up")
+assert(not list:IsShown() and #emotes == beforeFavorites, "release outside the favorites list cancels")
+ST.SetEmoteWheelStyle("wheel")
+ST.OpenEmoteWheel()
+assert(wheel:IsShown() and wheel.title.text == "Favoriten" and wheel.hub.numberText.text == "1")
+assert(wheel.slices[1]:IsShown() and not wheel.slices[2]:IsShown(), "the wheel keeps the first twelve favorites")
+ST.CloseEmoteWheel()
+ST.SetEmoteWheelFavorites(false)
+assert(not ST.EmoteWheelFavoritesEnabled() and ST.GetEmoteWheelPage() == 1 and ST.EmotePageWheel(1) == 1)
+ST.ResetEmoteWheelLayout(4)
 
 assert(#ST.EMOTE_CATALOG == 287)
 local seenCatalog = {}

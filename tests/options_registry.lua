@@ -1273,6 +1273,27 @@ emoteListener:Fire("OnKeyDown", "G")
 assert(not emoteListener.keyboard and emoteKeys[1] == "G" and savedBindings == 1)
 assert(emoteKey:GetText() == "Tastenkürzel: G")
 savedBindings = 0
+local useFavorites = PageControl(emotePage, "Favoriten verwenden")
+local favoritesButton = PageControl(emotePage, "Favoriten")
+assert(not useFavorites:GetChecked() and not favoritesButton:IsShown())
+useFavorites:Click()
+assert(SimpleTweaksDB.emoteWheelFavorites and favoritesButton:IsShown())
+assert(messages[#messages]:find("Favoriten stehen an erster Stelle.", 1, true))
+favoritesButton:Click()
+PageControl(emotePage, "Liste"):Click()
+local favoriteRows = 0
+for _, frame in ipairs(frames) do
+    if frame.listSlot and frame:IsShown() and frame.owner and frame.owner.owner == emotePage then
+        favoriteRows = favoriteRows + 1
+    end
+end
+assert(favoriteRows == 20, "the favorites list edits twenty emotes")
+ST.SetEmoteWheelSlot(4, 20, "WAVE")
+assert(ST.EmoteWheelTokens(4)[20] == "WAVE" and ST.EmoteWheelTokens(4)[12] == nil)
+PageControl(emotePage, "Sozial"):Click()
+PageControl(emotePage, "Rad"):Click()
+useFavorites:Click()
+assert(not SimpleTweaksDB.emoteWheelFavorites and not favoritesButton:IsShown())
 dropdown.choices[2].select("enUS")
 PageRow(emotePage, "Wheels")
 PageRow(emotePage, "Number of wheels")

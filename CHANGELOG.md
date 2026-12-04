@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2 - 2026-12-04
+
+### Features
+
+- Emote wheel settings can add a favorites list. It stays first, holds up to twenty emotes, and the wheel shows the first twelve.
+
 ## 1.4.1 - 2026-12-04
 
 ### Fixes

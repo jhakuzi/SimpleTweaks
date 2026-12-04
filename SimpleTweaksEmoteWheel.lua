@@ -1,4 +1,4 @@
--- Emote-Rad: drei feste Räder. Die gebundene Taste öffnet das Rad am Cursor.
+-- Emote-Rad: drei feste Räder und eine optionale Favoritenliste. Die gebundene Taste öffnet das Rad am Cursor.
 local ST = SimpleTweaks
 
 local SLOT_COUNT = 12
@@ -26,6 +26,7 @@ local LIST_ROW = 22
 local LIST_WIDTH = 210
 local LIST_EDGE = 10
 local LIST_TOP = 18 + LIST_EDGE
+local LIST_CAPACITY = 20
 local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + LIST_EDGE
 
 local trigger
@@ -45,7 +46,11 @@ local function Enabled()
 end
 
 function ST.StepEmoteWheel(current, delta, count)
-    count = ST.NormalizeEmoteWheelCount(count)
+    count = tonumber(count)
+    if count ~= 1 and count ~= 2 and count ~= 3 and count ~= 4 then
+        count = ST.NormalizeEmoteWheelCount(count)
+    end
+    count = math.floor(count)
     current = math.floor(tonumber(current) or 1)
     if current < 1 or current > count then
         current = 1
@@ -97,10 +102,12 @@ local function ListRowAtCursor()
         return nil
     end
     local fromTop = top - y
-    if fromTop < LIST_TOP or fromTop >= LIST_TOP + SLOT_COUNT * LIST_ROW then
+    local slots = list.shownSlots
+    if fromTop < LIST_TOP or type(slots) ~= "table" then
         return nil
     end
-    return math.floor((fromTop - LIST_TOP) / LIST_ROW) + 1
+    local index = math.floor((fromTop - LIST_TOP) / LIST_ROW) + 1
+    return slots[index]
 end
 
 local function WheelSlotAtCursor()
@@ -133,16 +140,26 @@ function ST.EmoteSlotAtCursor()
     return WheelSlotAtCursor()
 end
 
-local function WheelCount()
-    return ST.GetEmoteWheelCount()
+local function PageCount()
+    local count = ST.GetEmoteWheelCount()
+    if ST.EmoteWheelFavoritesEnabled() then
+        return count + 1
+    end
+    return count
 end
 
 local function ClampPage()
-    local count = WheelCount()
-    if page < 1 or page > count then
+    local count = PageCount()
+    if page < 1 then
         page = 1
+    elseif page > count then
+        page = count
     end
     return count
+end
+
+local function ActiveWheel()
+    return ST.EmotePageWheel(page)
 end
 
 local function TriggerOffset()
@@ -178,7 +195,7 @@ local function SetIcon(texture, path)
 end
 
 local function CurrentEmote(slot)
-    local token = ST.EmoteWheelTokens(page)[slot]
+    local token = ST.EmoteWheelTokens(ActiveWheel())[slot]
     return token and ST.EmoteByToken(token)
 end
 
@@ -208,15 +225,12 @@ local function ShowTriggerTooltip(button)
         HideOwnedTooltip(button)
         return
     end
-    local wheelData = ST.EMOTE_WHEELS[page]
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     GameTooltip:SetText(L("emoteWheel.triggerTitle"))
     GameTooltip:AddLine(L("emoteWheel.open"), 1, 1, 1)
     GameTooltip:AddLine(L("emoteWheel.scroll"), 1, 1, 1)
     GameTooltip:AddLine(L("emoteWheel.drag"), 1, 1, 1)
-    if wheelData then
-        GameTooltip:AddLine(L("emoteWheel.current"):format(ST.EmoteWheelName(page)), 0.9, 0.8, 0.5)
-    end
+    GameTooltip:AddLine(L("emoteWheel.current"):format(ST.EmoteWheelName(ActiveWheel())), 0.9, 0.8, 0.5)
     GameTooltip:AddLine(L("emoteWheel.hold"), 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
@@ -238,7 +252,7 @@ RefreshHub = function()
     end
     local count = ClampPage()
     if wheel and wheel.title then
-        wheel.title:SetText(ST.EmoteWheelName(page))
+        wheel.title:SetText(ST.EmoteWheelName(ActiveWheel()))
     end
     if hub.numberText then
         hub.numberText:SetText(tostring(page))
@@ -666,12 +680,24 @@ local function RefreshList()
     if not list or not listRows then
         return
     end
-    SetListTitle(ST.EmoteWheelName(page))
-    local tokens = ST.EmoteWheelTokens(page)
+    local wheelIndex = ActiveWheel()
+    SetListTitle(ST.EmoteWheelName(wheelIndex))
+    local tokens = ST.EmoteWheelTokens(wheelIndex)
     local showIcons = ListShowsIcons()
-    for index, row in ipairs(listRows) do
-        local emote = ST.EmoteByToken(tokens[index])
-        if emote then
+    local shownSlots = {}
+    local capacity = ST.EmoteWheelSlotCount(wheelIndex)
+    for index = 1, #listRows do
+        local row = listRows[index]
+        local emote = index <= capacity and tokens[index] and ST.EmoteByToken(tokens[index]) or nil
+        if not emote then
+            row:Hide()
+        else
+            local place = #shownSlots + 1
+            shownSlots[place] = index
+            row:Show()
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", list, "TOPLEFT", 10, -LIST_TOP - (place - 1) * LIST_ROW)
+            row:SetPoint("TOPRIGHT", list, "TOPRIGHT", -10, -LIST_TOP - (place - 1) * LIST_ROW)
             if showIcons then
                 SetIcon(row.icon, emote.icon)
             elseif row.icon then
@@ -681,6 +707,9 @@ local function RefreshList()
             row.label:SetText(ST.EmoteLabel(emote))
         end
     end
+    list.shownSlots = shownSlots
+    local rows = math.max(#shownSlots, 1)
+    list:SetHeight(LIST_TOP + rows * LIST_ROW + LIST_EDGE)
     ShowListHover(ListRowAtCursor())
 end
 
@@ -714,7 +743,7 @@ local function CreateList()
     end
 
     listRows = {}
-    for index = 1, SLOT_COUNT do
+    for index = 1, LIST_CAPACITY do
         local row = CreateFrame("Button", nil, frame)
         row:SetHeight(LIST_ROW)
         row.slot = index
@@ -857,7 +886,7 @@ function ST.ToggleEmoteWheel()
 end
 
 function ST.CycleEmoteWheel(delta)
-    page = ST.StepEmoteWheel(page, delta, WheelCount())
+    page = ST.StepEmoteWheel(page, delta, PageCount())
     if list and list:IsShown() then
         RefreshList()
     elseif wheel and wheel:IsShown() then
@@ -872,13 +901,28 @@ function ST.SetEmoteWheelCount(count)
     if SimpleTweaksDB then
         SimpleTweaksDB.emoteWheelCount = count
     end
-    if page > count then
-        page = count
-    end
+    ClampPage()
     if wheel and wheel:IsShown() then
         RefreshWheel()
     end
     if list and list:IsShown() then
+        RefreshList()
+    end
+end
+
+function ST.SetEmoteWheelFavorites(enabled)
+    enabled = enabled and true or false
+    local was = ST.EmoteWheelFavoritesEnabled()
+    if SimpleTweaksDB then
+        SimpleTweaksDB.emoteWheelFavorites = enabled
+    end
+    if enabled ~= was then
+        page = enabled and page + 1 or page - 1
+        ClampPage()
+    end
+    if wheel and wheel:IsShown() then
+        RefreshWheel()
+    elseif list and list:IsShown() then
         RefreshList()
     end
 end

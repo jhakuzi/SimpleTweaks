@@ -71,6 +71,8 @@ local function SetOption(setting, enabled)
         ST.RefreshEmoteWheelLocale()
     elseif setting == "emoteWheelHideButtonTooltip" and ST.RefreshEmoteWheelLocale then
         ST.RefreshEmoteWheelLocale()
+    elseif setting == "emoteWheelFavorites" and ST.SetEmoteWheelFavorites then
+        ST.SetEmoteWheelFavorites(enabled)
     end
     if (setting == "hunterRangeIndicator" or setting == "npcNameOnly" or setting == "showFps" or setting == "comboPoints")
         and ST.UpdatePeriodicRefresh then
@@ -867,12 +869,16 @@ local function BuildEmoteWheelSettings(page)
     local nameBox
     local suppressName
     local editButtons
+    local favoritesButton
     local function ShowWheelNames()
         if not editButtons then
             return
         end
         for index, button in ipairs(editButtons) do
             button:SetText(ST.EmoteWheelName(index))
+        end
+        if favoritesButton then
+            favoritesButton:SetText(ST.EmoteWheelName(4))
         end
     end
     local function ShowName()
@@ -884,7 +890,53 @@ local function BuildEmoteWheelSettings(page)
         suppressName = false
     end
     local refreshEditWheel
-    refreshEditWheel, editButtons = PageChoices(page, "control.emoteWheelEdit", {
+    local useFavorites = PageCheckbox(page, "control.emoteWheelFavorites", function(on)
+        SetOption("emoteWheelFavorites", on)
+        if not on and editWheel == 4 then
+            editWheel = 1
+            selectedSlot = nil
+            hidePicker()
+        end
+        ShowName()
+        if refreshEditWheel then
+            refreshEditWheel()
+        end
+        if refreshPreview then
+            refreshPreview()
+        end
+        if page.reflow then
+            page.reflow()
+        end
+    end)
+    local favoritesRow, favoritesLayout = PageRow(page, 24, 0)
+    favoritesButton = PageButton(page, favoritesRow, "emoteWheel.name.4", CHOICE, function()
+        editWheel = 4
+        selectedSlot = nil
+        hidePicker()
+        ShowName()
+        if refreshEditWheel then
+            refreshEditWheel()
+        end
+        refreshPreview()
+    end)
+    favoritesButton:SetPoint("LEFT")
+    favoritesButton:Hide()
+    favoritesLayout.arrange = function(width)
+        local on = ST.EmoteWheelFavoritesEnabled()
+        favoritesRow:SetShown(on)
+        favoritesButton:SetShown(on)
+        if editWheel == 4 and on then
+            favoritesButton:LockHighlight()
+        else
+            favoritesButton:UnlockHighlight()
+        end
+        if not on then
+            return 0
+        end
+        return FitPageButton(favoritesButton, math.min(CHOICE, width))
+    end
+    local refreshBuiltEditWheel
+    refreshBuiltEditWheel, editButtons = PageChoices(page, "control.emoteWheelEdit", {
         { 1, "emoteWheel.name.1" },
         { 2, "emoteWheel.name.2" },
         { 3, "emoteWheel.name.3" },
@@ -893,8 +945,17 @@ local function BuildEmoteWheelSettings(page)
         selectedSlot = nil
         hidePicker()
         ShowName()
+        favoritesButton:UnlockHighlight()
         refreshPreview()
     end)
+    refreshEditWheel = function()
+        refreshBuiltEditWheel()
+        if editWheel == 4 and ST.EmoteWheelFavoritesEnabled() then
+            favoritesButton:LockHighlight()
+        else
+            favoritesButton:UnlockHighlight()
+        end
+    end
 
     local nameRow, nameLayout = PageRow(page, 24)
     nameBox = CreateFrame("EditBox", "SimpleTweaksEmoteWheelName", nameRow, "InputBoxTemplate")
@@ -987,7 +1048,7 @@ local function BuildEmoteWheelSettings(page)
     local listRowHeight = 22
     local listPreviewRow, listPreviewLayout = PageRow(page, listRowHeight * 12)
     local listEditor = {}
-    for index = 1, 12 do
+    for index = 1, 20 do
         local button = CreateFrame("Button", nil, listPreviewRow)
         button:SetHeight(listRowHeight)
         button.listSlot = index
@@ -1017,12 +1078,16 @@ local function BuildEmoteWheelSettings(page)
             refreshPreview()
             OpenEmoteList(self)
         end)
+        if index > 12 then
+            button:Hide()
+        end
         listEditor[index] = button
     end
     listPreviewLayout.arrange = function()
         local listMode = CurrentStyle() == "list"
-        listPreviewRow:SetShown(listMode)
-        return listMode and listRowHeight * 12 or 0
+        local slots = listMode and ST.EmoteWheelSlotCount(editWheel) or 0
+        listPreviewRow:SetShown(slots > 0)
+        return slots * listRowHeight
     end
 
     local hintRow, hintLayout = PageRow(page, 22)
@@ -1420,7 +1485,7 @@ local function BuildEmoteWheelSettings(page)
         local tokens = ST.EmoteWheelTokens(editWheel)
         local listMode = CurrentStyle() == "list"
         previewTitle:SetText(ST.EmoteWheelName(editWheel))
-        previewNumber:SetText(tostring(editWheel))
+        previewNumber:SetText(editWheel == 4 and "1" or tostring(editWheel))
         for index, button in ipairs(previewSlots) do
             local emote = ST.EmoteByToken(tokens[index])
             ShowEmoteIcon(button, emote)
@@ -1433,17 +1498,20 @@ local function BuildEmoteWheelSettings(page)
                 end
             end
         end
+        local listSlots = listMode and ST.EmoteWheelSlotCount(editWheel) or 0
         for index, button in ipairs(listEditor) do
-            local emote = ST.EmoteByToken(tokens[index])
-            if emote then
-                ShowEmoteIcon(button, emote)
-                if button.label then
-                    button.label:SetText(ST.EmoteLabel(emote))
-                end
+            local visible = index <= listSlots
+            if button.SetShown then
+                button:SetShown(visible)
             end
-            button.chosen = listMode and index == selectedSlot or nil
+            local emote = visible and ST.EmoteByToken(tokens[index]) or nil
+            ShowEmoteIcon(button, emote)
+            if button.label then
+                button.label:SetText(emote and ST.EmoteLabel(emote) or "")
+            end
+            button.chosen = visible and index == selectedSlot or nil
             if button.highlight and button.highlight.SetShown then
-                button.highlight:SetShown(listMode and index == selectedSlot)
+                button.highlight:SetShown(visible and index == selectedSlot)
             end
         end
         if picker:IsShown() then
@@ -1459,6 +1527,7 @@ local function BuildEmoteWheelSettings(page)
         namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
         hideListIcons:SetChecked(SimpleTweaksDB.emoteWheelHideListIcons == true)
         hideButtonTooltip:SetChecked(SimpleTweaksDB.emoteWheelHideButtonTooltip == true)
+        useFavorites:SetChecked(SimpleTweaksDB.emoteWheelFavorites == true)
         showButton:SetChecked(SimpleTweaksDB.emoteWheelShowButton ~= false)
         refreshPreview()
         ShowName()

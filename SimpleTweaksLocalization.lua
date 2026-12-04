@@ -84,6 +84,7 @@ local strings = {
     ["control.emoteWheelNamesOnly"] = { "Nur den Namen anzeigen", "Show only the name" },
     ["control.emoteWheelHideListIcons"] = { "Icons ausblenden", "Hide icons" },
     ["control.emoteWheelHideButtonTooltip"] = { "Button-Tooltip ausblenden", "Hide button tooltip" },
+    ["control.emoteWheelFavorites"] = { "Favoriten verwenden", "Use favorites" },
     ["control.emoteWheelShowButton"] = { "Klick-Button anzeigen", "Show click button" },
     ["control.emoteWheelEdit"] = { "Dieses Rad", "This wheel" },
     ["control.emoteListEdit"] = { "Diese Liste", "This list" },
@@ -263,6 +264,8 @@ local strings = {
     ["disabled.emoteWheelHideListIcons"] = { "Die Emote-Liste zeigt Icons.", "The emote list shows icons." },
     ["enabled.emoteWheelHideButtonTooltip"] = { "Der Button zeigt keinen Tooltip.", "The button shows no tooltip." },
     ["disabled.emoteWheelHideButtonTooltip"] = { "Der Button zeigt den Tooltip.", "The button shows its tooltip." },
+    ["enabled.emoteWheelFavorites"] = { "Favoriten stehen an erster Stelle.", "Favorites are shown first." },
+    ["disabled.emoteWheelFavorites"] = { "Favoriten sind ausgeblendet.", "Favorites are hidden." },
     ["enabled.emoteWheelShowButton"] = { "Klick-Button angezeigt.", "Click button shown." },
     ["disabled.emoteWheelShowButton"] = { "Klick-Button ausgeblendet.", "Click button hidden." },
 
@@ -287,6 +290,7 @@ local strings = {
     ["emoteWheel.name.1"] = { "Sozial", "Social" },
     ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },
     ["emoteWheel.name.3"] = { "Haltung", "Posture" },
+    ["emoteWheel.name.4"] = { "Favoriten", "Favorites" },
 
     ["emote.WAVE"] = { "Winken", "Wave" },
     ["emote.BOW"] = { "Verbeugen", "Bow" },

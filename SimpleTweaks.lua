@@ -35,6 +35,7 @@ ST.DEFAULTS = {
     emoteWheelNamesOnly = false,
     emoteWheelHideListIcons = false,
     emoteWheelHideButtonTooltip = false,
+    emoteWheelFavorites = false,
     emoteWheelShowButton = true,
     emoteWheelStyle = "wheel",
     emoteWheelX = 340,
@@ -135,6 +136,28 @@ end
 
 function ST.GetEmoteWheelCount()
     return ST.NormalizeEmoteWheelCount(SimpleTweaksDB and SimpleTweaksDB.emoteWheelCount)
+end
+
+function ST.EmoteWheelFavoritesEnabled()
+    return SimpleTweaksDB and SimpleTweaksDB.emoteWheelFavorites == true or false
+end
+
+function ST.EmoteWheelSlotCount(wheelIndex)
+    if tonumber(wheelIndex) == 4 then
+        return 20
+    end
+    return 12
+end
+
+function ST.EmotePageWheel(pageIndex)
+    pageIndex = math.floor(tonumber(pageIndex) or 1)
+    if ST.EmoteWheelFavoritesEnabled() then
+        if pageIndex <= 1 then
+            return 4
+        end
+        return pageIndex - 1
+    end
+    return pageIndex
 end
 
 local EMOTE_SLOT_COUNT = 12
@@ -245,12 +268,19 @@ function ST.EmoteSlotAngle(index)
     return math.pi / 2 - (index - 0.5) * (2 * math.pi / EMOTE_SLOT_COUNT)
 end
 
+local function EmoteWheelIndex(wheelIndex)
+    wheelIndex = tonumber(wheelIndex)
+    if wheelIndex == 1 or wheelIndex == 2 or wheelIndex == 3 or wheelIndex == 4 then
+        return wheelIndex
+    end
+end
+
 function ST.EmoteWheelTokens(wheelIndex)
     local defaults = ST.EMOTE_WHEELS[wheelIndex]
     local saved = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout
     saved = type(saved) == "table" and saved[wheelIndex] or nil
     local tokens = {}
-    for index = 1, EMOTE_SLOT_COUNT do
+    for index = 1, ST.EmoteWheelSlotCount(wheelIndex) do
         local token = type(saved) == "table" and saved[index] or nil
         if type(token) ~= "string" or not ST.EmoteByToken(token) then
             local emote = defaults and defaults.emotes[index]
@@ -277,12 +307,9 @@ local function StoreEmoteWheelTokens(wheelIndex, tokens)
 end
 
 local function ValidEmoteWheel(wheelIndex, slot)
-    wheelIndex = tonumber(wheelIndex)
+    wheelIndex = EmoteWheelIndex(wheelIndex)
     slot = tonumber(slot)
-    if wheelIndex ~= 1 and wheelIndex ~= 2 and wheelIndex ~= 3 then
-        return nil
-    end
-    if not slot or slot < 1 or slot > EMOTE_SLOT_COUNT then
+    if not wheelIndex or not slot or slot < 1 or slot > ST.EmoteWheelSlotCount(wheelIndex) then
         return nil
     end
     return wheelIndex, slot
@@ -320,12 +347,18 @@ function ST.EmoteWheelName(wheelIndex)
         end
     end
     local wheelData = ST.EMOTE_WHEELS[wheelIndex]
-    return wheelData and ST.GetUIString(wheelData.name) or ""
+    if wheelData then
+        return ST.GetUIString(wheelData.name)
+    end
+    if wheelIndex == 4 then
+        return ST.GetUIString("emoteWheel.name.4")
+    end
+    return ""
 end
 
 function ST.SetEmoteWheelName(wheelIndex, name)
-    wheelIndex = tonumber(wheelIndex)
-    if (wheelIndex ~= 1 and wheelIndex ~= 2 and wheelIndex ~= 3) or not SimpleTweaksDB then
+    wheelIndex = EmoteWheelIndex(wheelIndex)
+    if not wheelIndex or not SimpleTweaksDB then
         return
     end
     local names = SimpleTweaksDB.emoteWheelNames
@@ -338,7 +371,8 @@ function ST.SetEmoteWheelName(wheelIndex, name)
         name = name:sub(1, 24)
     end
     local wheelData = ST.EMOTE_WHEELS[wheelIndex]
-    if name == "" or (wheelData and name == ST.GetUIString(wheelData.name)) then
+    local defaultName = wheelData and ST.GetUIString(wheelData.name) or (wheelIndex == 4 and ST.GetUIString("emoteWheel.name.4") or "")
+    if name == "" or name == defaultName then
         names[wheelIndex] = nil
     else
         names[wheelIndex] = name
@@ -351,7 +385,7 @@ end
 function ST.ResetEmoteWheelLayout(wheelIndex)
     wheelIndex = tonumber(wheelIndex)
     local layout = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout
-    if type(layout) ~= "table" or (wheelIndex ~= 1 and wheelIndex ~= 2 and wheelIndex ~= 3) then
+    if type(layout) ~= "table" or not EmoteWheelIndex(wheelIndex) then
         return
     end
     layout[wheelIndex] = nil
