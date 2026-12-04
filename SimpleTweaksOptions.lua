@@ -906,9 +906,15 @@ local function BuildEmoteWheelSettings(page)
         local height = placeName(width, column)
         local available = column > 0 and (width - column) or width
         local span = math.min(FIELD, ChoiceSpan(available))
-        local point = nameBox.point
-        nameBox:SetPoint(point[1], (point[2] or 0) + INPUT_BORDER, point[3] or 0)
         nameBox:SetWidth(math.max(1, span - INPUT_BORDER))
+        nameBox:ClearAllPoints()
+        if column > 0 then
+            nameBox:SetPoint("LEFT", column + INPUT_BORDER, 0)
+        else
+            local label = PageLabel("control.emoteWheelName")
+            local labelHeight = label and WrapText(label, width) or 0
+            nameBox:SetPoint("TOPLEFT", INPUT_BORDER, -labelHeight - 6)
+        end
         return height
     end
 
@@ -1375,6 +1381,8 @@ local function BuildOptionsContent(window)
         back:Show()
         page.frame:Show()
         page.reflow = function() RenderPage(viewOffset) end
+        viewOffset = 0
+        scroll:SetVerticalScroll(0)
         RenderPage(0)
         page.enter()
     end
