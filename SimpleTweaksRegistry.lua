@@ -29,6 +29,7 @@ ST.TweakRegistry = {
         Tweak("fiveSec", "combat", "fiveSec"),
         Tweak("farmHud", "world", "farmHud"),
         Tweak("instantLoot", "world", "loot"),
+        Tweak("emoteWheel", "world", "emoteWheel"),
         Tweak("hideInterfaceScreenshot", "screenshot", "screenshot"),
         Tweak("suppressAddonToasts", "interface"),
         Tweak("questTrackerOutline", "interface"),

@@ -30,7 +30,7 @@ The search field uses `SearchBoxTemplate` and preserves its native clear button.
 
 ## Integrated settings pages
 
-The swing timer, five-second rule, FarmHUD, instant loot, and screenshots each have a settings page. A row’s settings button replaces the list in the right pane with that page. The sidebar stays visible, and the pane heading and native **Zurück** button stay fixed above the same scroll frame. The page starts at the top.
+The swing timer, five-second rule, FarmHUD, instant loot, screenshots, and emote wheel each have a settings page. A row’s settings button replaces the list in the right pane with that page. The sidebar stays visible, and the pane heading and native **Zurück** button stay fixed above the same scroll frame. The page starts at the top.
 
 **Zurück** returns to the selected category with the exact search text and the previous scroll offset, clamped to the current scroll range. Clicking a sidebar category from a page clears the search and opens the chosen category at the top. Closing the window returns it to its previous list state for the next open.
 
@@ -39,6 +39,8 @@ Pages are built on first use and reused. On resize or language change, the layou
 All six timer swatches use the native color picker. The addon prefers `SetupColorPickerAndShow` and direct alpha when available. It uses `SetColorRGB` and the inverse opacity slider on older clients. While the picker is open, changes update the preview and the existing RGBA fields. Cancel restores the exact opening color and alpha. The picker is raised above settings when opened, and leaving a page dismisses it only if the page still owns the active callbacks.
 
 The screenshot page has separate sections for the shortcut, image quality, and Forever Vistas. The ten latest captures appear below the Forever Vistas controls in the same scrolling page. Selecting a capture places its location code in the inline copy field; the successful-capture code utility remains available as a small standalone window.
+
+The emote wheel page only chooses how many of the three fixed wheels stay available: one, two, or three. It can also put the round trigger back at its default position. The trigger, hub, and twelve slots use client minimap-ring, quickslot, spellbook-arrow, tooltip, and font objects. The mouse wheel switches wheels. There is no theme, icon, or custom-emote editor.
 
 ### Architecture
 

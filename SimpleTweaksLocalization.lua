@@ -25,6 +25,7 @@ local strings = {
     ["slash.showFps"] = { "FPS-Anzeige: %s. /tweaks fps an|aus", "FPS display: %s. /tweaks fps on|off" },
     ["slash.comboPoints"] = { "Combo-Punkte: %s. /tweaks combo an|aus", "Combo points: %s. /tweaks combo on|off" },
     ["slash.fiveSec"] = { "5-Sekunden-Regel: %s. /tweaks regel an|aus", "Five-second rule: %s. /tweaks fsr on|off" },
+    ["slash.emoteWheel"] = { "Emote-Rad: %s. /tweaks emote an|aus", "Emote wheel: %s. /tweaks emote on|off" },
     ["slash.usageKarte"] = { "Verwendung: /tweaks karte an|aus", "Usage: /tweaks karte an|aus" },
     ["slash.usageMakros"] = { "Verwendung: /tweaks makros an|aus", "Usage: /tweaks makros an|aus" },
 
@@ -40,6 +41,7 @@ local strings = {
     ["section.binding"] = { "Tastenbelegung", "Key binding" },
     ["section.quality"] = { "Bildqualität", "Image quality" },
     ["section.vistas"] = { "Forever Vistas", "Forever Vistas" },
+    ["section.emoteWheel"] = { "Räder", "Wheels" },
 
     ["control.size"] = { "Größe", "Size" },
     ["control.direction"] = { "Füllrichtung", "Fill direction" },
@@ -64,6 +66,11 @@ local strings = {
     ["control.medium"] = { "Mittel", "Medium" },
     ["control.large"] = { "Groß", "Large" },
     ["control.lootReceipt"] = { "Lootfenster anzeigen", "Show loot receipt" },
+    ["control.emoteWheels"] = { "Anzahl Räder", "Number of wheels" },
+    ["control.emoteWheel1"] = { "1 Rad", "1 wheel" },
+    ["control.emoteWheel2"] = { "2 Räder", "2 wheels" },
+    ["control.emoteWheel3"] = { "3 Räder", "3 wheels" },
+    ["control.emoteWheelReset"] = { "Position zurücksetzen", "Reset position" },
     ["control.capture"] = { "Forever Vistas Capture aktivieren", "Enable Forever Vistas Capture" },
     ["control.optimize"] = { "Screenshot-Qualität optimieren", "Optimize screenshot quality" },
     ["control.revert"] = { "Originale Einstellungen wiederherstellen", "Restore original settings" },
@@ -76,6 +83,7 @@ local strings = {
     ["binding.listening"] = { "Taste drücken oder mit Esc abbrechen", "Press a key or Esc to cancel" },
     ["binding.screenshot"] = { "Screenshot mit SimpleTweaks", "Take screenshot with SimpleTweaks" },
     ["binding.farmHud"] = { "FarmHUD-Projektion umschalten", "Toggle FarmHUD projection" },
+    ["binding.emoteWheel"] = { "Emote-Rad umschalten", "Toggle emote wheel" },
 
     ["farmHud.show"] = { "FarmHUD anzeigen", "Show FarmHUD" },
     ["farmHud.reset"] = { "Minimap zurücksetzen", "Restore the minimap" },
@@ -165,6 +173,7 @@ local strings = {
     ["tweak.hideInterfaceScreenshot"] = { "Interface ausblenden bei Screenshot", "Hide the interface for screenshots" },
     ["tweak.suppressAddonToasts"] = { "Addon Toasts unterdrücken", "Suppress addon notifications" },
     ["tweak.questTrackerOutline"] = { "Schwarze Kontur für Questtexte", "Outline quest text in black" },
+    ["tweak.emoteWheel"] = { "Emote-Rad", "Emote wheel" },
 
     ["description.disableMapFade"] = { "Die geöffnete Weltkarte bleibt auch beim Laufen sichtbar.", "Keep the open world map visible while you run." },
     ["description.hideMacroNames"] = { "Entfernt die Schrift auf Makrosymbolen der Blizzard-Leisten.", "Remove the text on macro icons in Blizzard action bars." },
@@ -180,6 +189,10 @@ local strings = {
     ["description.hideInterfaceScreenshot"] = { "Verbirgt die Oberfläche bei Aufnahmen mit der SimpleTweaks-Taste.", "Hide the interface when using the SimpleTweaks screenshot binding." },
     ["description.suppressAddonToasts"] = { "Blendet beim Einloggen oder Neuladen Chatmeldungen anderer Addons aus.", "Hide chat messages from other addons during login or reload." },
     ["description.questTrackerOutline"] = { "Umrandet Schrift im Questverfolger für bessere Lesbarkeit.", "Add a dark outline to text in the quest tracker." },
+    ["description.emoteWheel"] = {
+        "Drei feste Räder mit je zwölf Emotes. Das Mausrad wechselt. Einstellungen behalten 1, 2 oder 3 Räder.",
+        "Three fixed wheels of twelve emotes. The mouse wheel switches them. Settings keep 1, 2, or 3 wheels.",
+    },
 
     ["enabled.disableMapFade"] = { "Karten-Ausblenden deaktiviert.", "Map fading disabled." },
     ["disabled.disableMapFade"] = { "Karten-Ausblenden wiederhergestellt.", "Map fading restored." },
@@ -222,6 +235,55 @@ local strings = {
         "Addon notifications will be suppressed next time you log in or reload.",
     },
     ["disabled.suppressAddonToasts"] = { "Addon-Meldungen beim Einloggen werden angezeigt.", "Addon notifications will be shown on login." },
+    ["enabled.emoteWheel"] = { "Emote-Rad aktiviert.", "Emote wheel enabled." },
+    ["disabled.emoteWheel"] = { "Emote-Rad deaktiviert.", "Emote wheel disabled." },
+
+    ["emoteWheel.triggerTitle"] = { "Emote-Rad", "Emote wheel" },
+    ["emoteWheel.open"] = { "Linksklick: öffnen oder schließen", "Left-click: open or close" },
+    ["emoteWheel.scroll"] = { "Mausrad: zwischen den Rädern wechseln", "Mouse wheel: switch wheels" },
+    ["emoteWheel.drag"] = { "Rechtsklick ziehen: verschieben", "Right-click and drag to move." },
+    ["emoteWheel.current"] = { "Aktuelles Rad: %s", "Current wheel: %s" },
+    ["emoteWheel.pageCount"] = { "%d / %d", "%d / %d" },
+    ["emoteWheel.name.1"] = { "Sozial", "Social" },
+    ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },
+    ["emoteWheel.name.3"] = { "Haltung", "Posture" },
+
+    ["emote.WAVE"] = { "Winken", "Wave" },
+    ["emote.BOW"] = { "Verbeugen", "Bow" },
+    ["emote.SALUTE"] = { "Salutieren", "Salute" },
+    ["emote.CHEER"] = { "Jubeln", "Cheer" },
+    ["emote.THANK"] = { "Danken", "Thank" },
+    ["emote.WELCOME"] = { "Willkommen", "Welcome" },
+    ["emote.HELLO"] = { "Hallo", "Hello" },
+    ["emote.BYE"] = { "Tschüss", "Bye" },
+    ["emote.FLIRT"] = { "Flirten", "Flirt" },
+    ["emote.KISS"] = { "Küssen", "Kiss" },
+    ["emote.HUG"] = { "Umarmen", "Hug" },
+    ["emote.DANCE"] = { "Tanzen", "Dance" },
+    ["emote.LAUGH"] = { "Lachen", "Laugh" },
+    ["emote.ROFL"] = { "Wälzen", "Rofl" },
+    ["emote.CRY"] = { "Weinen", "Cry" },
+    ["emote.RUDE"] = { "Unhöflich", "Rude" },
+    ["emote.ROAR"] = { "Brüllen", "Roar" },
+    ["emote.THREATEN"] = { "Drohen", "Threaten" },
+    ["emote.FLEX"] = { "Muskeln", "Flex" },
+    ["emote.VICTORY"] = { "Sieg", "Victory" },
+    ["emote.POINT"] = { "Zeigen", "Point" },
+    ["emote.SHRUG"] = { "Schultern", "Shrug" },
+    ["emote.NOD"] = { "Nicken", "Nod" },
+    ["emote.NO"] = { "Nein", "No" },
+    ["emote.SIT"] = { "Sitzen", "Sit" },
+    ["emote.KNEEL"] = { "Knien", "Kneel" },
+    ["emote.SLEEP"] = { "Schlafen", "Sleep" },
+    ["emote.DRINK"] = { "Trinken", "Drink" },
+    ["emote.EAT"] = { "Essen", "Eat" },
+    ["emote.YAWN"] = { "Gähnen", "Yawn" },
+    ["emote.PRAY"] = { "Beten", "Pray" },
+    ["emote.TRAIN"] = { "Zug", "Train" },
+    ["emote.CHARGE"] = { "Sturm", "Charge" },
+    ["emote.APPLAUD"] = { "Klatschen", "Applaud" },
+    ["emote.SURRENDER"] = { "Ergeben", "Surrender" },
+    ["emote.WHISTLE"] = { "Pfeifen", "Whistle" },
 }
 
 function ST.GetUIString(key, fallback)
@@ -235,6 +297,7 @@ end
 local function RefreshBindingLabels()
     BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT = ST.GetUIString("binding.screenshot")
     BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD = ST.GetUIString("binding.farmHud")
+    BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL = ST.GetUIString("binding.emoteWheel")
 end
 BINDING_HEADER_SIMPLETWEAKS = "SimpleTweaks"
 RefreshBindingLabels()
@@ -251,6 +314,7 @@ function ST.SetUILocale(requested)
         if ST.RefreshFarmHudLocale then ST.RefreshFarmHudLocale() end
         if ST.RefreshLootLocale then ST.RefreshLootLocale() end
         if ST.RefreshVistaLocale then ST.RefreshVistaLocale() end
+        if ST.RefreshEmoteWheelLocale then ST.RefreshEmoteWheelLocale() end
     end
     return locale
 end

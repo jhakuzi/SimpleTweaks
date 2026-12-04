@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 - 2026-12-04
+
+### Features
+
+- Added an emote wheel with three fixed wheels of twelve emotes. The mouse wheel or the hub arrows switch wheels. Settings keep the first wheel, the first two, or all three, and can reset the trigger position.
+- The trigger, hub, and slots use the client minimap ring, quickslot border, spellbook arrows, tooltips, and game fonts.
+
+### Verification
+
+- Added Lua regression coverage for wheel count, mouse-wheel paging, emote activation, dragging, locale, and Escape.
+
 ## 1.3.3 - 2026-12-02
 
 ### Features

@@ -61,6 +61,8 @@ local function SetOption(setting, enabled)
         ST.SetLootReceiptEnabled(enabled)
     elseif setting == "questTrackerOutline" then
         ST.SetQuestTrackerOutline(enabled)
+    elseif setting == "emoteWheel" and ST.SetEmoteWheelEnabled then
+        ST.SetEmoteWheelEnabled(enabled)
     end
     local messageKey = (enabled and "enabled." or "disabled.") .. setting
     Print(L(messageKey, L("optionChanged")))
@@ -763,6 +765,32 @@ local function BuildLootSettings(page)
     page.enter = function() receipt:SetChecked(SimpleTweaksDB.lootReceiptEnabled) end
 end
 
+local function BuildEmoteWheelSettings(page)
+    PageSection(page, "section.emoteWheel")
+    local refreshCount = PageChoices(page, "control.emoteWheels", {
+        { 1, "control.emoteWheel1" },
+        { 2, "control.emoteWheel2" },
+        { 3, "control.emoteWheel3" },
+    }, 78, ST.GetEmoteWheelCount, function(count)
+        if ST.SetEmoteWheelCount then
+            ST.SetEmoteWheelCount(count)
+        else
+            SimpleTweaksDB.emoteWheelCount = ST.NormalizeEmoteWheelCount(count)
+        end
+    end)
+    local resetRow, resetLayout = PageRow(page, 24, 8)
+    local reset = PageButton(page, resetRow, "control.emoteWheelReset", 220, function()
+        if ST.ResetEmoteWheelPosition then
+            ST.ResetEmoteWheelPosition()
+        end
+    end)
+    reset:SetPoint("LEFT")
+    resetLayout.arrange = function(width)
+        return FitPageButton(reset, math.min(220, width))
+    end
+    page.enter = refreshCount
+end
+
 local PAGE_BUILDERS = {
     hunterRange = BuildHunterRangeSettings,
     swing = function(page) BuildTimerSettings(page, "swingTimer", SimpleTweaksSwing) end,
@@ -770,6 +798,7 @@ local PAGE_BUILDERS = {
     farmHud = BuildFarmHudSettings,
     loot = BuildLootSettings,
     screenshot = BuildScreenshotSettings,
+    emoteWheel = BuildEmoteWheelSettings,
 }
 
 local function FoldSearch(text)
@@ -1188,6 +1217,14 @@ local function HandleSlashCommand(message)
             SetOption("fiveSec", false)
         else
             PrintSlashStatus("fiveSec")
+        end
+    elseif feature == "emote" or feature == "rad" then
+        if value == "on" or value == "an" then
+            SetOption("emoteWheel", true)
+        elseif value == "off" or value == "aus" then
+            SetOption("emoteWheel", false)
+        else
+            PrintSlashStatus("emoteWheel")
         end
     elseif feature == "karte" or feature == "makros" or feature == "fenster" or feature == "optionen" then
         if feature == "karte" then

@@ -584,12 +584,13 @@ assert(dropdown.choices[1].isSelected("deDE") and not dropdown.choices[2].isSele
 local expectedKeys = {
     "disableMapFade", "hideMacroNames", "hunterRangeIndicator", "hideStanceBar",
     "npcNameOnly", "showFps", "comboPoints", "swingTimer", "fiveSec", "farmHud",
-    "instantLoot", "hideInterfaceScreenshot", "suppressAddonToasts", "questTrackerOutline",
+    "instantLoot", "emoteWheel", "hideInterfaceScreenshot", "suppressAddonToasts", "questTrackerOutline",
 }
 local pageTitles = {
     swing = "Schwungtimer", fiveSec = "5-Sekunden-Regel", farmHud = "FarmHUD",
     hunterRange = "Jäger Reichweitenindikator",
     loot = "Sofort plündern", screenshot = "Screenshots und Forever Vistas",
+    emoteWheel = "Emote-Rad",
 }
 local categories = {}
 for _, category in ipairs(ST.TweakRegistry.categories) do
@@ -666,7 +667,7 @@ AssertVisible({ "hunterRangeIndicator", "comboPoints", "swingTimer", "fiveSec" }
 search:SetText("mana")
 nav[4]:Click()
 assert(search:GetText() == "" and nav[4].selected and Region(pane, "Welt & Komfort"):IsShown())
-AssertVisible({ "disableMapFade", "farmHud", "instantLoot" })
+AssertVisible({ "disableMapFade", "farmHud", "instantLoot", "emoteWheel" })
 nav[5]:Click()
 AssertVisible({ "hideInterfaceScreenshot" })
 nav[1]:Click()
@@ -1022,6 +1023,35 @@ assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen deaktiv
 farmMasterCheck:Click()
 assert(messages[#messages]:find("FarmHUD-Projektion in den Einstellungen aktiviert.", 1, true))
 
+local emotePage = EnterPage("emoteWheel", "Emote-Rad")
+PageRow(emotePage, "Räder")
+assert(PageControl(emotePage, "3 Räder").selected)
+assert(not PageControl(emotePage, "1 Rad").selected and not PageControl(emotePage, "2 Räder").selected)
+PageControl(emotePage, "1 Rad"):Click()
+assert(SimpleTweaksDB.emoteWheelCount == 1 and PageControl(emotePage, "1 Rad").selected)
+assert(not PageControl(emotePage, "3 Räder").selected)
+PageControl(emotePage, "2 Räder"):Click()
+assert(SimpleTweaksDB.emoteWheelCount == 2 and PageControl(emotePage, "2 Räder").selected)
+PageControl(emotePage, "Position zurücksetzen"):Click()
+dropdown.choices[2].select("enUS")
+PageRow(emotePage, "Wheels")
+PageRow(emotePage, "Number of wheels")
+for _, label in ipairs({ "1 wheel", "2 wheels", "3 wheels", "Reset position" }) do
+    PageControl(emotePage, label)
+end
+assert(PageControl(emotePage, "2 wheels").selected)
+PageControl(emotePage, "3 wheels"):Click()
+assert(SimpleTweaksDB.emoteWheelCount == 3 and PageControl(emotePage, "3 wheels").selected)
+dropdown.choices[1].select("deDE")
+local emoteCheck = ST.optionChecks.emoteWheel
+local emoteEnabled = SimpleTweaksDB.emoteWheel
+emoteCheck:Click()
+assert(SimpleTweaksDB.emoteWheel == not emoteEnabled)
+assert(messages[#messages]:find(emoteEnabled and "Emote-Rad deaktiviert." or "Emote-Rad aktiviert.", 1, true))
+emoteCheck:Click()
+assert(SimpleTweaksDB.emoteWheel == emoteEnabled)
+back:Click()
+
 local loot = EnterPage("instantLoot", "Sofort plündern")
 PageRow(loot, "Beuteanzeige")
 PageControl(loot, "Lootfenster anzeigen"):Click()
@@ -1150,7 +1180,7 @@ assert(nav[4].selected and nav[4]:GetText() == "World & convenience")
 assert(Region(list, "Combat"):IsShown())
 search.clearButton:Click()
 assert(Region(pane, "World & convenience"):IsShown())
-AssertVisible({ "disableMapFade", "farmHud", "instantLoot" })
+AssertVisible({ "disableMapFade", "farmHud", "instantLoot", "emoteWheel" })
 assert(pageButtons[ST.optionChecks.swingTimer.owner].text == "Settings")
 assert(ST.optionChecks.swingTimer.Text.text == "Swing timer")
 for _, entry in ipairs(entries) do
@@ -1415,8 +1445,10 @@ do
 
     ExpectMessage("map", "Karte nicht ausblenden: an. /tweaks karte an|aus")
     ExpectMessage("makros off", "Verwendung: /tweaks makros an|aus")
+    ExpectMessage("emote", "Emote-Rad: an. /tweaks emote an|aus")
     assert(BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT == "Screenshot mit SimpleTweaks")
     assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD == "FarmHUD-Projektion umschalten")
+    assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Emote-Rad umschalten")
 
     assert(loadfile("SimpleTweaksScreenshot.lua"))()
     SimpleTweaksDB.screenshotQualityBackup = nil
@@ -1493,10 +1525,13 @@ do
     ExpectMessage("map", "Keep the map visible: on. /tweaks map on|off")
     ExpectMessage("karte off", "Usage: /tweaks karte an|aus")
     ExpectMessage("fsr", "/tweaks fsr on|off")
+    ExpectMessage("rad aus", "Emote wheel disabled.")
+    assert(not SimpleTweaksDB.emoteWheel and not ST.optionChecks.emoteWheel:GetChecked())
     assert(not ST.RevertScreenshotQuality())
     assert(messages[#messages]:find("There are no original screenshot settings to restore.", 1, true))
     assert(BINDING_NAME_SIMPLETWEAKS_CLEAN_SCREENSHOT == "Take screenshot with SimpleTweaks")
     assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_FARMHUD == "Toggle FarmHUD projection")
+    assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Toggle emote wheel")
     SimpleTweaksDB.suppressAddonToasts = false
     assert(loadfile("SimpleTweaksEvents.lua"))()
     LoadSavedVariables(frames[#frames])

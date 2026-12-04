@@ -83,6 +83,9 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ACTIONBAR_SLOT_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_VEHICLE_ACTIONBAR" or event == "UPDATE_OVERRIDE_ACTIONBAR" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" or event == "UPDATE_SHAPESHIFT_FORMS" then
         if event == "PLAYER_ENTERING_WORLD" then
             ST.UpdateFarmHud()
+            if ST.UpdateEmoteWheelButton then
+                ST.UpdateEmoteWheelButton()
+            end
         end
         ST.RefreshMacroNames()
         ST.UpdateStanceBar()
@@ -133,6 +136,9 @@ frame:SetScript("OnEvent", function(_, event, loadedAddon, arg2)
             notCheckable = true,
             func = ST.OpenOptions,
         })
+    end
+    if ST.UpdateEmoteWheelButton then
+        ST.UpdateEmoteWheelButton()
     end
     if not SimpleTweaksDB.suppressAddonToasts then
         ST.Print(ST.GetUIString("loaded"))

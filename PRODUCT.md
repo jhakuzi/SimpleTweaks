@@ -15,4 +15,4 @@ WoW Forever players use SimpleTweaks to adjust individual parts of the existing 
 - The settings overhaul preserves gameplay behavior, callbacks, keybindings, slash commands, and existing saved data.
 - Blizzard supplies the settings interface's templates, textures, fonts, and control behavior.
 - German is the default language for the settings interface. English is optional for localized text.
-- The main window contains settings pages for both timers, FarmHUD, instant loot, and screenshots. The Vista history and copy utilities remain separate.
+- The main window contains settings pages for both timers, FarmHUD, instant loot, screenshots, and the emote wheel. The Vista history and copy utilities remain separate.

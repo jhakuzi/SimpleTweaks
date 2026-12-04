@@ -5,4 +5,7 @@
     <Binding name="SIMPLETWEAKS_TOGGLE_FARMHUD" category="BINDING_HEADER_SIMPLETWEAKS">
         SimpleTweaks.ToggleFarmHud();
     </Binding>
+    <Binding name="SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL" category="BINDING_HEADER_SIMPLETWEAKS">
+        SimpleTweaks.ToggleEmoteWheel();
+    </Binding>
 </Bindings>

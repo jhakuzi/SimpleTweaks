@@ -30,6 +30,10 @@ ST.DEFAULTS = {
     fvCaptureEnabled = false,
     suppressAddonToasts = false,
     questTrackerOutline = false,
+    emoteWheel = false,
+    emoteWheelCount = 3,
+    emoteWheelX = 340,
+    emoteWheelY = 40,
     swingTimer = false,
     swingTimerAnchorPlayer = false,
     swingTimerFontSize = 18,
@@ -95,6 +99,18 @@ function ST.GetRangeIndicatorPosition()
         return position
     end
     return ST.DEFAULTS.hunterRangeIndicatorPosition
+end
+
+function ST.NormalizeEmoteWheelCount(value)
+    local count = tonumber(value)
+    if count == 1 or count == 2 or count == 3 then
+        return count
+    end
+    return 3
+end
+
+function ST.GetEmoteWheelCount()
+    return ST.NormalizeEmoteWheelCount(SimpleTweaksDB and SimpleTweaksDB.emoteWheelCount)
 end
 
 function ST.NamePlateFor(unit)

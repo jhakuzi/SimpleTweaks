@@ -1,0 +1,279 @@
+local Widget = {}
+local frames = {}
+
+local function NewWidget(parent)
+    local widget = setmetatable({
+        shown = true, width = 0, height = 0, strata = "MEDIUM", level = 1,
+        mouseClick = true, mouseMotion = true, mouseWheel = false,
+        children = {}, points = {}, scripts = {}, hooks = {}, fontStrings = {},
+        scale = 1,
+    }, { __index = Widget })
+    if parent then
+        parent.children[#parent.children + 1] = widget
+        widget.owner = parent
+    end
+    frames[#frames + 1] = widget
+    return widget
+end
+
+function Widget:SetScript(key, script) self.scripts[key] = script end
+function Widget:HookScript(key, script)
+    self.hooks[key] = self.hooks[key] or {}
+    self.hooks[key][#self.hooks[key] + 1] = script
+end
+function Widget:Fire(key, ...)
+    if self.scripts[key] then self.scripts[key](self, ...) end
+    local hooks = self.hooks[key]
+    if hooks then
+        for _, hook in ipairs(hooks) do hook(self, ...) end
+    end
+end
+function Widget:Show()
+    if self.shown then return end
+    self.shown = true
+    self:Fire("OnShow")
+end
+function Widget:Hide()
+    if not self.shown then return end
+    self.shown = false
+    self:Fire("OnHide")
+end
+function Widget:IsShown() return self.shown end
+function Widget:SetShown(shown) if shown then self:Show() else self:Hide() end end
+function Widget:SetSize(width, height) self.width, self.height = width, height end
+function Widget:SetWidth(width) self.width = width end
+function Widget:SetHeight(height) self.height = height end
+function Widget:GetSize() return self.width, self.height end
+function Widget:GetWidth() return self.width end
+function Widget:GetHeight() return self.height end
+function Widget:SetPoint(...) self.points = { { ... } } end
+function Widget:GetPoint(index) return unpack(self.points[index or 1]) end
+function Widget:ClearAllPoints() self.points = {} end
+function Widget:SetAllPoints(relative) self:SetPoint("ALL", relative) end
+function Widget:SetFrameStrata(strata) self.strata = strata end
+function Widget:GetFrameStrata() return self.strata end
+function Widget:SetFrameLevel(level) self.level = level end
+function Widget:GetFrameLevel() return self.level end
+function Widget:SetClampedToScreen(on) self.clamped = on end
+function Widget:EnableMouse(on) self.mouseClick, self.mouseMotion = on, on end
+function Widget:EnableMouseWheel(on) self.mouseWheel = on end
+function Widget:SetMouseClickEnabled(on) self.mouseClick = on end
+function Widget:SetMouseMotionEnabled(on) self.mouseMotion = on end
+function Widget:EnableKeyboard(on) self.keyboard = on end
+function Widget:SetPropagateKeyboardInput(on) self.propagate = on end
+function Widget:RegisterForClicks(...) self.clicks = { ... } end
+function Widget:RegisterForDrag(...) self.drags = { ... } end
+function Widget:SetHighlightTexture(path) self.highlight = path end
+function Widget:SetPushedTexture(path) self.pushed = path end
+function Widget:SetNormalTexture(path) self.normal = path end
+function Widget:SetDisabledTexture(path) self.disabled = path end
+function Widget:SetText(value) self.text = value end
+function Widget:GetText() return self.text end
+function Widget:SetJustifyH(value) self.justifyH = value end
+function Widget:GetEffectiveScale() return self.scale end
+function Widget:GetCenter()
+    local point = self.points[1]
+    if point and point[2] and point[2].GetCenter and point[1] == "CENTER" then
+        local x, y = point[2]:GetCenter()
+        return x + (point[4] or 0), y + (point[5] or 0)
+    end
+    return 0, 0
+end
+function Widget:CreateTexture()
+    local texture = NewWidget(self)
+    self.lastTexture = texture
+    return texture
+end
+function Widget:CreateFontString(_, _, font)
+    local fontString = NewWidget(self)
+    fontString.font = font
+    self.fontStrings[#self.fontStrings + 1] = fontString
+    return fontString
+end
+function Widget:CreateMaskTexture() return NewWidget(self) end
+function Widget:AddMaskTexture(mask) self.mask = mask end
+function Widget:SetAtlas(atlas) self.atlas = atlas end
+function Widget:SetTexture(path)
+    self.texture = path
+    if path == "Interface\\Icons\\Ability_Rogue_Sprint" then return false end
+    return true
+end
+function Widget:SetVertexColor() end
+function Widget:SetAlpha() end
+function Widget:SetIgnoreParentAlpha() end
+
+function CreateFrame(kind, name, parent)
+    assert(kind == "Frame" or kind == "Button", kind)
+    local frame = NewWidget(parent)
+    frame.kind = kind
+    frame.name = name
+    if name then _G[name] = frame end
+    return frame
+end
+
+UIParent = NewWidget()
+UIParent.scale = 1
+function UIParent:GetCenter() return 500, 300 end
+
+local tooltip = { lines = {} }
+function tooltip:SetOwner(owner) self.owner = owner end
+function tooltip:IsOwned(owner) return self.owner == owner end
+function tooltip:SetText(text) self.lines = { text } end
+function tooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+function tooltip:Show() self.shown = true end
+function tooltip:Hide() self.shown, self.owner, self.lines = false, nil, {} end
+GameTooltip = tooltip
+
+local emotes = {}
+function DoEmote(token)
+    if token == "CRY" then error("blocked") end
+    if token == "RUDE" then return false end
+    emotes[#emotes + 1] = token
+    return true
+end
+
+local cursorX, cursorY = 0, 0
+function GetCursorPosition() return cursorX, cursorY end
+
+assert(loadfile("SimpleTweaks.lua"))("SimpleTweaks")
+assert(loadfile("SimpleTweaksLocalization.lua"))()
+assert(loadfile("SimpleTweaksUI.lua"))()
+assert(loadfile("SimpleTweaksEmoteWheel.lua"))()
+
+local ST = SimpleTweaks
+SimpleTweaksDB = {}
+for key, value in pairs(ST.DEFAULTS) do
+    SimpleTweaksDB[key] = value
+end
+
+local seen = {}
+assert(#ST.EMOTE_WHEELS == 3)
+for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
+    assert(#wheelData.emotes == 12)
+    assert(ST.GetUIString(wheelData.name) ~= wheelData.name)
+    for _, emote in ipairs(wheelData.emotes) do
+        assert(not seen[emote.token], emote.token)
+        seen[emote.token] = true
+        local label = ST.GetUIString("emote." .. emote.token)
+        assert(label ~= "emote." .. emote.token and label ~= "")
+    end
+end
+
+assert(ST.NormalizeEmoteWheelCount(nil) == 3)
+assert(ST.NormalizeEmoteWheelCount(0) == 3 and ST.NormalizeEmoteWheelCount(4) == 3)
+assert(ST.NormalizeEmoteWheelCount("2") == 2 and ST.GetEmoteWheelCount() == 3)
+assert(ST.StepEmoteWheel(1, -1, 3) == 2)
+assert(ST.StepEmoteWheel(2, 1, 3) == 1)
+assert(ST.StepEmoteWheel(1, 1, 3) == 3)
+assert(ST.StepEmoteWheel(1, -1, 1) == 1)
+assert(ST.StepEmoteWheel(5, 0, 2) == 1)
+assert(ST.PerformEmote("WAVE") and emotes[#emotes] == "WAVE")
+assert(not ST.PerformEmote("RUDE") and not ST.PerformEmote("CRY") and not ST.PerformEmote(""))
+
+ST.UpdateEmoteWheelButton()
+assert(SimpleTweaksEmoteWheelButton == nil and SimpleTweaksEmoteWheel == nil)
+ST.ToggleEmoteWheel()
+assert(SimpleTweaksEmoteWheel == nil, "a disabled wheel stays closed")
+
+SimpleTweaksDB.emoteWheel = true
+ST.SetEmoteWheelEnabled(true)
+local button = assert(SimpleTweaksEmoteWheelButton)
+assert(button:IsShown() and button.points[1][4] == 340 and button.points[1][5] == 40)
+assert(button.normal == nil and button.children[1].atlas == "UI-HUD-Minimap-Frame-Cycle")
+assert(SimpleTweaksEmoteWheel == nil)
+
+ST.ToggleEmoteWheel()
+local wheel = assert(SimpleTweaksEmoteWheel)
+assert(wheel:IsShown() and wheel.strata == "HIGH" and wheel.mouseClick == false and wheel.mouseWheel)
+assert(#wheel.slices == 12)
+local first = wheel.slices[1]
+assert(math.abs(first.points[1][4]) < 0.001 and math.abs(first.points[1][5] - 116) < 0.001)
+assert(first.icon.texture == "Interface\\Icons\\INV_Misc_QuestionMark", "missing icons use the client question mark")
+assert(wheel.slices[2].points[1][4] > 0)
+assert(wheel.hub.nameText.text == "Sozial" and wheel.hub.pageText.text == "1 / 3")
+assert(wheel.hub:IsShown())
+local arrows = {}
+for _, child in ipairs(wheel.children) do
+    if child.wheelDelta then arrows[#arrows + 1] = child end
+end
+assert(#arrows == 2 and arrows[1]:IsShown() and arrows[2]:IsShown())
+
+first:Fire("OnEnter")
+assert(tooltip.owner == first and tooltip.lines[1] == "Winken" and tooltip.lines[2] == "/wave")
+assert(wheel.hub.nameText.text == "Winken")
+first:Fire("OnLeave")
+assert(not tooltip.shown and wheel.hub.nameText.text == "Sozial")
+
+wheel:Fire("OnMouseWheel", -1)
+assert(ST.GetEmoteWheelPage() == 2 and wheel.hub.nameText.text == "Ausdruck" and wheel.hub.pageText.text == "2 / 3")
+wheel.slices[1]:Fire("OnClick")
+assert(emotes[#emotes] == "LAUGH" and not wheel:IsShown())
+
+ST.OpenEmoteWheel()
+arrows[1]:Fire("OnClick")
+assert(ST.GetEmoteWheelPage() == 1 and wheel:IsShown() and wheel.hub.nameText.text == "Sozial")
+wheel.hub:Fire("OnClick")
+assert(not wheel:IsShown())
+
+ST.SetEmoteWheelCount(1)
+ST.OpenEmoteWheel()
+assert(not arrows[1]:IsShown() and not arrows[2]:IsShown())
+ST.CycleEmoteWheel(-1)
+assert(ST.GetEmoteWheelPage() == 1 and wheel.hub.pageText.text == "1 / 1")
+ST.SetEmoteWheelCount(2)
+assert(ST.GetEmoteWheelPage() == 1 and arrows[1]:IsShown() and wheel.hub.pageText.text == "1 / 2")
+ST.CycleEmoteWheel(-1)
+ST.CycleEmoteWheel(-1)
+assert(ST.GetEmoteWheelPage() == 1, "two wheels wrap around")
+ST.SetEmoteWheelCount(3)
+ST.CycleEmoteWheel(1)
+assert(ST.GetEmoteWheelPage() == 3)
+ST.SetEmoteWheelCount(1)
+assert(ST.GetEmoteWheelPage() == 1 and wheel.hub.pageText.text == "1 / 1")
+ST.SetEmoteWheelCount(3)
+assert(ST.GetEmoteWheelPage() == 1 and wheel.hub.nameText.text == "Sozial")
+
+button:Fire("OnEnter")
+assert(tooltip.lines[1] == "Emote-Rad" and tooltip.lines[5] == "Aktuelles Rad: Sozial")
+ST.SetUILocale("enUS")
+assert(wheel.hub.nameText.text == "Social" and tooltip.lines[1] == "Emote wheel")
+assert(tooltip.lines[5] == "Current wheel: Social")
+assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Toggle emote wheel")
+ST.SetUILocale("deDE")
+assert(wheel.hub.nameText.text == "Sozial")
+assert(BINDING_NAME_SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL == "Emote-Rad umschalten")
+
+local centerX, centerY = button:GetCenter()
+cursorX, cursorY = centerX, centerY
+button:Fire("OnDragStart")
+cursorX, cursorY = centerX + 25, centerY - 10
+button:Fire("OnUpdate")
+assert(SimpleTweaksDB.emoteWheelX == 365 and SimpleTweaksDB.emoteWheelY == 30)
+assert(button.points[1][4] == 365 and button.points[1][5] == 30)
+assert(wheel.points[1][2] == button, "the open wheel stays on the trigger")
+button:Fire("OnDragStop")
+assert(button.scripts.OnUpdate == nil)
+ST.ResetEmoteWheelPosition()
+assert(SimpleTweaksDB.emoteWheelX == 340 and SimpleTweaksDB.emoteWheelY == 40)
+assert(button.points[1][4] == 340 and button.points[1][5] == 40)
+
+local listener
+for _, frame in ipairs(frames) do
+    if frame.owner == wheel and frame.template == nil and frame.scripts.OnKeyDown then
+        listener = frame
+    end
+end
+assert(listener and listener:IsShown())
+listener:Fire("OnKeyDown", "ESCAPE")
+assert(not wheel:IsShown() and not listener:IsShown())
+
+SimpleTweaksDB.emoteWheel = false
+ST.SetEmoteWheelEnabled(false)
+assert(not button:IsShown() and not wheel:IsShown())
+ST.ToggleEmoteWheel()
+assert(not wheel:IsShown())
+SimpleTweaksDB.emoteWheel = true
+ST.SetEmoteWheelEnabled(true)
+assert(button:IsShown() and not wheel:IsShown())
+
+print("emote wheel count, paging, activation, drag, locale, and escape passed")
