@@ -8,6 +8,10 @@ local HUB_SIZE = 46
 local WHEEL_SIZE = 226
 local HUB_PICK_RADIUS = 28
 local OUTER_PICK_RADIUS = 106
+local HUB_PICK_RADIUS_SQ = HUB_PICK_RADIUS * HUB_PICK_RADIUS
+local OUTER_PICK_RADIUS_SQ = OUTER_PICK_RADIUS * OUTER_PICK_RADIUS
+local SLOT_STEP = (2 * math.pi) / SLOT_COUNT
+local UNSET = {}
 local ARROW_Y = 108
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
@@ -99,10 +103,7 @@ local function ListRowAtCursor()
     return math.floor((fromTop - LIST_TOP) / LIST_ROW) + 1
 end
 
-function ST.EmoteSlotAtCursor()
-    if ST.GetEmoteWheelStyle() == "list" then
-        return ListRowAtCursor()
-    end
+local function WheelSlotAtCursor()
     if not wheel or not wheel:IsShown() or type(GetCursorPosition) ~= "function" then
         return nil
     end
@@ -117,13 +118,19 @@ function ST.EmoteSlotAtCursor()
     local cursorX, cursorY = GetCursorPosition()
     local dx = cursorX / scale - centerX
     local dy = cursorY / scale - centerY
-    local distance = math.sqrt(dx * dx + dy * dy)
-    if distance < HUB_PICK_RADIUS or distance > OUTER_PICK_RADIUS then
+    local distanceSq = dx * dx + dy * dy
+    if distanceSq < HUB_PICK_RADIUS_SQ or distanceSq > OUTER_PICK_RADIUS_SQ then
         return nil
     end
-    local step = 2 * math.pi / SLOT_COUNT
-    local raw = (math.pi / 2 - math.atan2(dy, dx)) / step
+    local raw = (math.pi / 2 - math.atan2(dy, dx)) / SLOT_STEP
     return math.floor(raw) % SLOT_COUNT + 1
+end
+
+function ST.EmoteSlotAtCursor()
+    if ST.GetEmoteWheelStyle() == "list" then
+        return ListRowAtCursor()
+    end
+    return WheelSlotAtCursor()
 end
 
 local function WheelCount()
@@ -234,19 +241,37 @@ RefreshHub = function()
     end
 end
 
-local function ApplyHighlight(slot)
-    if not slices then
+local highlightedSlot = UNSET
+
+local function PaintSlice(slice, slot, index)
+    if not slice.icon then
         return
     end
-    for index, slice in ipairs(slices) do
-        if slice.icon then
-            if slot == index then
-                slice.icon:SetVertexColor(1, 0.82, 0.48)
-                slice.icon:SetAlpha(1)
-            else
-                slice.icon:SetVertexColor(ICON_R, ICON_G, ICON_B)
-                slice.icon:SetAlpha(slot and 0.42 or 1)
-            end
+    if slot == index then
+        slice.icon:SetVertexColor(1, 0.82, 0.48)
+        slice.icon:SetAlpha(1)
+    else
+        slice.icon:SetVertexColor(ICON_R, ICON_G, ICON_B)
+        slice.icon:SetAlpha(slot and 0.42 or 1)
+    end
+end
+
+local function ApplyHighlight(slot)
+    if not slices or slot == highlightedSlot then
+        return
+    end
+    local previous = highlightedSlot
+    highlightedSlot = slot
+    if type(previous) == "number" and type(slot) == "number" then
+        if slices[previous] then
+            PaintSlice(slices[previous], slot, previous)
+        end
+        if slot ~= previous and slices[slot] then
+            PaintSlice(slices[slot], slot, slot)
+        end
+    else
+        for index, slice in ipairs(slices) do
+            PaintSlice(slice, slot, index)
         end
     end
     if wedge then
@@ -272,7 +297,8 @@ local function RefreshWheel()
         end
     end
     RefreshHub()
-    ApplyHighlight(ST.EmoteSlotAtCursor())
+    highlightedSlot = UNSET
+    ApplyHighlight(WheelSlotAtCursor())
     if trigger and GameTooltip:IsOwned(trigger) then
         ShowTriggerTooltip(trigger)
     end
@@ -301,10 +327,13 @@ local function StartTriggerDrag(button)
     local scale = button:GetEffectiveScale()
     local offsetX = centerX * scale - cursorX
     local offsetY = centerY * scale - cursorY
+    local parentScale = UIParent:GetEffectiveScale()
+    if not parentScale or parentScale == 0 then
+        parentScale = 1
+    end
+    local originX, originY = UIParent:GetCenter()
     button:SetScript("OnUpdate", function(self)
         local x, y = GetCursorPosition()
-        local parentScale = UIParent:GetEffectiveScale()
-        local originX, originY = UIParent:GetCenter()
         local nextX = (x + offsetX) / parentScale - originX
         local nextY = (y + offsetY) / parentScale - originY
         SimpleTweaksDB.emoteWheelX = nextX
@@ -406,10 +435,15 @@ local function CreateWheel()
         frame:SetMouseMotionEnabled(true)
     end
     EnableWheelInput(frame)
-    frame:SetScript("OnUpdate", function()
-        ApplyHighlight(ST.EmoteSlotAtCursor())
+    local function TrackWheelCursor()
+        ApplyHighlight(WheelSlotAtCursor())
+    end
+    frame:SetScript("OnShow", function(self)
+        self:SetScript("OnUpdate", TrackWheelCursor)
     end)
-    frame:SetScript("OnHide", function()
+    frame:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        highlightedSlot = UNSET
         holding = false
         for _, slice in ipairs(slices) do
             HideOwnedTooltip(slice)
@@ -559,23 +593,36 @@ local function SetListTitle(text)
     list.title:SetText(text)
 end
 
+local listHover = UNSET
+
+local function ShowListHover(hovered)
+    if not listRows or hovered == listHover then
+        return
+    end
+    local previous = listHover
+    listHover = hovered
+    if type(previous) == "number" and listRows[previous] and listRows[previous].highlight then
+        listRows[previous].highlight:Hide()
+    end
+    if hovered and listRows[hovered] and listRows[hovered].highlight then
+        listRows[hovered].highlight:Show()
+    end
+end
+
 local function RefreshList()
     if not list or not listRows then
         return
     end
     SetListTitle(ST.EmoteWheelName(page))
     local tokens = ST.EmoteWheelTokens(page)
-    local hovered = ListRowAtCursor()
     for index, row in ipairs(listRows) do
         local emote = ST.EmoteByToken(tokens[index])
         if emote then
             SetIcon(row.icon, emote.icon)
             row.label:SetText(L("emote." .. emote.token))
         end
-        if row.highlight and row.highlight.SetShown then
-            row.highlight:SetShown(hovered == index)
-        end
     end
+    ShowListHover(ListRowAtCursor())
 end
 
 local function CreateList()
@@ -585,21 +632,21 @@ local function CreateList()
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     EnableWheelInput(frame)
-    frame:SetScript("OnUpdate", function()
-        if not listRows then
-            return
-        end
-        local hovered = ListRowAtCursor()
-        for index, row in ipairs(listRows) do
-            if row.highlight and row.highlight.SetShown then
-                row.highlight:SetShown(hovered == index)
-            end
-        end
+    local function TrackListCursor()
+        ShowListHover(ListRowAtCursor())
+    end
+    frame:SetScript("OnShow", function(self)
+        self:SetScript("OnUpdate", TrackListCursor)
     end)
-    frame:SetScript("OnHide", function()
+    frame:SetScript("OnHide", function(self)
+        self:SetScript("OnUpdate", nil)
+        listHover = UNSET
         holding = false
-        for _, row in ipairs(listRows) do
+        for _, row in ipairs(listRows or {}) do
             HideOwnedTooltip(row)
+            if row.highlight then
+                row.highlight:Hide()
+            end
         end
     end)
     if ST.UI.RegisterEscapeClose then

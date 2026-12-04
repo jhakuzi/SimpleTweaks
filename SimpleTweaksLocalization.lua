@@ -42,6 +42,7 @@ local strings = {
     ["section.quality"] = { "Bildqualität", "Image quality" },
     ["section.vistas"] = { "Forever Vistas", "Forever Vistas" },
     ["section.emoteWheel"] = { "Räder", "Wheels" },
+    ["section.emoteLists"] = { "Listen", "Lists" },
     ["section.emoteWheelEdit"] = { "Rad anpassen", "Edit wheel" },
     ["section.emoteListEdit"] = { "Liste anpassen", "Edit list" },
 
@@ -76,6 +77,9 @@ local strings = {
     ["control.emoteWheel1"] = { "1 Rad", "1 wheel" },
     ["control.emoteWheel2"] = { "2 Räder", "2 wheels" },
     ["control.emoteWheel3"] = { "3 Räder", "3 wheels" },
+    ["control.emoteList1"] = { "1 Liste", "1 list" },
+    ["control.emoteList2"] = { "2 Listen", "2 lists" },
+    ["control.emoteList3"] = { "3 Listen", "3 lists" },
     ["control.emoteWheelReset"] = { "Position zurücksetzen", "Reset position" },
     ["control.emoteWheelNamesOnly"] = { "Nur den Namen anzeigen", "Show only the name" },
     ["control.emoteWheelShowButton"] = { "Klick-Button anzeigen", "Show click button" },

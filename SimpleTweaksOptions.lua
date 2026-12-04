@@ -1098,7 +1098,11 @@ local function BuildEmoteWheelSettings(page)
     end
     ApplyStyle = function()
         local listMode = CurrentStyle() == "list"
+        StyleText(listMode, "section.emoteWheel", "section.emoteLists")
         StyleText(listMode, "control.emoteWheels", "control.emoteLists")
+        StyleText(listMode, "control.emoteWheel1", "control.emoteList1")
+        StyleText(listMode, "control.emoteWheel2", "control.emoteList2")
+        StyleText(listMode, "control.emoteWheel3", "control.emoteList3")
         StyleText(listMode, "section.emoteWheelEdit", "section.emoteListEdit")
         StyleText(listMode, "control.emoteWheelEdit", "control.emoteListEdit")
         StyleText(listMode, "control.emoteWheelResetLayout", "control.emoteListResetLayout")
