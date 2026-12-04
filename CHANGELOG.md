@@ -8,10 +8,15 @@
 - Each emote uses its own silhouette icon. The wheel is drawn from the high-resolution disc, rim, divider, hub, and chevron textures. The bound key opens the wheel at the cursor while held; releasing it uses the emote under the cursor, or cancels on the hub.
 - The wheel is smaller, and each emote sits in the gap between the spokes.
 - Emote wheel settings include a preview. Click a slot, then another, to swap them, or pick a different emote for the selected slot. A checkbox shows only the emote name instead of the name and slash command.
+- The slot list includes every Forever emote and stays in a short panel. Its scrollbar can be dragged, and an emote without an icon leaves that slot empty.
+
+### Fixes
+
+- Run the periodic interface refresh only while hunter range, NPC names, the FPS counter, or combo points need it.
 
 ### Verification
 
-- Added Lua regression coverage for wheel count, mouse-wheel paging, emote activation, dragging, locale, Escape, and hold-to-cast at the cursor.
+- Added Lua regression coverage for wheel count, mouse-wheel paging, emote activation, dragging, locale, Escape, hold-to-cast at the cursor, the scrollable emote list, and dragging its scrollbar.
 
 ## 1.3.3 - 2026-12-02
 
