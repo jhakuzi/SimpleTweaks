@@ -1022,18 +1022,31 @@ local function BuildEmoteWheelSettings(page)
 
     local emoteChoices = {}
     local seenEmote = {}
+    local function AddEmoteChoice(emote)
+        local id = emote.id or emote.token
+        if not seenEmote[id] then
+            seenEmote[id] = true
+            emoteChoices[#emoteChoices + 1] = { value = id }
+        end
+    end
     for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
         for _, emote in ipairs(wheelData.emotes) do
-            if not seenEmote[emote.token] then
-                seenEmote[emote.token] = true
-                emoteChoices[#emoteChoices + 1] = { value = emote.token }
-            end
+            AddEmoteChoice(emote)
         end
+    end
+    for _, emote in ipairs(ST.EMOTE_CATALOG or {}) do
+        AddEmoteChoice(emote)
     end
     local function RefreshChoiceLabels()
         for _, choice in ipairs(emoteChoices) do
             choice.label = L("emote." .. choice.value)
         end
+        table.sort(emoteChoices, function(a, b)
+            if a.label == b.label then
+                return a.value < b.value
+            end
+            return a.label < b.label
+        end)
     end
     RefreshChoiceLabels()
     local legacyMenu
@@ -1140,7 +1153,7 @@ local function BuildEmoteWheelSettings(page)
                     button.icon:SetTexture(emote.icon)
                 end
                 if button.label then
-                    button.label:SetText(L("emote." .. emote.token))
+                    button.label:SetText(ST.EmoteLabel(emote))
                 end
             end
             button.chosen = listMode and index == selectedSlot or nil

@@ -139,6 +139,7 @@ local EMOTE_SLOT_COUNT = 12
 
 local function EmoteDefinition(token, icon)
     return {
+        id = token,
         token = token,
         icon = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Emotes\\" .. icon .. ".tga",
     }
@@ -198,23 +199,44 @@ ST.EMOTE_WHEELS = {
     },
 }
 
-local emoteByToken
+local emoteByKey
 
 local function IndexEmotes()
-    if emoteByToken then
+    if emoteByKey then
         return
     end
-    emoteByToken = {}
+    emoteByKey = {}
+    local function Add(key, emote)
+        if type(key) == "string" and key ~= "" and emoteByKey[key] == nil then
+            emoteByKey[key] = emote
+        end
+    end
+    -- Ids zuerst. Ein Token darf einen Alias mit demselben Namen nicht verdecken.
     for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
         for _, emote in ipairs(wheelData.emotes) do
-            emoteByToken[emote.token] = emote
+            Add(emote.id or emote.token, emote)
         end
+    end
+    for _, emote in ipairs(ST.EMOTE_CATALOG or {}) do
+        Add(emote.id, emote)
+    end
+    for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
+        for _, emote in ipairs(wheelData.emotes) do
+            Add(emote.token, emote)
+        end
+    end
+    for _, emote in ipairs(ST.EMOTE_CATALOG or {}) do
+        Add(emote.token, emote)
     end
 end
 
 function ST.EmoteByToken(token)
     IndexEmotes()
-    return emoteByToken[token]
+    return emoteByKey[token]
+end
+
+function ST.EmoteLabel(emote)
+    return ST.GetUIString("emote." .. (emote.id or emote.token))
 end
 
 function ST.EmoteSlotAngle(index)

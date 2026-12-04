@@ -192,7 +192,7 @@ local function ShowSliceTooltip(button)
         return
     end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-    GameTooltip:SetText(L("emote." .. emote.token))
+    GameTooltip:SetText(ST.EmoteLabel(emote))
     if ShowCommand() then
         GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
     end
@@ -620,7 +620,7 @@ local function RefreshList()
         local emote = ST.EmoteByToken(tokens[index])
         if emote then
             SetIcon(row.icon, emote.icon)
-            row.label:SetText(L("emote." .. emote.token))
+            row.label:SetText(ST.EmoteLabel(emote))
         end
     end
     ShowListHover(ListRowAtCursor())
@@ -693,7 +693,7 @@ local function CreateList()
                 return
             end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(L("emote." .. emote.token))
+            GameTooltip:SetText(ST.EmoteLabel(emote))
             if ShowCommand() then
                 GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
             end

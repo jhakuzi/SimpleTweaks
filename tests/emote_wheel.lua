@@ -136,6 +136,7 @@ local cursorX, cursorY = 0, 0
 function GetCursorPosition() return cursorX, cursorY end
 
 assert(loadfile("SimpleTweaks.lua"))("SimpleTweaks")
+assert(loadfile("SimpleTweaksEmoteCatalog.lua"))()
 assert(loadfile("SimpleTweaksLocalization.lua"))()
 assert(loadfile("SimpleTweaksUI.lua"))()
 assert(loadfile("SimpleTweaksEmoteWheel.lua"))()
@@ -403,5 +404,40 @@ ST.EmoteWheelKey("down")
 assert(wheel:IsShown() and not list:IsShown())
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
+
+assert(#ST.EMOTE_CATALOG == 287)
+local seenCatalog = {}
+ST.SetUILocale("deDE")
+for _, emote in ipairs(ST.EMOTE_CATALOG) do
+    assert(not seenCatalog[emote.id], emote.id)
+    seenCatalog[emote.id] = true
+    local resolved = ST.EmoteByToken(emote.id)
+    assert(resolved and resolved.id == emote.id and resolved.token == emote.token, emote.id)
+    local label = ST.GetUIString("emote." .. emote.id)
+    assert(label ~= "emote." .. emote.id and label ~= "", emote.id)
+end
+ST.SetUILocale("enUS")
+for _, emote in ipairs(ST.EMOTE_CATALOG) do
+    local label = ST.GetUIString("emote." .. emote.id)
+    assert(label ~= "emote." .. emote.id and label ~= "", emote.id)
+end
+ST.SetUILocale("deDE")
+assert(ST.GetUIString("emote.ABSENT") == "Abwesend")
+assert(ST.EmoteByToken("AGREE").icon:find("agree.tga", 1, true))
+assert(ST.EmoteByToken("JEALOUS").icon == "Interface\\Icons\\INV_Misc_QuestionMark")
+assert(ST.EmoteByToken("BLOOD").token == "BLEED" and ST.EmoteByToken("BLEED").id == "BLEED")
+assert(ST.EmoteByToken("FORTHEALLIANCE") == nil and ST.EmoteByToken("HUZZAH") == nil)
+assert(ST.EmoteByToken("YAWN").icon:find("sleepy.tga", 1, true), "the built-in yawn icon stays")
+ST.SetUILocale("enUS")
+assert(ST.GetUIString("emote.ABSENT") == "Absent")
+ST.SetUILocale("deDE")
+ST.ResetEmoteWheelLayout(1)
+ST.SetEmoteWheelSlot(1, 12, "BLOOD")
+assert(ST.EmoteWheelTokens(1)[12] == "BLOOD")
+ST.OpenEmoteWheel()
+wheel.slices[12]:Fire("OnClick")
+assert(emotes[#emotes] == "BLEED" and not wheel:IsShown())
+ST.ResetEmoteWheelLayout(1)
+assert(ST.EmoteWheelTokens(1)[12] == "DANCE")
 
 print("emote wheel count, paging, activation, drag, locale, escape, and hold passed")

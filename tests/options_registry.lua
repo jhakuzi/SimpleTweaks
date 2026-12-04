@@ -371,6 +371,7 @@ end
 
 local toc = assert(io.open("SimpleTweaks.toc"))
 local settingsFiles = {
+    ["SimpleTweaksEmoteCatalog.lua"] = true,
     ["SimpleTweaksLocalization.lua"] = true,
     ["SimpleTweaksUI.lua"] = true,
     ["SimpleTweaksRegistry.lua"] = true,
@@ -1089,6 +1090,14 @@ for _, choice in ipairs(previewSlots[1].menu) do
 end
 assert(waveChoice and waveChoice.label == "Winken" and waveChoice.isSelected("WAVE"))
 assert(cheerChoice and cheerChoice.label == "Jubeln" and not cheerChoice.isSelected("CHEER"))
+assert(#previewSlots[1].menu > 200)
+local absentChoice
+for _, choice in ipairs(previewSlots[1].menu) do
+    if choice.value == "ABSENT" then absentChoice = choice end
+end
+assert(absentChoice and absentChoice.label == "Abwesend")
+absentChoice.select("ABSENT")
+assert(ST.EmoteWheelTokens(1)[1] == "ABSENT" and previewSlots[1].chosen)
 cheerChoice.select("CHEER")
 assert(ST.EmoteWheelTokens(1)[1] == "CHEER" and ST.EmoteWheelTokens(1)[2] == "BOW" and previewSlots[1].chosen)
 previewSlots[2]:Click()

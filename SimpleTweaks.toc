@@ -9,6 +9,7 @@
 ## SavedVariables: SimpleTweaksDB
 
 SimpleTweaks.lua
+SimpleTweaksEmoteCatalog.lua
 SimpleTweaksLocalization.lua
 SimpleTweaksMap.lua
 SimpleTweaksMacros.lua
