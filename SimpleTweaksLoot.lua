@@ -12,6 +12,9 @@ local hookedLootFrame
 local savedAlpha
 local visibleAlpha = 1
 local savedAnimations = {}
+local suppressLootFrame = false
+local forcingAlpha = false
+local savedMouse = {}
 local receipt
 local receiptItems = {}
 local receiptTimer = 0
@@ -169,7 +172,7 @@ local function UpdateReceipt()
             else
                 row.icon:Hide()
             end
-            local label = item.key:match("^money:") and item.name or (item.quantity .. "  " .. item.name)
+            local label = item.key:match("^money") and item.name or (item.quantity .. "  " .. item.name)
             row.text:SetText(label)
             row:Show()
         elseif index == MAX_VISIBLE_ROWS + 1 and #receiptItems > MAX_VISIBLE_ROWS then
@@ -221,16 +224,30 @@ function ST.RefreshLootLocale()
     end
 end
 
+local function StackKey(linkKey, plainName)
+    local itemId = linkKey:match("^item:(%d+)")
+    if itemId then
+        -- Gleiche Gegenstände stapeln, auch wenn die Beutelinks sich in der eindeutigen ID unterscheiden.
+        return "item:" .. itemId .. ":" .. plainName
+    end
+    local currencyId = linkKey:match("^currency:(%d+)")
+    if currencyId then
+        return "currency:" .. currencyId
+    end
+    return linkKey
+end
+
 local function AddReceiptItem(itemName, quantity)
     if type(itemName) ~= "string" or itemName == "" then
         return
     end
     quantity = tonumber(quantity) or 1
-    local itemKey = itemName:match("|H([^|]+)|h") or itemName
+    local linkKey = itemName:match("|H([^|]+)|h") or itemName
     local displayName = itemName:match("|c%x%x%x%x%x%x%x%x|H.-|h%[.-%]|h|r")
         or itemName:match("%[.-%]")
         or itemName
-    itemName = itemName:match("%[(.-)%]") or itemName:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local plainName = itemName:match("%[(.-)%]") or itemName:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local itemKey = StackKey(linkKey, plainName)
     for _, item in ipairs(receiptItems) do
         if item.key == itemKey then
             item.quantity = item.quantity + quantity
@@ -355,58 +372,368 @@ local function ExtendReceipt()
     end)
 end
 
-local function AddReceiptMoney(message)
+local COPPER_PER_SILVER = 100
+local COPPER_PER_GOLD = 10000
+
+local function StripThousands(text)
+    return tonumber((text:gsub("[%s%.,]", "")))
+end
+
+local function AmountBeforeIcon(text, iconName)
+    local total
+    local startAt = 1
+    while startAt <= #text do
+        local iconStart, iconEnd = text:find("|T[^|]*" .. iconName .. "[^|]*|t", startAt)
+        if not iconStart then
+            break
+        end
+        local number = text:sub(1, iconStart - 1):match("(%d[%d%.,]*)%s*|?r?%s*$")
+        local amount = number and StripThousands(number)
+        if amount then
+            total = (total or 0) + amount
+        end
+        startAt = iconEnd + 1
+    end
+    return total
+end
+
+local function AmountNearLabel(text, label)
+    if type(label) ~= "string" or label == "" then
+        return nil
+    end
+    local word = label:match("%%d%s*(.+)") or label:match("(.+)%s*%%d") or label
+    word = word:gsub("^%s+", ""):gsub("%s+$", "")
+    word = word:match("^|4([^:|;]+)") or word
+    word = word:gsub("^%s+", ""):gsub("%s+$", "")
+    if word == "" then
+        return nil
+    end
+    local token = word:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    local amount
+    if word:match("^%a$") then
+        amount = text:match("(%d[%d%.,]*)%s*" .. token .. "$")
+            or text:match("(%d[%d%.,]*)%s*" .. token .. "[^%a]")
+    else
+        amount = text:match("(%d[%d%.,]*)%s*" .. token)
+            or text:match(token .. "%s*(%d[%d%.,]*)")
+    end
+    return amount and StripThousands(amount)
+end
+
+local function MetalAmount(text, iconName, label, symbol)
+    return AmountBeforeIcon(text, iconName)
+        or AmountNearLabel(text, label)
+        or AmountNearLabel(text, symbol)
+end
+
+local function MoneyToCopper(text)
+    if type(text) ~= "string" or text == "" then
+        return nil
+    end
+    local gold = MetalAmount(text, "UI%-GoldIcon", _G.GOLD_AMOUNT, _G.GOLD_AMOUNT_SYMBOL)
+    local silver = MetalAmount(text, "UI%-SilverIcon", _G.SILVER_AMOUNT, _G.SILVER_AMOUNT_SYMBOL)
+    local copper = MetalAmount(text, "UI%-CopperIcon", _G.COPPER_AMOUNT, _G.COPPER_AMOUNT_SYMBOL)
+    if not gold and not silver and not copper then
+        return nil
+    end
+    return (gold or 0) * COPPER_PER_GOLD + (silver or 0) * COPPER_PER_SILVER + (copper or 0)
+end
+
+local function FormatMoney(copper)
+    if type(GetMoneyString) == "function" then
+        local ok, formatted = pcall(GetMoneyString, copper)
+        if ok and type(formatted) == "string" and formatted ~= "" then
+            return formatted
+        end
+    end
+    if type(GetCoinTextureString) == "function" then
+        local ok, formatted = pcall(GetCoinTextureString, copper)
+        if ok and type(formatted) == "string" and formatted ~= "" then
+            return formatted
+        end
+    end
+    local function piece(amount, label)
+        if amount <= 0 then
+            return nil
+        end
+        if type(label) == "string" and label:find("%d", 1, true) then
+            return label:format(amount)
+        end
+        if type(label) == "string" and label ~= "" then
+            return amount .. " " .. label
+        end
+    end
+    local parts = {}
+    local gold = piece(math.floor(copper / COPPER_PER_GOLD), _G.GOLD_AMOUNT or "Gold")
+    local silver = piece(math.floor(copper / COPPER_PER_SILVER) % 100, _G.SILVER_AMOUNT or "Silver")
+    local coins = piece(copper % 100, _G.COPPER_AMOUNT or "Copper")
+    if gold then parts[#parts + 1] = gold end
+    if silver then parts[#parts + 1] = silver end
+    if coins then parts[#parts + 1] = coins end
+    if #parts == 0 then
+        return "0"
+    end
+    return table.concat(parts, " ")
+end
+
+local function AddMoneyRow(key, name, copper)
+    for _, item in ipairs(receiptItems) do
+        if item.key == key then
+            if copper then
+                item.copper = (item.copper or 0) + copper
+                item.name = FormatMoney(item.copper)
+            else
+                item.quantity = item.quantity + 1
+            end
+            UpdateReceipt()
+            ExtendReceipt()
+            return
+        end
+    end
     if #receiptItems >= MAX_RECEIPT_ITEMS then
         return
     end
     receiptItems[#receiptItems + 1] = {
-        key = "money:" .. tostring(#receiptItems + 1),
-        name = message,
+        key = key,
+        name = name,
         icon = "Interface\\Icons\\INV_Misc_Coin_01",
         quantity = 1,
+        copper = copper,
     }
     UpdateReceipt()
     ExtendReceipt()
 end
 
-local function SetLootWindowHidden(hidden, showForManual)
-    if not lootFrame then
+local function AddReceiptMoney(message)
+    local copper = MoneyToCopper(message)
+    if copper and copper > 0 then
+        AddMoneyRow("money", FormatMoney(copper), copper)
         return
     end
+    if type(message) == "string" and message ~= "" then
+        AddMoneyRow("money-text:" .. message, message)
+    end
+end
 
-    if hidden then
-        if savedAlpha == nil then
-            savedAlpha = lootFrame:GetAlpha()
-            -- Beide Blizzard-Animationen setzen die Deckkraft selbst.
-            for _, animationGroup in ipairs({ lootFrame.ShowAnim, lootFrame.HideAnim }) do
-                if animationGroup and animationGroup.GetAnimations then
-                    for _, animation in ipairs({ animationGroup:GetAnimations() }) do
-                        if animation.GetFromAlpha and animation.GetToAlpha then
-                            savedAnimations[#savedAnimations + 1] = {
-                                animation = animation,
-                                from = animation:GetFromAlpha(),
-                                to = animation:GetToAlpha(),
-                            }
-                            if animationGroup == lootFrame.ShowAnim then
-                                visibleAlpha = animation:GetFromAlpha()
-                            end
-                            animation:SetFromAlpha(0)
-                            animation:SetToAlpha(0)
-                        end
-                    end
-                end
+local function InteractiveFrames(frame)
+    local frames = { frame }
+    if type(frame.GetChildren) ~= "function" then
+        return frames
+    end
+    local ok, children = pcall(function()
+        return { frame:GetChildren() }
+    end)
+    if not ok or type(children) ~= "table" then
+        return frames
+    end
+    for _, child in ipairs(children) do
+        if child and child ~= frame and (type(child) == "table" or type(child) == "userdata") then
+            frames[#frames + 1] = child
+        end
+    end
+    return frames
+end
+
+local function ReadMouseFlag(target, method)
+    if type(target[method]) ~= "function" then
+        return nil
+    end
+    local ok, value = pcall(target[method], target)
+    if not ok or value == nil then
+        return nil
+    end
+    return value and true or false
+end
+
+local function SilencePointer(frame)
+    for _, target in ipairs(InteractiveFrames(frame)) do
+        if savedMouse[target] == nil then
+            local mouse = ReadMouseFlag(target, "IsMouseEnabled")
+            local wheel = ReadMouseFlag(target, "IsMouseWheelEnabled")
+            savedMouse[target] = { mouse = mouse, wheel = wheel }
+            if mouse ~= nil and target.EnableMouse then
+                pcall(target.EnableMouse, target, false)
+            end
+            if wheel ~= nil and target.EnableMouseWheel then
+                pcall(target.EnableMouseWheel, target, false)
             end
         end
-        lootFrame:SetAlpha(0)
-    elseif savedAlpha ~= nil then
-        for _, saved in ipairs(savedAnimations) do
-            saved.animation:SetFromAlpha(saved.from)
-            saved.animation:SetToAlpha(saved.to)
-        end
-        savedAnimations = {}
-        lootFrame:SetAlpha(showForManual and visibleAlpha or savedAlpha)
-        savedAlpha = nil
     end
+end
+
+local function RestorePointer()
+    for target, saved in pairs(savedMouse) do
+        if saved.mouse ~= nil and target.EnableMouse then
+            pcall(target.EnableMouse, target, saved.mouse)
+        end
+        if saved.wheel ~= nil and target.EnableMouseWheel then
+            pcall(target.EnableMouseWheel, target, saved.wheel)
+        end
+    end
+    savedMouse = {}
+end
+
+local function RememberAnimation(animation, animationGroup)
+    for _, saved in ipairs(savedAnimations) do
+        if saved.animation == animation then
+            return
+        end
+    end
+    local fromAlpha = animation:GetFromAlpha()
+    local toAlpha = animation:GetToAlpha()
+    savedAnimations[#savedAnimations + 1] = {
+        animation = animation,
+        from = fromAlpha,
+        to = toAlpha,
+    }
+    if animationGroup == lootFrame.ShowAnim and type(toAlpha) == "number" and toAlpha > visibleAlpha then
+        visibleAlpha = toAlpha
+    end
+end
+
+local function SilenceAnimations(frame)
+    -- ShowAnim setzt die Deckkraft selbst und spielt sie beim erneuten Öffnen wieder hoch.
+    for _, animationGroup in ipairs({ frame.ShowAnim, frame.HideAnim }) do
+        if animationGroup and animationGroup.GetAnimations then
+            for _, animation in ipairs({ animationGroup:GetAnimations() }) do
+                if animation.GetFromAlpha and animation.SetFromAlpha and animation.SetToAlpha then
+                    RememberAnimation(animation, animationGroup)
+                    animation:SetFromAlpha(0)
+                    animation:SetToAlpha(0)
+                end
+            end
+            if animationGroup == frame.ShowAnim and animationGroup.Stop then
+                animationGroup:Stop()
+            end
+        end
+    end
+end
+
+local HookShowAnimation
+
+local function ForceLootFrameHidden(frame)
+    if not suppressLootFrame or forcingAlpha then
+        return
+    end
+    frame = frame or lootFrame
+    if not frame then
+        return
+    end
+    forcingAlpha = true
+    pcall(function()
+        lootFrame = frame
+        if savedAlpha == nil and frame.GetAlpha then
+            local alpha = frame:GetAlpha()
+            if type(alpha) == "number" then
+                savedAlpha = alpha
+            end
+        end
+        SilenceAnimations(frame)
+        SilencePointer(frame)
+        HookShowAnimation(frame)
+        if frame.SetAlpha then
+            frame:SetAlpha(0)
+        end
+    end)
+    forcingAlpha = false
+end
+
+local function ReleaseLootFrame(showForManual)
+    suppressLootFrame = false
+    if lootFrame then
+        for _, saved in ipairs(savedAnimations) do
+            if saved.animation.SetFromAlpha and saved.animation.SetToAlpha then
+                saved.animation:SetFromAlpha(saved.from)
+                saved.animation:SetToAlpha(saved.to)
+            end
+        end
+    end
+    savedAnimations = {}
+    local alpha
+    if showForManual then
+        if type(savedAlpha) == "number" and savedAlpha > 0 then
+            alpha = savedAlpha
+        elseif visibleAlpha > 0 then
+            alpha = visibleAlpha
+        else
+            alpha = 1
+        end
+    else
+        alpha = savedAlpha
+    end
+    savedAlpha = nil
+    RestorePointer()
+    if alpha ~= nil and lootFrame and lootFrame.SetAlpha then
+        forcingAlpha = true
+        pcall(lootFrame.SetAlpha, lootFrame, alpha)
+        forcingAlpha = false
+    end
+end
+
+local hookedShowAnim
+
+local function PostHook(target, method, callback)
+    if not hooksecurefunc or type(target[method]) ~= "function" then
+        return
+    end
+    pcall(hooksecurefunc, target, method, callback)
+end
+
+function HookShowAnimation(frame)
+    local showAnim = frame and frame.ShowAnim
+    if not showAnim or showAnim == hookedShowAnim then
+        return
+    end
+    if type(showAnim.Play) ~= "function" then
+        return
+    end
+    hookedShowAnim = showAnim
+    PostHook(showAnim, "Play", function()
+        if suppressLootFrame then
+            ForceLootFrameHidden(frame)
+        end
+    end)
+end
+
+local function HookLootFrame(frame)
+    if not frame or frame == hookedLootFrame then
+        HookShowAnimation(frame)
+        return
+    end
+    hookedLootFrame = frame
+    if frame.HookScript then
+        frame:HookScript("OnShow", function(self)
+            if suppressLootFrame then
+                ForceLootFrameHidden(self)
+            end
+        end)
+        frame:HookScript("OnUpdate", function(self)
+            if suppressLootFrame and self.GetAlpha and self:GetAlpha() ~= 0 then
+                ForceLootFrameHidden(self)
+            end
+        end)
+    end
+    PostHook(frame, "SetAlpha", function(self, alpha)
+        if forcingAlpha or not suppressLootFrame or alpha == 0 then
+            return
+        end
+        ForceLootFrameHidden(self)
+    end)
+    PostHook(frame, "Show", function(self)
+        if suppressLootFrame then
+            ForceLootFrameHidden(self)
+        end
+    end)
+    HookShowAnimation(frame)
+end
+
+local function ArmLootSuppression()
+    if not enabled then
+        return
+    end
+    suppressLootFrame = true
+    lootFrame = lootFrame or LootFrame
+    HookLootFrame(lootFrame or LootFrame)
 end
 
 local function FinishSession(showLootWindow)
@@ -415,10 +742,14 @@ local function FinishSession(showLootWindow)
     looting = false
     if showLootWindow then
         receiptUntil = nil
-        SetLootWindowHidden(false, true)
-    elseif wasLooting then
-        -- Manche Beutemeldungen treffen erst nach LOOT_CLOSED ein.
-        receiptUntil = GetTime() + RECEIPT_CAPTURE_GRACE
+        ReleaseLootFrame(true)
+    else
+        if wasLooting then
+            -- Manche Beutemeldungen treffen erst nach LOOT_CLOSED ein.
+            receiptUntil = GetTime() + RECEIPT_CAPTURE_GRACE
+        end
+        -- Nicht wieder einblenden: die Interaktionstaste öffnet das Fenster sonst zwischen zwei Leichen.
+        ArmLootSuppression()
     end
 end
 
@@ -426,15 +757,8 @@ local function BeginSession()
     sessionId = sessionId + 1
     looting = true
     lootFrame = LootFrame
-    if lootFrame and lootFrame ~= hookedLootFrame then
-        hookedLootFrame = lootFrame
-        lootFrame:HookScript("OnHide", function()
-            if not looting then
-                SetLootWindowHidden(false)
-            end
-        end)
-    end
-    SetLootWindowHidden(true)
+    ArmLootSuppression()
+    ForceLootFrameHidden(lootFrame)
     local currentSession = sessionId
     C_Timer.After(2, function()
         if looting and sessionId == currentSession then
@@ -444,7 +768,13 @@ local function BeginSession()
 end
 
 local function OnLootReady()
-    if not enabled or lootHandled then
+    if not enabled then
+        return
+    end
+    if lootHandled then
+        if suppressLootFrame then
+            ForceLootFrameHidden(LootFrame)
+        end
         return
     end
     if IsModifiedClick("AUTOLOOTTOGGLE") then
@@ -456,7 +786,7 @@ local function OnLootReady()
     local ok, slotCount = pcall(GetNumLootItems)
     if not ok or type(slotCount) ~= "number" or slotCount < 1 then
         receiptUntil = nil
-        SetLootWindowHidden(false, true)
+        ReleaseLootFrame(true)
         return
     end
 
@@ -505,15 +835,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "LOOT_CLOSED" then
         FinishSession(false)
         lootHandled = false
-        if savedAlpha ~= nil then
-            -- Normalerweise räumt OnHide auf. Das Fenster kann bereits geschlossen sein.
-            local closedSession = sessionId
-            C_Timer.After(0.2, function()
-                if not looting and sessionId == closedSession then
-                    SetLootWindowHidden(false)
-                end
-            end)
-        end
     elseif event == "LOOT_BIND_CONFIRM" then
         if looting then
             FinishSession(true)
@@ -557,6 +878,11 @@ function ST.SetInstantLootEnabled(shouldEnable)
     enabled = shouldEnable and true or false
     if enabled then
         RegisterLootEvents(true)
+        lootFrame = LootFrame
+        ArmLootSuppression()
+        if lootFrame and lootFrame.IsShown and lootFrame:IsShown() then
+            ForceLootFrameHidden(lootFrame)
+        end
         SetReceiptEditMode(IsEditModeActive())
     else
         lootHandled = false
@@ -564,6 +890,7 @@ function ST.SetInstantLootEnabled(shouldEnable)
         receiptItems = {}
         SetReceiptEditMode(false)
         UpdateReceipt()
+        suppressLootFrame = false
         FinishSession(true)
         RegisterLootEvents(false)
     end
