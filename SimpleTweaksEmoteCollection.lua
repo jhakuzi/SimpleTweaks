@@ -134,6 +134,7 @@ local OpenContextMenu
 local contextMenu
 local contextOutside
 local menuTitle
+local menuSlash
 local menuMessage
 local listMenuButton
 local favoritesMenuButton
@@ -153,7 +154,20 @@ local RefreshListColumn = function() end
 local NotifyListChanged
 local TILE_WIDTH, TILE_HEIGHT, TILE_GAP = 122, 25, 4
 local SECTION_GAP = 12
-local LIST_FOOTER = 30
+local collectionChrome = {
+    minWidth = 700,
+    minHeight = 420,
+    maxWidth = 1160,
+    maxHeight = 650,
+    screenMargin = 32,
+    navMin = 160,
+    listMin = 230,
+    sidePad = 10,
+    sidebarBarOffset = 15,
+    listIdleTop = 42,
+    listStatusTop = 58,
+    listBottom = 38,
+}
 local PLAY_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\play_triangle.tga"
 local PLAY_REST = { 0.78, 0.64, 0.40, 0.72 }
 local PLAY_HOVER = { 1, 0.86, 0.48, 1 }
@@ -219,8 +233,8 @@ local function CreateDragGrip(parent, offset)
 end
 
 local function ResizeCollection(width, height)
-    local navWidth = math.min(176, math.max(72, width * 0.19))
-    local listWidth = math.min(230, math.max(112, width * 0.25))
+    local navWidth = math.min(176, math.max(collectionChrome.navMin, width * 0.19))
+    local listWidth = math.min(230, math.max(collectionChrome.listMin, width * 0.25))
     local bodyTop = -64
     local bodyHeight = height - 64 - 18
     local left = 16
@@ -229,47 +243,71 @@ local function ResizeCollection(width, height)
     local listLeft = width - 16 - listWidth
     local centerWidth = math.max(96, listLeft - centerLeft - gap)
 
-    searchBox:ClearAllPoints()
-    searchBox:SetPoint("TOPLEFT", panel, "TOPLEFT", centerLeft + 4, -38)
-    searchBox:SetPoint("TOPRIGHT", panel, "TOPLEFT", listLeft - gap, -38)
-    searchBox:SetHeight(26)
-
     local sidebar = panel.sidebar
     sidebar:ClearAllPoints()
     sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", left, bodyTop)
     sidebar:SetSize(navWidth, bodyHeight)
-    panel.sidebarScroll:SetSize(math.max(1, navWidth - 22), bodyHeight - 16)
+    local sidePad = collectionChrome.sidePad
+    local sidebarScrollWidth = math.max(1, navWidth - sidePad * 2 - collectionChrome.sidebarBarOffset)
     panel.sidebarScroll:ClearAllPoints()
-    panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 4, -8)
+    panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", sidePad, -sidePad)
+    panel.sidebarScroll:SetSize(sidebarScrollWidth, math.max(1, bodyHeight - sidePad * 2))
+    sidebarContent:SetWidth(sidebarScrollWidth)
 
     panel.collectionInset:ClearAllPoints()
     panel.collectionInset:SetPoint("TOPLEFT", panel, "TOPLEFT", centerLeft, bodyTop)
     panel.collectionInset:SetSize(centerWidth, bodyHeight)
+    searchBox:ClearAllPoints()
+    searchBox:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", 0, 26)
+    searchBox:SetPoint("TOPRIGHT", panel.collectionInset, "TOPRIGHT", 0, 26)
+    searchBox:SetHeight(26)
+
     collectionScroll:ClearAllPoints()
     collectionScroll:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", 8, -8)
-    collectionScroll:SetSize(math.max(1, centerWidth - 22), bodyHeight - 16)
+    collectionScroll:SetSize(math.max(1, centerWidth - 22), math.max(1, bodyHeight - 16))
     collectionContent:SetWidth(math.max(1, centerWidth - 30))
-    sidebarContent:SetWidth(math.max(1, navWidth - 30))
 
     listInset:ClearAllPoints()
     listInset:SetPoint("TOPLEFT", panel, "TOPLEFT", listLeft, bodyTop)
     listInset:SetSize(listWidth, bodyHeight)
     if setListDropdownWidth then setListDropdownWidth(listWidth - 16) end
     if listScroll then
+        local listTop = (listStatus and listStatus:IsShown()) and collectionChrome.listStatusTop or collectionChrome.listIdleTop
         listScroll:ClearAllPoints()
-        listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -58)
-        listScroll:SetSize(math.max(1, listWidth - 22), math.max(1, bodyHeight - 58 - LIST_FOOTER - 8))
+        listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -listTop)
+        listScroll:SetSize(math.max(1, listWidth - 22), math.max(1, bodyHeight - listTop - collectionChrome.listBottom))
         listContent:SetWidth(math.max(1, listWidth - 30))
         listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
         for _, row in ipairs(listRows) do row:SetWidth(listContent:GetWidth()) end
         listScroll:UpdateScrollChildRect()
         if listBar then listBar.Update() end
     end
+    if clearConfirm and clearButton then
+        clearConfirm:ClearAllPoints()
+        clearConfirm:SetPoint("BOTTOMLEFT", clearButton, "TOPLEFT", 0, 6)
+        clearConfirm:SetPoint("BOTTOMRIGHT", clearButton, "TOPRIGHT", 0, 6)
+        clearConfirm:SetHeight(58)
+    end
     panel.sidebarScroll:UpdateScrollChildRect()
     collectionScroll:UpdateScrollChildRect()
     if sidebarBar then sidebarBar.Update() end
     if collectionBar then collectionBar.Update() end
 end
+
+local function SetListStatus(text)
+    if not listStatus then return end
+    if text and text ~= "" then
+        listStatus:SetText(text)
+        listStatus:Show()
+    else
+        listStatus:SetText("")
+        listStatus:Hide()
+    end
+    if panel and panel:GetWidth() > 0 and panel:GetHeight() > 0 then
+        ResizeCollection(panel:GetWidth(), panel:GetHeight())
+    end
+end
+collectionChrome.setStatus = SetListStatus
 
 local function EmoteDisplayLabel(token)
     local emote = ST.EmoteByToken(token)
@@ -298,15 +336,29 @@ local function FirstFreeSlot(wheelIndex)
     end
 end
 
+local MENU_ROW_STEP = 28
+local MENU_FIRST_ROW = -40
+local ROOT_MENU_HEIGHT = 132
+local LIST_MENU_HEIGHT = 160
+
+local function PlaceMenuRow(button, index)
+    button:Show()
+    button:SetHeight(24)
+    button:ClearAllPoints()
+    local y = MENU_FIRST_ROW - (index - 1) * MENU_ROW_STEP
+    button:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, y)
+    button:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, y)
+end
+
 local function ShowContextMessage(key, value)
     local message = L(key)
     menuMessage:SetText(value and message:format(value) or message)
     menuMessage:Show()
     if menuState == "root" or menuState == "lists" then
         menuMessage:ClearAllPoints()
-        menuMessage:SetPoint("BOTTOMLEFT", contextMenu, "BOTTOMLEFT", 10, 10)
-        menuMessage:SetPoint("BOTTOMRIGHT", contextMenu, "BOTTOMRIGHT", -10, 10)
-        PositionContextMenu(menuState == "root" and 160 or 174, 310)
+        menuMessage:SetPoint("BOTTOMLEFT", contextMenu, "BOTTOMLEFT", 10, 8)
+        menuMessage:SetPoint("BOTTOMRIGHT", contextMenu, "BOTTOMRIGHT", -10, 8)
+        PositionContextMenu((menuState == "root" and ROOT_MENU_HEIGHT or LIST_MENU_HEIGHT) + 26, 310)
     end
 end
 
@@ -330,8 +382,10 @@ PositionContextMenu = function(height, requestedWidth)
     contextMenu:ClearAllPoints()
     contextMenu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", menuAnchorX, menuAnchorY)
     contextMenu:SetClampedToScreen(true)
-    contextMenu:SetFrameLevel(panel:GetFrameLevel() + 20)
-    contextOutside:SetFrameLevel(panel:GetFrameLevel() + 10)
+    contextMenu:SetFrameStrata("TOOLTIP")
+    contextOutside:SetFrameStrata("TOOLTIP")
+    contextOutside:SetFrameLevel(10)
+    contextMenu:SetFrameLevel(30)
     contextOutside:Show()
     contextMenu:Show()
 end
@@ -340,58 +394,41 @@ local function ShowRootMenu()
     HideContextChoices()
     menuState = "root"
     menuMessage:Hide()
-    listMenuButton:Show()
-    favoritesMenuButton:Show()
-    listMenuButton:ClearAllPoints()
-    listMenuButton:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -48)
-    listMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -48)
-    favoritesMenuButton:ClearAllPoints()
-    favoritesMenuButton:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -80)
-    favoritesMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -80)
-    if renameMenuButton then
-        renameMenuButton:Show()
-        renameMenuButton:ClearAllPoints()
-        renameMenuButton:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -112)
-        renameMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -112)
-    end
-    PositionContextMenu(168, 310)
+    PlaceMenuRow(listMenuButton, 1)
+    PlaceMenuRow(favoritesMenuButton, 2)
+    if renameMenuButton then PlaceMenuRow(renameMenuButton, 3) end
+    PositionContextMenu(ROOT_MENU_HEIGHT, 310)
 end
 
 local function ShowListMenu()
     HideContextChoices()
     menuState = "lists"
     menuMessage:Hide()
-    backMenuButton:Show()
-    backMenuButton:ClearAllPoints()
-    backMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -8)
+    PlaceMenuRow(backMenuButton, 1)
     for wheelIndex = 1, 3 do
         local button = wheelMenuButtons[wheelIndex]
-        button:Show()
         button:SetText(ST.EmoteWheelName(wheelIndex))
         button.wheelIndex = wheelIndex
-        button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -(42 + (wheelIndex - 1) * 29))
-        button:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -(42 + (wheelIndex - 1) * 29))
+        PlaceMenuRow(button, wheelIndex + 1)
     end
-    PositionContextMenu(148, 310)
+    PositionContextMenu(LIST_MENU_HEIGHT, 310)
 end
 
 local function ShowReplacementMenu(wheelIndex)
     HideContextChoices()
     menuState = "replace"
     selectedWheel = wheelIndex
-    backMenuButton:Show()
-    backMenuButton:ClearAllPoints()
-    backMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -8)
+    PlaceMenuRow(backMenuButton, 1)
     ShowContextMessage("emoteCollection.replacePrompt", ST.EmoteWheelName(wheelIndex))
     menuMessage:ClearAllPoints()
-    menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -38)
-    menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -38)
+    menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -70)
+    menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -70)
 
     local width = math.min(440, math.max(280, panel:GetWidth() - 24))
     local availableHeight = math.max(1, panel:GetHeight() - 20)
-    local menuHeight = math.min(332, availableHeight)
-    local slotStep = math.max(16, math.min(24, (menuHeight - 82) / 10))
+    local menuHeight = math.min(348, availableHeight)
+    local slotsTop = 96
+    local slotStep = math.max(16, math.min(24, (menuHeight - slotsTop - 8) / 10))
     local slotHeight = slotStep - 2
     local columnGap = 6
     local buttonWidth = math.floor((width - 24 - columnGap) / 2)
@@ -409,7 +446,7 @@ local function ShowReplacementMenu(wheelIndex)
         local column = (slot - 1) % 2
         local row = math.floor((slot - 1) / 2)
         button:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8 + column * (buttonWidth + columnGap),
-            -(68 + row * slotStep))
+            -(slotsTop + row * slotStep))
     end
     PositionContextMenu(menuHeight)
 end
@@ -419,7 +456,7 @@ local function FinishAdding(wheelIndex, slot)
     if wheelIndex == 4 and not ST.EmoteWheelFavoritesEnabled() then
         ST.SetEmoteWheelFavorites(true)
     end
-    if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+    SetListStatus(nil)
     if NotifyListChanged then NotifyListChanged() end
     CloseContextMenu()
 end
@@ -428,39 +465,50 @@ local function SaveListRename()
     if not selectedEmote or not renameBox then return end
     if not IsAlreadyInWheel(selectedList, selectedEmote.id) then return end
     ST.SetEmoteListLabel(selectedList, selectedEmote.id, renameBox:GetText())
-    if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
-    if NotifyListChanged then NotifyListChanged() end
+    SetListStatus(nil)
+    RefreshListColumn()
     CloseContextMenu()
 end
 
 local function ShowRenameMenu()
     HideContextChoices()
     menuState = "rename"
-    backMenuButton:Show()
-    backMenuButton:ClearAllPoints()
-    backMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -8)
+    PlaceMenuRow(backMenuButton, 1)
     local wheelName = ST.EmoteWheelName(selectedList)
     if not selectedEmote or not IsAlreadyInWheel(selectedList, selectedEmote.id) then
         menuMessage:SetText(L("emoteCollection.renameMissing"):format(wheelName))
         menuMessage:ClearAllPoints()
-        menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -42)
-        menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -42)
+        menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -72)
+        menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -72)
         menuMessage:Show()
-        PositionContextMenu(100, 310)
+        PositionContextMenu(118, 310)
         return
     end
     menuMessage:Hide()
     renamePrompt:Show()
     renamePrompt:SetText(L("emoteCollection.renamePrompt"):format(wheelName))
+    renamePrompt:ClearAllPoints()
+    renamePrompt:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -72)
+    renamePrompt:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -72)
     renameBox:Show()
+    renameBox:ClearAllPoints()
+    renameBox:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 16, -94)
+    renameBox:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -94)
     renameBox:SetText(ST.EmoteListLabel(selectedList, selectedEmote.id))
     renameBox:HighlightText()
     renameBox:SetFocus()
     local token = selectedEmote.token or selectedEmote.id
     renameCommand:Show()
+    renameCommand:ClearAllPoints()
+    renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -122)
+    renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -122)
     renameCommand:SetText(L("emoteCollection.renameCommand"):format("/" .. string.lower(token)))
     renameSave:Show()
-    PositionContextMenu(164, 310)
+    renameSave:ClearAllPoints()
+    renameSave:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -146)
+    renameSave:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -146)
+    renameSave:SetHeight(24)
+    PositionContextMenu(182, 310)
 end
 
 local function AddToWheel(wheelIndex)
@@ -481,36 +529,50 @@ local function CreateContextMenu()
     contextOutside:SetAllPoints(UIParent)
     contextOutside:EnableMouse(true)
     contextOutside:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    contextOutside:SetFrameStrata("FULLSCREEN_DIALOG")
+    contextOutside:SetFrameStrata("TOOLTIP")
     contextOutside:SetScript("OnClick", function() CloseContextMenu() end)
     contextOutside:Hide()
     panel.contextOutside = contextOutside
 
     contextMenu = UI.CreateInset(panel)
     contextMenu:EnableMouse(true)
-    contextMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+    contextMenu:SetFrameStrata("TOOLTIP")
     contextMenu:Hide()
     panel.contextMenu = contextMenu
+    menuSlash = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    menuSlash:SetJustifyH("RIGHT")
+    menuSlash:SetWordWrap(false)
+    menuSlash:SetTextColor(0.9, 0.79, 0.61)
+    menuSlash:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -12)
+    panel.menuCommand = menuSlash
     menuTitle = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     menuTitle:SetTextColor(1, 0.82, 0.15)
-    menuTitle:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -12)
-    menuTitle:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -68, -12)
+    menuTitle:SetJustifyH("LEFT")
+    menuTitle:SetWordWrap(false)
+    menuTitle:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -12)
+    menuTitle:SetPoint("RIGHT", menuSlash, "LEFT", -8, 0)
     menuMessage = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.contextMessage = menuMessage
     menuMessage:SetJustifyH("LEFT")
     menuMessage:SetWordWrap(true)
 
-    listMenuButton = UI.CreateButton(contextMenu, L("emoteCollection.addToList"), 290, 25)
-    listMenuButton.contextAction = "list"
+    local function CreateMenuButton(text, action)
+        local button = CreateQuietButton(contextMenu)
+        button:SetText(text)
+        button:SetHeight(24)
+        button.contextAction = action
+        button:Hide()
+        return button
+    end
+
+    listMenuButton = CreateMenuButton(L("emoteCollection.addToList"), "list")
     listMenuButton:SetScript("OnClick", ShowListMenu)
-    favoritesMenuButton = UI.CreateButton(contextMenu, L("emoteCollection.addToFavorites"), 290, 25)
-    favoritesMenuButton.contextAction = "favorites"
+    favoritesMenuButton = CreateMenuButton(L("emoteCollection.addToFavorites"), "favorites")
     favoritesMenuButton:SetScript("OnClick", function()
         menuOrigin = "root"
         AddToWheel(4)
     end)
-    renameMenuButton = UI.CreateButton(contextMenu, L("emoteCollection.rename"), 290, 25)
-    renameMenuButton.contextAction = "rename"
+    renameMenuButton = CreateMenuButton(L("emoteCollection.rename"), "rename")
     renameMenuButton:SetScript("OnClick", ShowRenameMenu)
     renamePrompt = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     renamePrompt:SetJustifyH("LEFT")
@@ -539,20 +601,16 @@ local function CreateContextMenu()
     renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -90)
     renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -90)
     renameCommand:Hide()
-    renameSave = UI.CreateButton(contextMenu, L("emoteCollection.renameSave"), 290, 24)
-    renameSave.contextAction = "renameSave"
-    renameSave:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -112)
-    renameSave:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -112)
+    renameSave = CreateMenuButton(L("emoteCollection.renameSave"), "renameSave")
+    renameSave.label:SetJustifyH("CENTER")
     renameSave:SetScript("OnClick", SaveListRename)
-    renameSave:Hide()
     panel.renameBox = renameBox
     panel.renameCommand = renameCommand
     panel.renameSave = renameSave
-    backMenuButton = UI.CreateButton(contextMenu, L("emoteCollection.back"), 56, 22)
-    backMenuButton.contextAction = "back"
+    backMenuButton = CreateMenuButton(L("emoteCollection.back"), "back")
 
     for wheelIndex = 1, 3 do
-        local button = UI.CreateButton(contextMenu, "", 290, 25)
+        local button = CreateMenuButton("")
         button.contextWheel = wheelIndex
         button:SetScript("OnClick", function(self)
             menuOrigin = "lists"
@@ -561,7 +619,7 @@ local function CreateContextMenu()
         wheelMenuButtons[wheelIndex] = button
     end
     for slot = 1, 20 do
-        local button = UI.CreateButton(contextMenu, "", 200, 24)
+        local button = CreateMenuButton("")
         button.contextSlot = slot
         button:SetScript("OnClick", function(self) FinishAdding(selectedWheel, self.slot) end)
         button:SetScript("OnEnter", function(self)
@@ -620,7 +678,9 @@ OpenContextMenu = function(emote)
     local scale = UIParent:GetEffectiveScale()
     menuAnchorX = cursorX / scale + 12
     menuAnchorY = cursorY / scale - 12
+    local token = emote.token or emote.id or ""
     menuTitle:SetText(emote.label or ST.EmoteLabel(emote))
+    menuSlash:SetText("/" .. string.lower(token))
     menuOrigin = "root"
     ShowRootMenu()
 end
@@ -744,6 +804,8 @@ local function CreateCollection()
     panel:EnableMouse(true)
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
     panel:SetClampedToScreen(true)
+    panel.minWidth = collectionChrome.minWidth
+    panel.minHeight = collectionChrome.minHeight
     panel:Hide()
     if panel.SetTitle then
         UI.SetPanelTitle(panel, L("emoteCollection.title"), true)
@@ -778,7 +840,7 @@ local function CreateCollection()
     collectionScroll, collectionContent = UI.CreateScrollFrame(panel.collectionInset, nil, 600, 400, TILE_HEIGHT + TILE_GAP, false)
     listScroll, listContent = UI.CreateScrollFrame(listInset, nil, 180, 400, 24, false)
     panel.collectionScroll = collectionScroll
-    sidebarBar = UI.CreateScrollBar(panel.sidebarScroll, panel.sidebar, nil, 27, 10)
+    sidebarBar = UI.CreateScrollBar(panel.sidebarScroll, panel.sidebar, nil, 27, collectionChrome.sidebarBarOffset)
     collectionBar = UI.CreateScrollBar(collectionScroll, panel.collectionInset, nil, TILE_HEIGHT + TILE_GAP, 6)
     listBar = UI.CreateScrollBar(listScroll, listInset, nil, 24, 6)
     panel.sidebarBar = sidebarBar
@@ -800,7 +862,7 @@ local function CreateCollection()
             HideClearConfirm()
             selectedList = wheelIndex
             if listScroll then listScroll:SetVerticalScroll(0) end
-            if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+            collectionChrome.setStatus(nil)
             RefreshListColumn()
         end)
     panel.GetSelectedWheel = function() return selectedList end
@@ -812,7 +874,8 @@ local function CreateCollection()
     listStatus:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -34)
     listStatus:SetPoint("TOPRIGHT", listInset, "TOPRIGHT", -8, -34)
     listStatus:SetHeight(22)
-    listStatus:SetText(L("emoteCollection.dropHint"))
+    listStatus:SetText("")
+    listStatus:Hide()
     clearButton = CreateQuietButton(listInset)
     clearButton:SetHeight(22)
     clearButton:SetPoint("BOTTOMLEFT", listInset, "BOTTOMLEFT", 8, 8)
@@ -825,7 +888,7 @@ local function CreateCollection()
     clearConfirm:SetFrameStrata("FULLSCREEN_DIALOG")
     clearConfirm:SetClampedToScreen(true)
     clearConfirm:EnableMouse(true)
-    clearConfirm:SetSize(228, 58)
+    clearConfirm:SetHeight(58)
     clearConfirm:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -834,16 +897,17 @@ local function CreateCollection()
     })
     clearConfirm:SetBackdropColor(0.08, 0.06, 0.045, 0.98)
     clearConfirm:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.95)
+    clearConfirm:SetPoint("BOTTOMLEFT", clearButton, "TOPLEFT", 0, 6)
     clearConfirm:SetPoint("BOTTOMRIGHT", clearButton, "TOPRIGHT", 0, 6)
     clearConfirm:Hide()
     confirmMessage = clearConfirm:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     confirmMessage:SetPoint("TOPLEFT", clearConfirm, "TOPLEFT", 10, -8)
     confirmMessage:SetPoint("TOPRIGHT", clearConfirm, "TOPRIGHT", -10, -8)
-    confirmMessage:SetJustifyH("LEFT")
+    confirmMessage:SetJustifyH("CENTER")
     confirmMessage:SetWordWrap(false)
     confirmNo = CreateQuietButton(clearConfirm)
     confirmNo:SetSize(96, 20)
-    confirmNo:SetPoint("BOTTOMRIGHT", clearConfirm, "BOTTOMRIGHT", -8, 8)
+    confirmNo:SetPoint("BOTTOM", clearConfirm, "BOTTOM", 39, 8)
     confirmNo.label:SetJustifyH("CENTER")
     confirmNo:SetText(L("emoteCollection.clearNo"))
     confirmYes = CreateQuietButton(clearConfirm)
@@ -864,7 +928,7 @@ local function CreateCollection()
             ST.ClearEmoteWheelSlot(wheel, slot)
         end
         HideClearConfirm()
-        if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+        collectionChrome.setStatus(nil)
         if NotifyListChanged then NotifyListChanged() end
     end
     HideClearConfirm = function()
@@ -1088,20 +1152,20 @@ local function CreateCollection()
             local ok, reason = ST.InsertEmoteWheelSlot(selectedList, target.listSlot, state.emote.id)
             if not ok then
                 if reason == "duplicate" then
-                    listStatus:SetText(L("emoteCollection.dropDuplicate"):format(state.emote.label))
+                    collectionChrome.setStatus(L("emoteCollection.dropDuplicate"):format(state.emote.label))
                 elseif reason == "full" then
-                    listStatus:SetText(L("emoteCollection.dropFull"))
+                    collectionChrome.setStatus(L("emoteCollection.dropFull"))
                 end
                 return
             end
             if selectedList == 4 and not ST.EmoteWheelFavoritesEnabled() then
                 ST.SetEmoteWheelFavorites(true)
             end
-            listStatus:SetText(L("emoteCollection.dropHint"))
+            collectionChrome.setStatus(nil)
             NotifyListChanged()
         elseif state.kind == "list" and state.wheel == selectedList
             and ST.MoveEmoteWheelSlot(selectedList, state.slot, target.listSlot) then
-            listStatus:SetText(L("emoteCollection.dropHint"))
+            collectionChrome.setStatus(nil)
             NotifyListChanged()
         end
     end
@@ -1282,8 +1346,8 @@ local function CreateCollection()
         HideClearConfirm()
         local screenWidth = UIParent:GetWidth()
         local screenHeight = UIParent:GetHeight()
-        local width = math.max(360, math.min(1160, screenWidth - 32))
-        local height = math.max(280, math.min(650, screenHeight - 32))
+        local width = math.max(collectionChrome.minWidth, math.min(collectionChrome.maxWidth, screenWidth - collectionChrome.screenMargin))
+        local height = math.max(collectionChrome.minHeight, math.min(collectionChrome.maxHeight, screenHeight - collectionChrome.screenMargin))
         panel:ClearAllPoints()
         panel:SetPoint("CENTER", UIParent, "CENTER")
         panel:SetSize(width, height)
@@ -1318,7 +1382,7 @@ function ST.OpenEmoteCollection(onEmoteListChanged, initialWheel)
         end
         refreshListDropdown(true)
     end
-    if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+    SetListStatus(nil)
     RefreshListColumn()
     RefreshCollection()
     panel:Show()
@@ -1376,7 +1440,7 @@ function ST.RefreshEmoteCollectionLocale()
         end
         refreshListDropdown(true)
     end
-    if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+    SetListStatus(nil)
     RefreshListColumn()
     RefreshCollection()
 end

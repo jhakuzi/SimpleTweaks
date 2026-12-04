@@ -414,8 +414,19 @@ local playedCollectionEmote
 ST.PerformEmote = function(token) playedCollectionEmote = token end
 ST.OpenEmoteCollection()
 local collection = assert(SimpleTweaksEmoteCollection)
-assert(collection:IsShown() and collection.width == 1160 and collection.height == 650,
-    "the collection opens at the available UI size")
+assert(collection:IsShown() and collection.width == 1160 and collection.height == 650
+    and collection.minWidth == 700 and collection.minHeight == 420,
+    "the collection opens at the available UI size and keeps a minimum")
+assert(SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[2] == collection.collectionInset
+    and SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[2] == collection.collectionInset
+    and SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[4] == 0
+    and SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[4] == 0,
+    "the search bar matches the catalog inset")
+assert(not collection.listStatus:IsShown() and collection.listStatus:GetText() == "",
+    "the list column does not show the idle drag hint")
+assert(collection.sidebarScroll.points.TOPLEFT[4] == 10
+    and collection.sidebar.width - 10 - collection.sidebarScroll.width == 25,
+    "category rows keep equal inner padding beside the scrollbar")
 local occupiedListRow, emptyListRow
 for _, frame in ipairs(frames) do
     if frame.listSlot and frame.owner == collection.listContent then
@@ -600,8 +611,11 @@ helloButton:Click("RightButton")
 local contextList = FindContextFrame("contextAction", "list")
 local contextFavorites = FindContextFrame("contextAction", "favorites")
 local contextMessage = collection.contextMessage
-assert(collection.contextMenu:IsShown() and collection.contextMenu:IsClampedToScreen(),
-    "right-click opens a screen-clamped context menu")
+assert(collection.contextMenu:IsShown() and collection.contextMenu:IsClampedToScreen()
+    and collection.contextMenu:GetFrameStrata() == "TOOLTIP"
+    and collection.menuCommand:GetText() == "/hello"
+    and contextList and contextList.quietStyle and contextList.template == nil,
+    "right-click opens a quiet menu in front, with the name and command together")
 assert(not playedCollectionEmote and contextList and contextFavorites,
     "right-click opens actions without playing the emote")
 collection.contextOutside:Click("LeftButton")
@@ -685,7 +699,8 @@ for slot = 1, 20 do ST.SetEmoteWheelSlot(4, slot, "AGREE") end
 ST.CloseEmoteCollection()
 UIParent:SetSize(580, 380)
 ST.OpenEmoteCollection(function() collectionChanges = collectionChanges + 1 end)
-assert(collection.width == 548 and collection.height == 348)
+assert(collection.width == 700 and collection.height == 420,
+    "a smaller viewport keeps the collection at its minimum size")
 do
     ST.OpenEmoteCollection(function() collectionChanges = collectionChanges + 1 end, 3)
     assert(collection.GetSelectedWheel() == 3 and collection.listInset.width >= 112,
@@ -854,8 +869,12 @@ do
     assert(collection.clearConfirm:IsShown()
         and collection.clearConfirmYes.quietStyle and collection.clearConfirmYes.template == nil
         and collection.clearConfirmNo.quietStyle
-        and collection.clearConfirmYes.quietBackground.color[1] < 0.5,
-        "clearing a list asks first with the quiet controls")
+        and collection.clearConfirmYes.quietBackground.color[1] < 0.5
+        and collection.clearConfirm.points.BOTTOMLEFT[2] == collection.clearListButton
+        and collection.clearConfirm.points.BOTTOMRIGHT[2] == collection.clearListButton
+        and collection.clearConfirmNo.point[1] == "BOTTOM"
+        and collection.clearConfirmYes.point[1] == "RIGHT",
+        "clearing a list asks in a dialog aligned to the list, with centered quiet controls")
     collection.listDropdown.choices[1].select(1)
     assert(not collection.clearConfirm:IsShown() and ST.EmoteWheelTokens(3)[1] == "AGREE",
         "switching lists dismisses the confirmation without clearing")
@@ -887,8 +906,8 @@ ST.CloseEmoteCollection()
 assert(not collection:IsShown(), "settings can close the collection")
 UIParent:SetSize(580, 380)
 ST.OpenEmoteCollection()
-assert(collection.width == 548 and collection.height == 348,
-    "the collection fits a smaller UI viewport")
+assert(collection.width == 700 and collection.height == 420,
+    "a smaller viewport keeps the collection at its minimum size")
 ST.CloseEmoteCollection()
 UIParent:SetSize(originalScreenWidth, originalScreenHeight)
 
@@ -2142,7 +2161,7 @@ SlashCmdList.SIMPLETWEAKS("makros aus")
 assert(not SimpleTweaksDB.hideMacroNames and not ST.optionChecks.hideMacroNames:GetChecked())
 assert(messages[#messages]:find("Makronamen wiederhergestellt.", 1, true))
 
-do
+local function RunOptionsResizeChecks()
     local grip
     for _, frame in ipairs(frames) do
         if frame.owner == window and frame.normalTexture == "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up" then
@@ -2371,6 +2390,7 @@ do
     ST.UI.SetPanelResizeBounds(oldClient, 700, 400, 1184, 784)
     assert(oldClient.minWidth == 700 and oldClient.minHeight == 400 and oldClient.maxWidth == 1184 and oldClient.maxHeight == 784)
 end
+RunOptionsResizeChecks()
 
 do
     local function ExpectMessage(command, text)
