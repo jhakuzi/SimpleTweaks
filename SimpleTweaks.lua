@@ -275,18 +275,36 @@ local function EmoteWheelIndex(wheelIndex)
     end
 end
 
-function ST.EmoteWheelTokens(wheelIndex)
+local function StoredEmoteWheelTokens(wheelIndex)
     local defaults = ST.EMOTE_WHEELS[wheelIndex]
     local saved = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout
     saved = type(saved) == "table" and saved[wheelIndex] or nil
     local tokens = {}
     for index = 1, ST.EmoteWheelSlotCount(wheelIndex) do
-        local token = type(saved) == "table" and saved[index] or nil
-        if type(token) ~= "string" or not ST.EmoteByToken(token) then
-            local emote = defaults and defaults.emotes[index]
-            token = emote and emote.token or nil
+        local savedSlot
+        if type(saved) == "table" then
+            savedSlot = saved[index]
         end
-        tokens[index] = token
+        if savedSlot == false then
+            tokens[index] = false
+        elseif type(savedSlot) == "string" and ST.EmoteByToken(savedSlot) then
+            tokens[index] = savedSlot
+        else
+            local emote = defaults and defaults.emotes[index]
+            tokens[index] = emote and emote.token or nil
+        end
+    end
+    return tokens
+end
+
+function ST.EmoteWheelTokens(wheelIndex)
+    local stored = StoredEmoteWheelTokens(wheelIndex)
+    local tokens = {}
+    for index = 1, ST.EmoteWheelSlotCount(wheelIndex) do
+        local token = stored[index]
+        if type(token) == "string" then
+            tokens[index] = token
+        end
     end
     return tokens
 end
@@ -320,8 +338,18 @@ function ST.SetEmoteWheelSlot(wheelIndex, slot, token)
     if not wheelIndex or not ST.EmoteByToken(token) then
         return
     end
-    local tokens = ST.EmoteWheelTokens(wheelIndex)
+    local tokens = StoredEmoteWheelTokens(wheelIndex)
     tokens[slot] = token
+    StoreEmoteWheelTokens(wheelIndex, tokens)
+end
+
+function ST.ClearEmoteWheelSlot(wheelIndex, slot)
+    wheelIndex, slot = ValidEmoteWheel(wheelIndex, slot)
+    if not wheelIndex then
+        return
+    end
+    local tokens = StoredEmoteWheelTokens(wheelIndex)
+    tokens[slot] = false
     StoreEmoteWheelTokens(wheelIndex, tokens)
 end
 
@@ -332,7 +360,7 @@ function ST.SwapEmoteWheelSlots(wheelIndex, firstSlot, secondSlot)
     if not wheelIndex or not secondSlot or firstSlot == secondSlot then
         return
     end
-    local tokens = ST.EmoteWheelTokens(wheelIndex)
+    local tokens = StoredEmoteWheelTokens(wheelIndex)
     tokens[firstSlot], tokens[secondSlot] = tokens[secondSlot], tokens[firstSlot]
     StoreEmoteWheelTokens(wheelIndex, tokens)
 end

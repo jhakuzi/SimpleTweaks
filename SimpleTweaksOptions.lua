@@ -1082,9 +1082,18 @@ local function BuildEmoteWheelSettings(page)
         label:SetJustifyH("LEFT")
         button.label = label
         if button.RegisterForClicks then
-            button:RegisterForClicks("LeftButtonUp")
+            button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         end
-        button:SetScript("OnClick", function(self)
+        button:SetScript("OnClick", function(self, mouseButton)
+            if mouseButton == "RightButton" then
+                ST.ClearEmoteWheelSlot(editWheel, self.listSlot)
+                if selectedSlot == self.listSlot then
+                    selectedSlot = nil
+                end
+                hidePicker()
+                refreshPreview()
+                return
+            end
             selectedSlot = self.listSlot
             refreshPreview()
             OpenEmoteList(self)

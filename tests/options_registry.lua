@@ -190,10 +190,10 @@ function Widget:CreateTexture()
     self.lastTexture = texture
     return texture
 end
-function Widget:Click()
+function Widget:Click(button)
     assert(self.enabled ~= false, "clicking a disabled widget")
     if self.template == "UICheckButtonTemplate" then self:SetChecked(not self:GetChecked()) end
-    self.scripts.OnClick(self)
+    self.scripts.OnClick(self, button)
 end
 
 function CreateFrame(_, name, owner, template)
@@ -1298,8 +1298,21 @@ ST.SetEmoteWheelSlot(4, 1, "WAVE")
 favoritesButton:Click()
 assert(ShownListRows() == 2, "filling a favorite reveals the next row")
 assert(ST.EmoteWheelTokens(4)[1] == "WAVE" and ST.EmoteWheelTokens(4)[2] == nil)
+local function ListRow(slot)
+    for _, frame in ipairs(frames) do
+        if frame.listSlot == slot and frame:IsShown() and frame.owner and frame.owner.owner == emotePage then
+            return frame
+        end
+    end
+end
+ListRow(1):Click("RightButton")
+assert(ST.EmoteWheelTokens(4)[1] == nil and ShownListRows() == 1, "right-click removes a favorite")
 PageControl(emotePage, "Sozial"):Click()
 assert(ShownListRows() == 12, "each saved list row keeps a bullet")
+local kept = ST.EmoteWheelTokens(1)[2]
+ListRow(1):Click("RightButton")
+assert(ST.EmoteWheelTokens(1)[1] == nil and ST.EmoteWheelTokens(1)[2] == kept and ShownListRows() == 12,
+    "right-click clears that list row and leaves the others")
 PageControl(emotePage, "Rad"):Click()
 useFavorites:Click()
 assert(not SimpleTweaksDB.emoteWheelFavorites and not favoritesButton:IsShown())

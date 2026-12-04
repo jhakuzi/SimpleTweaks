@@ -284,8 +284,8 @@ local strings = {
         "Click a slot to open the list and replace that emote.",
     },
     ["emoteWheel.listHint"] = {
-        "Klick auf eine Zeile öffnet die Auswahl und ersetzt das Emote.",
-        "Click a row to open the choices and replace that emote.",
+        "Klick auf eine Zeile öffnet die Auswahl und ersetzt das Emote. Rechtsklick entfernt es.",
+        "Click a row to open the choices and replace that emote. Right-click removes it.",
     },
     ["emoteWheel.name.1"] = { "Sozial", "Social" },
     ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },
