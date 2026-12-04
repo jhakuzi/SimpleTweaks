@@ -435,8 +435,12 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(occupiedListRow and occupiedListRow.quietStyle and #occupiedListRow.dragGrip.dots == 6
+    and occupiedListRow.dragGrip.gripStyle == "six-dots"
     and occupiedListRow.dragGrip:IsShown(), "occupied list rows use the neutral style and six-dot grip")
 assert(emptyListRow and not emptyListRow.dragGrip:IsShown(), "empty destination rows stay quiet without a grip")
+assert(collection.dragPreview.dragGrip and collection.dragPreview.dragGrip.gripStyle == "six-dots"
+    and #collection.dragPreview.dragGrip.dots == 6,
+    "the drag preview shares the unified six-dot grip")
 local collectionEmotes = {}
 for _, frame in ipairs(frames) do
     if frame.emote then collectionEmotes[frame.emote.id] = true end
@@ -499,8 +503,57 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(helloButton and helloButton:GetText() == "Hallo", "search finds the localized catalog label")
-assert(helloButton.quietStyle and helloButton.template == nil and #helloButton.dragGrip.dots == 6,
-    "catalog entries are neutral rows with a separate six-dot drag grip")
+assert(helloButton.quietStyle and helloButton.template == nil and #helloButton.dragGrip.dots == 6
+    and helloButton.dragGrip.gripStyle == "six-dots"
+    and helloButton.dragGrip:GetWidth() == occupiedListRow.dragGrip:GetWidth()
+    and helloButton.dragGrip:GetHeight() == occupiedListRow.dragGrip:GetHeight(),
+    "catalog entries and list rows share the exact same six-dot drag grip geometry")
+do
+    local function AssertUniformGripDots(grip)
+        local w, h = grip.dots[1]:GetSize()
+        assert(w > 0 and w == h, "grip dots are square")
+        for _, dot in ipairs(grip.dots) do
+            local dw, dh = dot:GetSize()
+            assert(dw == w and dh == h, "every dot in a grip has identical dimensions")
+        end
+    end
+    AssertUniformGripDots(helloButton.dragGrip)
+    AssertUniformGripDots(occupiedListRow.dragGrip)
+    AssertUniformGripDots(collection.dragPreview.dragGrip)
+    local previousPhysical = GetPhysicalScreenSize
+    GetPhysicalScreenSize = function() return 1920, 1080 end
+    UIParent.scale = 0.64
+    collection:Fire("OnEvent", "UI_SCALE_CHANGED")
+    AssertUniformGripDots(helloButton.dragGrip)
+    AssertUniformGripDots(occupiedListRow.dragGrip)
+    assert(helloButton.dragGrip.dots[1]:GetWidth() == occupiedListRow.dragGrip.dots[1]:GetWidth(),
+        "scaled UI keeps catalog and list drag grips identical")
+    UIParent.scale = nil
+    GetPhysicalScreenSize = previousPhysical
+    collection:Fire("OnEvent", "UI_SCALE_CHANGED")
+
+    search:SetText("")
+    local thumbGrip = collection.collectionBar.grip
+    assert(thumbGrip and thumbGrip:GetWidth() == 12 and thumbGrip:IsShown())
+    thumbGrip:Fire("OnMouseDown", "RightButton")
+    assert(not thumbGrip.scripts.OnUpdate)
+    collectionScroll:SetVerticalScroll(0)
+    cursorX, cursorY, leftMouseDown = 400, 500, true
+    thumbGrip:Fire("OnMouseDown", "LeftButton")
+    assert(thumbGrip.scripts.OnUpdate)
+    local travel = collectionScroll:GetHeight() - thumbGrip:GetHeight()
+    cursorY = 500 - travel / 2
+    thumbGrip:Fire("OnUpdate")
+    assert(math.abs(collectionScroll:GetVerticalScroll() - collectionScroll:GetVerticalScrollRange() / 2) < 1)
+    cursorY = 500 - travel - 40
+    thumbGrip:Fire("OnUpdate")
+    assert(math.abs(collectionScroll:GetVerticalScroll() - collectionScroll:GetVerticalScrollRange()) < 1)
+    leftMouseDown = false
+    thumbGrip:Fire("OnUpdate")
+    assert(not thumbGrip.scripts.OnUpdate, "releasing the mouse ends the collection scrollbar drag")
+    collectionScroll:SetVerticalScroll(0)
+    search:SetText("hello")
+end
 helloButton:Click("LeftButton")
 assert(not playedCollectionEmote, "left-clicking the emote tile does not play it")
 local helloPlayButton
@@ -597,6 +650,10 @@ assert(not renamedRow:GetText():find("Hallöchen", 1, true)
 search:SetText("AMAZE")
 local amazeForRename = assert(FindCollectionEmote("AMAZE", "tile"))
 amazeForRename:Click("RightButton")
+assert(not FindContextFrame("contextAction", "remove"),
+    "remove from list is hidden for an emote not in the active list")
+assert(collection.contextMenu:GetWidth() <= 230 and collection.contextMenu:GetHeight() <= 110,
+    "the right-click context menu uses compact dimensions")
 FindContextFrame("contextAction", "rename"):Click()
 assert(not collection.renameBox:IsShown()
     and collection.contextMessage:GetText()
@@ -604,6 +661,51 @@ assert(not collection.renameBox:IsShown()
     "rename refuses an emote that is not in the selected list")
 collection.contextOutside:Click("LeftButton")
 search:SetText("hello")
+
+do
+    local rowToRemove = assert(ListRowFor("HELLO"))
+    local removeSlot = rowToRemove.listSlot
+    local keptSlot = removeSlot == 1 and 2 or 1
+    local keptToken = ST.EmoteWheelTokens(1)[keptSlot]
+    local keptOtherWheel = ST.EmoteWheelTokens(2)[1]
+    local changesBeforeRemove = collectionChanges
+    rowToRemove:Click("RightButton")
+    local removeButton = FindContextFrame("contextAction", "remove")
+    assert(removeButton and removeButton:GetText() == "Aus Liste entfernen"
+        and collection.contextMenu:GetWidth() <= 230 and collection.contextMenu:GetHeight() <= 130,
+        "right-clicking an active list entry shows a compact menu with Aus Liste entfernen")
+    removeButton:Click()
+    assert(not collection.contextMenu:IsShown()
+        and ST.EmoteWheelTokens(1)[removeSlot] == nil
+        and ST.EmoteWheelTokens(1)[keptSlot] == keptToken
+        and ST.EmoteWheelTokens(2)[1] == keptOtherWheel
+        and not rowToRemove.dragGrip:IsShown()
+        and collectionChanges == changesBeforeRemove + 1,
+        "Aus Liste entfernen removes only the clicked emote without clearing the list")
+    ST.SetEmoteWheelSlot(1, removeSlot, "HELLO")
+    ST.RefreshEmoteCollection()
+    local waveTile = assert(FindCollectionEmote("WAVE", "tile") or (function()
+        search:SetText("wave")
+        return FindCollectionEmote("WAVE", "tile")
+    end)())
+    waveTile:Click("RightButton")
+    assert(FindContextFrame("contextAction", "remove"),
+        "a catalog emote already in the active list also offers Aus Liste entfernen")
+    FindContextFrame("contextAction", "remove"):Click()
+    assert(ST.EmoteWheelTokens(1)[1] == nil and ST.EmoteWheelTokens(1)[removeSlot] == "HELLO",
+        "removing from the catalog entry clears only that emote from the active list")
+    ST.SetEmoteWheelSlot(1, 1, "WAVE")
+    ST.RefreshEmoteCollection()
+    ST.SetUILocale("enUS")
+    waveTile = assert(FindCollectionEmote("WAVE", "tile"))
+    waveTile:Click("RightButton")
+    assert(FindContextFrame("contextAction", "remove"):GetText() == "Remove from list",
+        "remove from list follows the active locale")
+    collection.contextOutside:Click("LeftButton")
+    ST.SetUILocale("deDE")
+    search:SetText("hello")
+    collectionChanges = changesBeforeRemove
+end
 
 local tokensBeforeDuplicate = ST.EmoteWheelTokens(1)
 playedCollectionEmote = nil
@@ -1613,103 +1715,16 @@ hideIcons:Click()
 assert(SimpleTweaksDB.emoteWheelHideListIcons and messages[#messages]:find("Die Emote-Liste zeigt nur Text.", 1, true))
 hideIcons:Click()
 assert(not SimpleTweaksDB.emoteWheelHideListIcons and messages[#messages]:find("Die Emote-Liste zeigt Icons.", 1, true))
-local previewSlots = {}
+assert(SimpleTweaksEmotePick == nil, "the legacy inline emote picker is removed from main settings")
 for _, frame in ipairs(frames) do
-    if frame.slot and frame.owner and frame.owner.owner == emotePage then
-        previewSlots[frame.slot] = frame
+    if frame.owner and frame.owner.owner == emotePage then
+        assert(not frame.slot, "the legacy inline wheel preview is removed from main settings")
+        assert(not frame.listSlot, "the legacy inline emote list is removed from main settings")
     end
 end
-assert(previewSlots[1] and previewSlots[2] and previewSlots[12])
-assert(math.abs(previewSlots[1].point[4]) > 8, "preview emotes sit between the spokes")
-local picker = assert(SimpleTweaksEmotePick)
-local pickScroll = assert(SimpleTweaksEmotePickScroll)
-assert(not picker:IsShown() and picker:GetHeight() == 12 * 22 + 16 and pickScroll:GetHeight() == 12 * 22)
-local function VisibleChoices()
-    local list = {}
-    for _, frame in ipairs(frames) do
-        if frame.emoteId and frame:IsShown() and frame.owner and frame.owner.owner == pickScroll then
-            list[#list + 1] = frame
-        end
-    end
-    return list
-end
-previewSlots[1]:Click()
-assert(previewSlots[1].chosen and picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
-assert(pickScroll:GetVerticalScrollRange() > pickScroll:GetHeight(), "the emote list scrolls inside a short window")
-local openRows = VisibleChoices()
-assert(#openRows == 12, "only the visible rows are built")
-local highlighted
-for _, row in ipairs(openRows) do
-    if row.highlight:IsShown() then
-        highlighted = row
-    end
-end
-assert(highlighted and highlighted.label:GetText() == "Winken")
-pickScroll:SetVerticalScroll(0)
-pickScroll:Fire("OnMouseWheel", -1)
-assert(pickScroll:GetVerticalScroll() == 22)
-pickScroll:Fire("OnMouseWheel", 1)
-assert(pickScroll:GetVerticalScroll() == 0)
-local thumbGrip = assert(SimpleTweaksEmotePickThumb)
-assert(pickScroll._simpleTweaksScrollBar.grip == thumbGrip
-    and pickScroll._simpleTweaksScrollBar.track:GetWidth() == 5,
-    "the picker and collection share one scrollbar implementation")
-assert(thumbGrip.owner == picker and thumbGrip:GetWidth() > 5 and thumbGrip:IsShown())
-thumbGrip:Fire("OnMouseDown", "RightButton")
-assert(not thumbGrip.scripts.OnUpdate)
-cursorX, cursorY, leftMouseDown = 400, 500, true
-thumbGrip:Fire("OnMouseDown", "LeftButton")
-assert(thumbGrip.scripts.OnUpdate)
-local travel = pickScroll:GetHeight() - thumbGrip:GetHeight()
-cursorY = 500 - travel / 2
-thumbGrip:Fire("OnUpdate")
-assert(math.abs(pickScroll:GetVerticalScroll() - pickScroll:GetVerticalScrollRange() / 2) < 1)
-cursorY = 500 - travel - 40
-thumbGrip:Fire("OnUpdate")
-assert(math.abs(pickScroll:GetVerticalScroll() - pickScroll:GetVerticalScrollRange()) < 1)
-leftMouseDown = false
-thumbGrip:Fire("OnUpdate")
-assert(not thumbGrip.scripts.OnUpdate, "releasing the mouse ends the scrollbar drag")
-pickScroll:SetVerticalScroll(0)
-local bareIcon = false
-for _, row in ipairs(VisibleChoices()) do
-    local emote = ST.EmoteByToken(row.emoteId)
-    if emote and not emote.icon then
-        assert(not row.icon:IsShown())
-        bareIcon = true
-    end
-end
-assert(bareIcon, "emotes without an icon leave the icon slot empty")
-local top
-for _, row in ipairs(VisibleChoices()) do
-    local y = row.points.TOPLEFT and row.points.TOPLEFT[5] or 0
-    if not top or y > (top.points.TOPLEFT and top.points.TOPLEFT[5] or -1) then
-        top = row
-    end
-end
-local firstId = top.emoteId
-top:Click()
-assert(ST.EmoteWheelTokens(1)[1] == firstId and ST.EmoteWheelTokens(1)[2] == "BOW" and not picker:IsShown())
-assert(not thumbGrip:IsShown() and not thumbGrip.scripts.OnUpdate,
-    "hiding the picker hides its thumb and clears an active drag")
-previewSlots[1]:Click()
-local other
-for _, row in ipairs(VisibleChoices()) do
-    if row.emoteId ~= firstId then
-        other = row
-        break
-    end
-end
-assert(other)
-local secondId = other.emoteId
-other:Click()
-assert(ST.EmoteWheelTokens(1)[1] == secondId and ST.EmoteWheelTokens(1)[2] == "BOW" and previewSlots[1].chosen)
-previewSlots[2]:Click()
-assert(picker:IsShown() and previewSlots[2].chosen and ST.EmoteWheelTokens(1)[1] == secondId and ST.EmoteWheelTokens(1)[2] == "BOW")
+ST.SetEmoteWheelSlot(1, 1, "AMAZE")
 PageControl(emotePage, "Ausdruck"):Click()
 assert(ST.EmoteWheelTokens(2)[1] == "LAUGH")
-previewSlots[1]:Click()
-assert(ST.EmoteWheelTokens(2)[1] == "LAUGH" and previewSlots[1].chosen, "switching wheels starts a new selection")
 PageControl(emotePage, "Sozial"):Click()
 PageControl(emotePage, "Rad zurücksetzen"):Click()
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE" and ST.EmoteWheelTokens(1)[2] == "BOW")
@@ -1729,17 +1744,8 @@ assert(countButton.width == socialButton.width and socialButton.width == express
 assert(countButton.point[1] == "LEFT" and socialButton.point[1] == "LEFT" and countButton.point[2] == socialButton.point[2])
 assert(nameBox.point[2] == socialButton.point[2] + 5)
 assert(math.abs(nameBox.width + 5 - (socialButton.width * 3 + 8)) < 0.01)
-local hint
-for _, row in ipairs(SortPageRows(emotePage)) do
-    for _, region in ipairs(row.fontStrings) do
-        if region.text == "Klick auf eine Position öffnet die Liste und ersetzt das Emote." then
-            hint = region
-        end
-    end
-end
-assert(hint and hint.justifyH == "CENTER" and hint.points.TOPLEFT and hint.points.TOPRIGHT)
 PageControl(emotePage, "Liste"):Click()
-assert(SimpleTweaksDB.emoteWheelStyle == "list" and not hint:IsShown())
+assert(SimpleTweaksDB.emoteWheelStyle == "list")
 PageRow(emotePage, "Listen")
 PageRow(emotePage, "Liste anpassen")
 PageRow(emotePage, "Diese Liste")
@@ -1748,37 +1754,11 @@ assert(PageControl(emotePage, "Liste zurücksetzen"))
 assert(PageControl(emotePage, "1 Liste") and not PageControl(emotePage, "1 Liste").selected)
 assert(PageControl(emotePage, "2 Listen").selected)
 assert(PageControl(emotePage, "3 Listen") and not PageControl(emotePage, "3 Listen").selected)
-local listRow
-for _, frame in ipairs(frames) do
-    if frame.listSlot == 1 and frame.owner and frame.owner.owner == emotePage then
-        listRow = frame
-    end
-end
-assert(listRow and listRow.owner:IsShown() and not previewSlots[1].owner:IsShown())
-listRow:Click()
-assert(picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
-local listChoice
-for _, row in ipairs(VisibleChoices()) do
-    if row.emoteId ~= "WAVE" then
-        listChoice = row
-        break
-    end
-end
-assert(listChoice and listChoice.label:GetText() ~= "")
-local listId = listChoice.emoteId
-listChoice:Click()
-assert(ST.EmoteWheelTokens(1)[1] == listId and not picker:IsShown())
+ST.SetEmoteWheelSlot(1, 1, "AMAZE")
 PageControl(emotePage, "Liste zurücksetzen"):Click()
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE")
 PageControl(emotePage, "Rad"):Click()
-assert(SimpleTweaksDB.emoteWheelStyle == "wheel" and previewSlots[1].owner:IsShown())
-previewSlots[12].bottom = 20
-previewSlots[12]:Click()
-assert(picker:IsShown() and picker.strata == "FULLSCREEN_DIALOG" and picker.raised)
-assert(picker.point[1] == "BOTTOMLEFT" and picker.point[2] == previewSlots[12] and picker.point[3] == "TOPLEFT",
-    "a slot near the bottom of the screen opens the list upward")
-previewSlots[12].bottom = nil
-picker:Hide()
+assert(SimpleTweaksDB.emoteWheelStyle == "wheel")
 PageRow(emotePage, "Räder")
 assert(PageControl(emotePage, "2 Räder").selected)
 nameBox:SetText("Freunde")
@@ -1820,29 +1800,6 @@ assert(messages[#messages]:find("Favoriten stehen an erster Stelle.", 1, true))
 local haltung = PageControl(emotePage, "Haltung")
 assert(favoritesButton.point[1] == "TOPLEFT" and favoritesButton.point[2] == haltung and favoritesButton.point[3] == "TOPRIGHT")
 favoritesButton:Click()
-PageControl(emotePage, "Liste"):Click()
-local function ShownListRows()
-    local count = 0
-    for _, frame in ipairs(frames) do
-        if frame.listSlot and frame:IsShown() and frame.marker and frame.marker.text == "•"
-            and frame.owner and frame.owner.owner == emotePage then
-            count = count + 1
-        end
-    end
-    return count
-end
-assert(ShownListRows() == 1, "an empty favorites list starts with one row")
-ST.SetEmoteWheelSlot(4, 1, "WAVE")
-favoritesButton:Click()
-assert(ShownListRows() == 2, "filling a favorite reveals the next row")
-assert(ST.EmoteWheelTokens(4)[1] == "WAVE" and ST.EmoteWheelTokens(4)[2] == nil)
-local function ListRow(slot)
-    for _, frame in ipairs(frames) do
-        if frame.listSlot == slot and frame:IsShown() and frame.owner and frame.owner.owner == emotePage then
-            return frame
-        end
-    end
-end
 do
     local savedMoveLayout = {}
     for wheel, slots in pairs(SimpleTweaksDB.emoteWheelLayout or {}) do
@@ -1881,99 +1838,7 @@ do
     SimpleTweaksDB.emoteWheelLayout = next(savedMoveLayout) and savedMoveLayout or nil
     ST.RefreshEmoteWheel = originalWheelRefresh
 end
-
-ListRow(1):Click("RightButton")
-assert(ST.EmoteWheelTokens(4)[1] == nil and ShownListRows() == 1, "right-click removes a favorite")
 PageControl(emotePage, "Sozial"):Click()
-assert(ShownListRows() == 20, "each saved list exposes all twenty indexed rows")
-do
-    local function SetListForDrag(wheel)
-        ST.ClearEmoteWheelSlot(wheel, 1)
-        ST.ClearEmoteWheelSlot(wheel, 2)
-        ST.ClearEmoteWheelSlot(wheel, 3)
-        ST.SetEmoteWheelSlot(wheel, 1, "AGREE")
-        ST.SetEmoteWheelSlot(wheel, 2, "HELLO")
-        ST.SetEmoteWheelSlot(wheel, 3, "BYE")
-    end
-    local dragRow = assert(ListRow(1))
-    assert(dragRow.registeredDrag and dragRow.registeredDrag[1] == "LeftButton",
-        "list rows register native left-button drag")
-    local listViewport = dragRow.owner.owner.owner.owner
-    listViewport.testBounds = { left = 0, right = 900, top = 500, bottom = 80 }
-    local function SetRowBounds()
-        for slot = 1, 12 do
-            local row = ListRow(slot)
-            if row then
-                local top = 420 - (slot - 1) * 22
-                row.testBounds = { left = 100, right = 650, top = top, bottom = top - 22 }
-            end
-        end
-    end
-    local function DragRows(wheel, sourceSlot, targetSlot, x, y)
-        SetRowBounds()
-        local source = assert(ListRow(sourceSlot))
-        local target = assert(ListRow(targetSlot))
-        cursorX, cursorY = x or 300, y or (420 - (targetSlot - 1) * 22 - 11)
-        source:Click("LeftButton")
-        local picker
-        for _, frame in ipairs(frames) do
-            if frame.name == "SimpleTweaksEmotePick" then picker = frame end
-        end
-        assert(picker and picker:IsShown(), "ordinary left-click still opens the slot picker")
-        source:Fire("OnDragStart")
-        assert(not picker:IsShown(), "the picker closes when a real row drag begins")
-        source.owner:Fire("OnUpdate")
-        assert(target.dropHighlight:IsShown(), "the row under the pointer gets drop feedback")
-        source:Fire("OnDragStop")
-        assert(source.owner.scripts.OnUpdate == nil, "drop tracking stops immediately after release")
-        assert(ST.EmoteWheelTokens(wheel)[targetSlot] ~= nil or wheel == 4,
-            "the selected destination is updated, including an empty favorite row")
-    end
-
-    for wheel = 1, 3 do
-        PageControl(emotePage, ST.EmoteWheelName(wheel)):Click()
-        SetListForDrag(wheel)
-        DragRows(wheel, 1, 2)
-        local tokens = ST.EmoteWheelTokens(wheel)
-        assert(tokens[1] == "HELLO" and tokens[2] == "AGREE" and tokens[3] == "BYE",
-            "drag reorder works in configured list " .. wheel)
-    end
-    favoritesButton:Click()
-    ST.ClearEmoteWheelSlot(4, 1)
-    ST.ClearEmoteWheelSlot(4, 2)
-    ST.SetEmoteWheelSlot(4, 1, "WAVE")
-    favoritesButton:Click()
-    DragRows(4, 1, 2)
-    assert(ST.EmoteWheelTokens(4)[1] == nil and ST.EmoteWheelTokens(4)[2] == "WAVE",
-        "dragging into the extra empty favorites row preserves the source hole")
-    local unchangedDrag = ST.EmoteWheelTokens(4)[2]
-    local source = assert(ListRow(2))
-    source:Fire("OnDragStart")
-    cursorX, cursorY = 950, 600
-    source:Fire("OnDragStop")
-    assert(ST.EmoteWheelTokens(4)[2] == unchangedDrag,
-        "dropping outside the clipped list cancels the reorder")
-    source:Fire("OnDragStart")
-    PageControl(emotePage, ST.EmoteWheelName(1)):Click()
-    source:Fire("OnDragStop")
-    assert(ST.EmoteWheelTokens(4)[2] == unchangedDrag,
-        "changing lists cancels an active drag")
-    favoritesButton:Click()
-    source = assert(ListRow(2))
-    source:Fire("OnDragStart")
-    PageControl(emotePage, "Rad"):Click()
-    source:Fire("OnDragStop")
-    assert(ST.EmoteWheelTokens(4)[2] == unchangedDrag,
-        "changing editor style cancels an active drag")
-    PageControl(emotePage, "Liste"):Click()
-    favoritesButton:Click()
-    PageControl(emotePage, "Sozial"):Click()
-end
-local kept = ST.EmoteWheelTokens(1)[2]
-ListRow(1):Click("RightButton")
-assert(ST.EmoteWheelTokens(1)[1] == nil and ST.EmoteWheelTokens(1)[2] == kept and ShownListRows() == 20,
-    "right-click clears that list row and leaves the others")
-PageControl(emotePage, "Rad"):Click()
 useFavorites:Click()
 assert(not SimpleTweaksDB.emoteWheelFavorites and not favoritesButton:IsShown())
 dropdown.choices[2].select("enUS")

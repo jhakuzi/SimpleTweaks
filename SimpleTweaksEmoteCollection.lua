@@ -105,17 +105,9 @@ local listChoices
 local listRows = {}
 local selectedList = 1
 local listStatus
-local dragState
-local dropTargetRow
 local pinnedCategory = "all"
-local clearButton
-local clearConfirm
-local confirmMessage
-local confirmYes
-local confirmNo
-local confirmWheel
-local dragPreview
-local dragPreviewLabel
+local clearUi = {}
+local dragUi = {}
 local renameMenuButton
 local renameBox
 local renamePrompt
@@ -138,16 +130,20 @@ local menuSlash
 local menuMessage
 local listMenuButton
 local favoritesMenuButton
+local removeMenuButton
 local backMenuButton
 local wheelMenuButtons = {}
 local replacementButtons = {}
 local selectedEmote
+local selectedContextSlot
 local selectedWheel
 local onChanged
 local menuState
 local menuOrigin
+local rootMenuRows = 3
 local menuAnchorX
 local menuAnchorY
+local dragGrips = {}
 local CloseContextMenu = function() end
 local PositionContextMenu
 local RefreshListColumn = function() end
@@ -214,21 +210,75 @@ local function CreateQuietButton(parent, fontObject)
     return button
 end
 
-local function CreateDragGrip(parent, offset)
-    local grip = CreateFrame("Frame", nil, parent)
-    grip:SetSize(10, 12)
-    grip:EnableMouse(false)
-    grip:SetPoint("LEFT", parent, "LEFT", offset or 4, 0)
-    grip.dots = {}
-    for row = 1, 3 do
-        for column = 1, 2 do
-            local dot = grip:CreateTexture(nil, "ARTWORK")
-            dot:SetSize(2, 2)
-            dot:SetPoint("TOPLEFT", grip, "TOPLEFT", (column - 1) * 4, -(row - 1) * 4)
-            dot:SetColorTexture(0.78, 0.68, 0.48, 0.9)
-            grip.dots[#grip.dots + 1] = dot
+local function DragGripMetrics(frame)
+    local px = 1
+    if type(GetPhysicalScreenSize) == "function" then
+        local ok, _, screenHeight = pcall(GetPhysicalScreenSize)
+        if ok and type(screenHeight) == "number" and screenHeight > 0 then
+            local scale = frame and frame.GetEffectiveScale and frame:GetEffectiveScale()
+                or (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+                or 1
+            if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+            px = (768 / screenHeight) / scale
         end
     end
+    local dotPx = math.max(2, math.floor(2 / px + 0.5))
+    local dotSize = dotPx * px
+    local step = (dotPx * 2) * px
+    local width = (dotPx * 3) * px
+    local height = (dotPx * 5) * px
+    return px, dotSize, step, width, height
+end
+
+local function LayoutDragGrip(grip)
+    local px, dotSize, step, width, height = DragGripMetrics(grip)
+    local parent = grip.gripParent
+    local offset = grip.gripOffset or 5
+    local snappedX = math.floor(offset / px + 0.5) * px
+    grip:SetSize(width, height)
+    grip:ClearAllPoints()
+    local parentHeight = parent and parent.GetHeight and parent:GetHeight() or 0
+    if parentHeight > 0 then
+        local snappedY = -math.floor(((parentHeight - height) / 2) / px + 0.5) * px
+        grip:SetPoint("TOPLEFT", parent, "TOPLEFT", snappedX, snappedY)
+    else
+        grip:SetPoint("LEFT", parent, "LEFT", snappedX, 0)
+    end
+    local index = 1
+    for row = 1, 3 do
+        for column = 1, 2 do
+            local dot = grip.dots[index]
+            dot:SetSize(dotSize, dotSize)
+            dot:ClearAllPoints()
+            dot:SetPoint("TOPLEFT", grip, "TOPLEFT", (column - 1) * step, -(row - 1) * step)
+            index = index + 1
+        end
+    end
+end
+
+local function RefreshDragGrips()
+    for _, grip in ipairs(dragGrips) do
+        LayoutDragGrip(grip)
+    end
+end
+dragUi.refreshGrips = RefreshDragGrips
+
+local function CreateDragGrip(parent, offset)
+    local grip = CreateFrame("Frame", nil, parent)
+    grip:EnableMouse(false)
+    grip.gripParent = parent
+    grip.gripOffset = offset or 5
+    grip.gripStyle = "six-dots"
+    grip.dots = {}
+    for _ = 1, 6 do
+        local dot = grip:CreateTexture(nil, "ARTWORK")
+        if dot.SetSnapToPixelGrid then dot:SetSnapToPixelGrid(false) end
+        if dot.SetTexelSnappingBias then dot:SetTexelSnappingBias(0) end
+        dot:SetColorTexture(0.78, 0.68, 0.48, 0.9)
+        grip.dots[#grip.dots + 1] = dot
+    end
+    dragGrips[#dragGrips + 1] = grip
+    LayoutDragGrip(grip)
     return grip
 end
 
@@ -282,16 +332,17 @@ local function ResizeCollection(width, height)
         listScroll:UpdateScrollChildRect()
         if listBar then listBar.Update() end
     end
-    if clearConfirm and clearButton then
-        clearConfirm:ClearAllPoints()
-        clearConfirm:SetPoint("BOTTOMLEFT", clearButton, "TOPLEFT", 0, 6)
-        clearConfirm:SetPoint("BOTTOMRIGHT", clearButton, "TOPRIGHT", 0, 6)
-        clearConfirm:SetHeight(58)
+    if clearUi.confirm and clearUi.button then
+        clearUi.confirm:ClearAllPoints()
+        clearUi.confirm:SetPoint("BOTTOMLEFT", clearUi.button, "TOPLEFT", 0, 6)
+        clearUi.confirm:SetPoint("BOTTOMRIGHT", clearUi.button, "TOPRIGHT", 0, 6)
+        clearUi.confirm:SetHeight(58)
     end
     panel.sidebarScroll:UpdateScrollChildRect()
     collectionScroll:UpdateScrollChildRect()
     if sidebarBar then sidebarBar.Update() end
     if collectionBar then collectionBar.Update() end
+    RefreshDragGrips()
 end
 
 local function SetListStatus(text)
@@ -336,18 +387,37 @@ local function FirstFreeSlot(wheelIndex)
     end
 end
 
-local MENU_ROW_STEP = 28
-local MENU_FIRST_ROW = -40
-local ROOT_MENU_HEIGHT = 132
-local LIST_MENU_HEIGHT = 160
+local menuMetrics = {
+    width = 224,
+    firstRow = -30,
+    rowHeight = 20,
+    rowStep = 23,
+    padX = 6,
+    bottomPad = 8,
+    messageExtra = 24,
+}
+
+local function MenuHeightForRows(count)
+    return math.abs(menuMetrics.firstRow) + (count - 1) * menuMetrics.rowStep
+        + menuMetrics.rowHeight + menuMetrics.bottomPad
+end
+
+local function CanRemoveSelectedEmote()
+    if not selectedEmote then return false end
+    if selectedContextSlot then
+        local existing = ST.EmoteByToken(ST.EmoteWheelTokens(selectedList)[selectedContextSlot])
+        if existing and existing.id == selectedEmote.id then return true end
+    end
+    return IsAlreadyInWheel(selectedList, selectedEmote.id)
+end
 
 local function PlaceMenuRow(button, index)
     button:Show()
-    button:SetHeight(24)
+    button:SetHeight(menuMetrics.rowHeight)
     button:ClearAllPoints()
-    local y = MENU_FIRST_ROW - (index - 1) * MENU_ROW_STEP
-    button:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, y)
-    button:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, y)
+    local y = menuMetrics.firstRow - (index - 1) * menuMetrics.rowStep
+    button:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", menuMetrics.padX, y)
+    button:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -menuMetrics.padX, y)
 end
 
 local function ShowContextMessage(key, value)
@@ -356,9 +426,10 @@ local function ShowContextMessage(key, value)
     menuMessage:Show()
     if menuState == "root" or menuState == "lists" then
         menuMessage:ClearAllPoints()
-        menuMessage:SetPoint("BOTTOMLEFT", contextMenu, "BOTTOMLEFT", 10, 8)
-        menuMessage:SetPoint("BOTTOMRIGHT", contextMenu, "BOTTOMRIGHT", -10, 8)
-        PositionContextMenu((menuState == "root" and ROOT_MENU_HEIGHT or LIST_MENU_HEIGHT) + 26, 310)
+        menuMessage:SetPoint("BOTTOMLEFT", contextMenu, "BOTTOMLEFT", 8, 7)
+        menuMessage:SetPoint("BOTTOMRIGHT", contextMenu, "BOTTOMRIGHT", -8, 7)
+        local baseHeight = MenuHeightForRows(menuState == "root" and rootMenuRows or 4)
+        PositionContextMenu(baseHeight + menuMetrics.messageExtra, menuMetrics.width)
     end
 end
 
@@ -367,6 +438,7 @@ local function HideContextChoices()
     favoritesMenuButton:Hide()
     backMenuButton:Hide()
     if renameMenuButton then renameMenuButton:Hide() end
+    if removeMenuButton then removeMenuButton:Hide() end
     if renameBox then renameBox:Hide() end
     if renamePrompt then renamePrompt:Hide() end
     if renameCommand then renameCommand:Hide() end
@@ -376,7 +448,7 @@ local function HideContextChoices()
 end
 
 PositionContextMenu = function(height, requestedWidth)
-    local width = requestedWidth or math.min(440, math.max(280, panel:GetWidth() - 24))
+    local width = requestedWidth or math.min(360, math.max(240, panel:GetWidth() - 24))
     local availableHeight = math.max(1, panel:GetHeight() - 20)
     contextMenu:SetSize(width, math.min(height, availableHeight))
     contextMenu:ClearAllPoints()
@@ -394,10 +466,21 @@ local function ShowRootMenu()
     HideContextChoices()
     menuState = "root"
     menuMessage:Hide()
-    PlaceMenuRow(listMenuButton, 1)
-    PlaceMenuRow(favoritesMenuButton, 2)
-    if renameMenuButton then PlaceMenuRow(renameMenuButton, 3) end
-    PositionContextMenu(ROOT_MENU_HEIGHT, 310)
+    local rows = 0
+    rows = rows + 1
+    PlaceMenuRow(listMenuButton, rows)
+    rows = rows + 1
+    PlaceMenuRow(favoritesMenuButton, rows)
+    if renameMenuButton then
+        rows = rows + 1
+        PlaceMenuRow(renameMenuButton, rows)
+    end
+    if removeMenuButton and CanRemoveSelectedEmote() then
+        rows = rows + 1
+        PlaceMenuRow(removeMenuButton, rows)
+    end
+    rootMenuRows = rows
+    PositionContextMenu(MenuHeightForRows(rows), menuMetrics.width)
 end
 
 local function ShowListMenu()
@@ -411,7 +494,7 @@ local function ShowListMenu()
         button.wheelIndex = wheelIndex
         PlaceMenuRow(button, wheelIndex + 1)
     end
-    PositionContextMenu(LIST_MENU_HEIGHT, 310)
+    PositionContextMenu(MenuHeightForRows(4), menuMetrics.width)
 end
 
 local function ShowReplacementMenu(wheelIndex)
@@ -421,17 +504,17 @@ local function ShowReplacementMenu(wheelIndex)
     PlaceMenuRow(backMenuButton, 1)
     ShowContextMessage("emoteCollection.replacePrompt", ST.EmoteWheelName(wheelIndex))
     menuMessage:ClearAllPoints()
-    menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -70)
-    menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -70)
+    menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -54)
+    menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -54)
 
-    local width = math.min(440, math.max(280, panel:GetWidth() - 24))
+    local width = math.min(360, math.max(240, panel:GetWidth() - 24))
     local availableHeight = math.max(1, panel:GetHeight() - 20)
-    local menuHeight = math.min(348, availableHeight)
-    local slotsTop = 96
-    local slotStep = math.max(16, math.min(24, (menuHeight - slotsTop - 8) / 10))
+    local menuHeight = math.min(296, availableHeight)
+    local slotsTop = 78
+    local slotStep = math.max(16, math.min(21, (menuHeight - slotsTop - 8) / 10))
     local slotHeight = slotStep - 2
-    local columnGap = 6
-    local buttonWidth = math.floor((width - 24 - columnGap) / 2)
+    local columnGap = 5
+    local buttonWidth = math.floor((width - 16 - columnGap) / 2)
     local tokens = ST.EmoteWheelTokens(wheelIndex)
     for slot = 1, ST.EmoteWheelSlotCount(wheelIndex) do
         local button = replacementButtons[slot]
@@ -448,7 +531,7 @@ local function ShowReplacementMenu(wheelIndex)
         button:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8 + column * (buttonWidth + columnGap),
             -(slotsTop + row * slotStep))
     end
-    PositionContextMenu(menuHeight)
+    PositionContextMenu(menuHeight, width)
 end
 
 local function FinishAdding(wheelIndex, slot)
@@ -456,6 +539,32 @@ local function FinishAdding(wheelIndex, slot)
     if wheelIndex == 4 and not ST.EmoteWheelFavoritesEnabled() then
         ST.SetEmoteWheelFavorites(true)
     end
+    SetListStatus(nil)
+    if NotifyListChanged then NotifyListChanged() end
+    CloseContextMenu()
+end
+
+local function RemoveFromCurrentList()
+    if not selectedEmote then return end
+    local removed = false
+    if selectedContextSlot then
+        local existing = ST.EmoteByToken(ST.EmoteWheelTokens(selectedList)[selectedContextSlot])
+        if existing and existing.id == selectedEmote.id then
+            ST.ClearEmoteWheelSlot(selectedList, selectedContextSlot)
+            removed = true
+        end
+    end
+    if not removed then
+        local tokens = ST.EmoteWheelTokens(selectedList)
+        for slot = 1, ST.EmoteWheelSlotCount(selectedList) do
+            local existing = ST.EmoteByToken(tokens[slot])
+            if existing and existing.id == selectedEmote.id then
+                ST.ClearEmoteWheelSlot(selectedList, slot)
+                removed = true
+            end
+        end
+    end
+    if not removed then return end
     SetListStatus(nil)
     if NotifyListChanged then NotifyListChanged() end
     CloseContextMenu()
@@ -478,37 +587,37 @@ local function ShowRenameMenu()
     if not selectedEmote or not IsAlreadyInWheel(selectedList, selectedEmote.id) then
         menuMessage:SetText(L("emoteCollection.renameMissing"):format(wheelName))
         menuMessage:ClearAllPoints()
-        menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -72)
-        menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -72)
+        menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -56)
+        menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -56)
         menuMessage:Show()
-        PositionContextMenu(118, 310)
+        PositionContextMenu(92, menuMetrics.width)
         return
     end
     menuMessage:Hide()
     renamePrompt:Show()
     renamePrompt:SetText(L("emoteCollection.renamePrompt"):format(wheelName))
     renamePrompt:ClearAllPoints()
-    renamePrompt:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -72)
-    renamePrompt:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -72)
+    renamePrompt:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -56)
+    renamePrompt:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -56)
     renameBox:Show()
     renameBox:ClearAllPoints()
-    renameBox:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 16, -94)
-    renameBox:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -94)
+    renameBox:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 14, -73)
+    renameBox:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -73)
     renameBox:SetText(ST.EmoteListLabel(selectedList, selectedEmote.id))
     renameBox:HighlightText()
     renameBox:SetFocus()
     local token = selectedEmote.token or selectedEmote.id
     renameCommand:Show()
     renameCommand:ClearAllPoints()
-    renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -122)
-    renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -122)
+    renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -98)
+    renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -98)
     renameCommand:SetText(L("emoteCollection.renameCommand"):format("/" .. string.lower(token)))
     renameSave:Show()
     renameSave:ClearAllPoints()
-    renameSave:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -146)
-    renameSave:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -146)
-    renameSave:SetHeight(24)
-    PositionContextMenu(182, 310)
+    renameSave:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", menuMetrics.padX, -116)
+    renameSave:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -menuMetrics.padX, -116)
+    renameSave:SetHeight(menuMetrics.rowHeight)
+    PositionContextMenu(144, menuMetrics.width)
 end
 
 local function AddToWheel(wheelIndex)
@@ -543,14 +652,14 @@ local function CreateContextMenu()
     menuSlash:SetJustifyH("RIGHT")
     menuSlash:SetWordWrap(false)
     menuSlash:SetTextColor(0.9, 0.79, 0.61)
-    menuSlash:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -12)
+    menuSlash:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -9)
     panel.menuCommand = menuSlash
-    menuTitle = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    menuTitle = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     menuTitle:SetTextColor(1, 0.82, 0.15)
     menuTitle:SetJustifyH("LEFT")
     menuTitle:SetWordWrap(false)
-    menuTitle:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 12, -12)
-    menuTitle:SetPoint("RIGHT", menuSlash, "LEFT", -8, 0)
+    menuTitle:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -9)
+    menuTitle:SetPoint("RIGHT", menuSlash, "LEFT", -6, 0)
     menuMessage = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.contextMessage = menuMessage
     menuMessage:SetJustifyH("LEFT")
@@ -559,7 +668,7 @@ local function CreateContextMenu()
     local function CreateMenuButton(text, action)
         local button = CreateQuietButton(contextMenu)
         button:SetText(text)
-        button:SetHeight(24)
+        button:SetHeight(menuMetrics.rowHeight)
         button.contextAction = action
         button:Hide()
         return button
@@ -574,18 +683,20 @@ local function CreateContextMenu()
     end)
     renameMenuButton = CreateMenuButton(L("emoteCollection.rename"), "rename")
     renameMenuButton:SetScript("OnClick", ShowRenameMenu)
+    removeMenuButton = CreateMenuButton(L("emoteCollection.removeFromList"), "remove")
+    removeMenuButton:SetScript("OnClick", RemoveFromCurrentList)
     renamePrompt = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     renamePrompt:SetJustifyH("LEFT")
     renamePrompt:SetWordWrap(false)
-    renamePrompt:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -40)
-    renamePrompt:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -40)
+    renamePrompt:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -56)
+    renamePrompt:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -56)
     renamePrompt:Hide()
     renameBox = CreateFrame("EditBox", nil, contextMenu, "InputBoxTemplate")
     renameBox:SetAutoFocus(false)
     renameBox:SetMaxLetters(32)
-    renameBox:SetHeight(22)
-    renameBox:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 16, -62)
-    renameBox:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -62)
+    renameBox:SetHeight(20)
+    renameBox:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 14, -73)
+    renameBox:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -73)
     renameBox:Hide()
     renameBox:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
@@ -598,8 +709,8 @@ local function CreateContextMenu()
     renameCommand = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     renameCommand:SetJustifyH("LEFT")
     renameCommand:SetTextColor(0.9, 0.79, 0.61)
-    renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -90)
-    renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -90)
+    renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -98)
+    renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -98)
     renameCommand:Hide()
     renameSave = CreateMenuButton(L("emoteCollection.renameSave"), "renameSave")
     renameSave.label:SetJustifyH("CENTER")
@@ -659,12 +770,13 @@ CloseContextMenu = function()
     if contextMenu then contextMenu:Hide() end
     if contextOutside then contextOutside:Hide() end
     selectedEmote = nil
+    selectedContextSlot = nil
     selectedWheel = nil
     menuState = nil
     menuOrigin = nil
 end
 
-OpenContextMenu = function(emote)
+OpenContextMenu = function(emote, slot)
     if not contextMenu then CreateContextMenu() end
     searchBox:ClearFocus()
     HideClearConfirm()
@@ -674,10 +786,11 @@ OpenContextMenu = function(emote)
         GameTooltip:Hide()
     end
     selectedEmote = emote
+    selectedContextSlot = slot
     local cursorX, cursorY = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
-    menuAnchorX = cursorX / scale + 12
-    menuAnchorY = cursorY / scale - 12
+    menuAnchorX = cursorX / scale + 10
+    menuAnchorY = cursorY / scale - 10
     local token = emote.token or emote.id or ""
     menuTitle:SetText(emote.label or ST.EmoteLabel(emote))
     menuSlash:SetText("/" .. string.lower(token))
@@ -876,15 +989,16 @@ local function CreateCollection()
     listStatus:SetHeight(22)
     listStatus:SetText("")
     listStatus:Hide()
-    clearButton = CreateQuietButton(listInset)
+    local clearButton = CreateQuietButton(listInset)
     clearButton:SetHeight(22)
     clearButton:SetPoint("BOTTOMLEFT", listInset, "BOTTOMLEFT", 8, 8)
     clearButton:SetPoint("BOTTOMRIGHT", listInset, "BOTTOMRIGHT", -8, 8)
     clearButton.label:SetJustifyH("CENTER")
     clearButton:SetText(L("emoteCollection.clearList"))
     panel.clearListButton = clearButton
+    clearUi.button = clearButton
 
-    clearConfirm = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    local clearConfirm = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     clearConfirm:SetFrameStrata("FULLSCREEN_DIALOG")
     clearConfirm:SetClampedToScreen(true)
     clearConfirm:EnableMouse(true)
@@ -900,28 +1014,31 @@ local function CreateCollection()
     clearConfirm:SetPoint("BOTTOMLEFT", clearButton, "TOPLEFT", 0, 6)
     clearConfirm:SetPoint("BOTTOMRIGHT", clearButton, "TOPRIGHT", 0, 6)
     clearConfirm:Hide()
-    confirmMessage = clearConfirm:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local confirmMessage = clearConfirm:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     confirmMessage:SetPoint("TOPLEFT", clearConfirm, "TOPLEFT", 10, -8)
     confirmMessage:SetPoint("TOPRIGHT", clearConfirm, "TOPRIGHT", -10, -8)
     confirmMessage:SetJustifyH("CENTER")
     confirmMessage:SetWordWrap(false)
-    confirmNo = CreateQuietButton(clearConfirm)
+    local confirmNo = CreateQuietButton(clearConfirm)
     confirmNo:SetSize(96, 20)
     confirmNo:SetPoint("BOTTOM", clearConfirm, "BOTTOM", 39, 8)
     confirmNo.label:SetJustifyH("CENTER")
     confirmNo:SetText(L("emoteCollection.clearNo"))
-    confirmYes = CreateQuietButton(clearConfirm)
+    local confirmYes = CreateQuietButton(clearConfirm)
     confirmYes:SetSize(72, 20)
     confirmYes:SetPoint("RIGHT", confirmNo, "LEFT", -6, 0)
     confirmYes.label:SetJustifyH("CENTER")
     confirmYes.label:SetTextColor(1, 0.82, 0.15)
     confirmYes.quietBackground:SetColorTexture(0.24, 0.18, 0.09, 0.98)
     confirmYes:SetText(L("emoteCollection.clearYes"))
+    clearUi.confirm = clearConfirm
+    clearUi.yes = confirmYes
+    clearUi.no = confirmNo
     panel.clearConfirm = clearConfirm
     panel.clearConfirmYes = confirmYes
     panel.clearConfirmNo = confirmNo
     local function ClearSelectedList()
-        local wheel = confirmWheel or selectedList
+        local wheel = clearUi.wheel or selectedList
         local labels = SimpleTweaksDB and SimpleTweaksDB.emoteListLabels
         if type(labels) == "table" then labels[wheel] = nil end
         for slot = 1, ST.EmoteWheelSlotCount(wheel) do
@@ -932,7 +1049,7 @@ local function CreateCollection()
         if NotifyListChanged then NotifyListChanged() end
     end
     HideClearConfirm = function()
-        confirmWheel = nil
+        clearUi.wheel = nil
         if clearConfirm then clearConfirm:Hide() end
     end
     panel.HideClearConfirm = HideClearConfirm
@@ -940,7 +1057,7 @@ local function CreateCollection()
         if clearConfirm:IsShown() then return end
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
         CloseContextMenu()
-        confirmWheel = selectedList
+        clearUi.wheel = selectedList
         confirmMessage:SetText(L("emoteCollection.clearConfirm"):format(ST.EmoteWheelName(selectedList)))
         clearConfirm:SetFrameLevel(panel:GetFrameLevel() + 30)
         clearConfirm:Show()
@@ -955,11 +1072,11 @@ local function CreateCollection()
     for slot = 1, 20 do
         local row = CreateQuietButton(listContent)
         row:SetSize(140, 22)
-        local grip = CreateDragGrip(row, 4)
+        local grip = CreateDragGrip(row, 5)
         row.dragGrip = grip
         local label = row.label
         label:ClearAllPoints()
-        label:SetPoint("LEFT", row, "LEFT", 18, 0)
+        label:SetPoint("LEFT", row, "LEFT", 17, 0)
         label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
         row:SetFontString(label)
         row.listSlot = slot
@@ -980,7 +1097,7 @@ local function CreateCollection()
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnClick", function(self, mouseButton)
             if mouseButton == "RightButton" and self.listEmote then
-                OpenContextMenu(self.listEmote)
+                OpenContextMenu(self.listEmote, self.listSlot)
             end
         end)
         row:RegisterForDrag("LeftButton")
@@ -996,7 +1113,7 @@ local function CreateCollection()
         end)
         row:SetScript("OnEnter", function(self)
             self.quietHighlight:Show()
-            if self.listEmote and not dragState then
+            if self.listEmote and not dragUi.state then
                 activeTooltip = self
                 GameTooltip:SetOwner(self, "ANCHOR_LEFT")
                 GameTooltip:SetText(self.listSlot .. ". " .. self.listLabel)
@@ -1040,7 +1157,7 @@ local function CreateCollection()
         if onChanged then onChanged() end
     end
 
-    dragPreview = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    local dragPreview = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     dragPreview:SetFrameStrata("TOOLTIP")
     dragPreview:EnableMouse(false)
     dragPreview:SetClampedToScreen(true)
@@ -1054,8 +1171,9 @@ local function CreateCollection()
     dragPreview:SetBackdropColor(0.10, 0.085, 0.065, 0.96)
     dragPreview:SetBackdropBorderColor(0.72, 0.56, 0.30, 0.95)
     dragPreview:Hide()
-    dragPreviewLabel = dragPreview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    dragPreviewLabel:SetPoint("LEFT", dragPreview, "LEFT", 8, 0)
+    dragPreview.dragGrip = CreateDragGrip(dragPreview, 6)
+    local dragPreviewLabel = dragPreview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dragPreviewLabel:SetPoint("LEFT", dragPreview, "LEFT", 18, 0)
     dragPreviewLabel:SetPoint("RIGHT", dragPreview, "RIGHT", -8, 0)
     dragPreviewLabel:SetJustifyH("LEFT")
     if dragPreviewLabel.SetWordWrap then dragPreviewLabel:SetWordWrap(false) end
@@ -1095,7 +1213,7 @@ local function CreateCollection()
         return false
     end
     local function PlaceDragPreview()
-        if not dragPreview or not dragState then return end
+        if not dragPreview or not dragUi.state then return end
         local x, y = GetCursorPosition()
         local scale = UIParent:GetEffectiveScale()
         if not scale or scale == 0 then scale = 1 end
@@ -1109,21 +1227,22 @@ local function CreateCollection()
             if row.dropHighlight then row.dropHighlight:Hide() end
             if row.dropValid then row.dropValid:Hide() end
         end
-        dropTargetRow = nil
-        dragState = nil
+        dragUi.dropTarget = nil
+        dragUi.state = nil
         if dragPreview then dragPreview:Hide() end
     end
     local function UpdateCollectionDrag()
-        if not dragState then return end
+        local state = dragUi.state
+        if not state then return end
         PlaceDragPreview()
         local hovered = DropTargetAtCursor()
-        local hoveredValid = hovered and RowCanReceive(hovered, dragState)
+        local hoveredValid = hovered and RowCanReceive(hovered, state)
         for _, row in ipairs(listRows) do
-            local valid = RowCanReceive(row, dragState)
+            local valid = RowCanReceive(row, state)
             if row.dropValid then row.dropValid:SetShown(valid) end
             if row.dropHighlight then row.dropHighlight:SetShown(valid and row == hovered) end
         end
-        dropTargetRow = hoveredValid and hovered or nil
+        dragUi.dropTarget = hoveredValid and hovered or nil
     end
     panel.CancelCollectionDrag = ClearCollectionDrag
     panel.BeginCollectionDrag = function(kind, emote, slot, label)
@@ -1135,7 +1254,7 @@ local function CreateCollection()
             GameTooltip:Hide()
         end
         ClearCollectionDrag()
-        dragState = { kind = kind, emote = emote, slot = slot, wheel = selectedList }
+        dragUi.state = { kind = kind, emote = emote, slot = slot, wheel = selectedList }
         if dragPreviewLabel then
             dragPreviewLabel:SetText(label or emote.label or emote.id)
         end
@@ -1143,8 +1262,8 @@ local function CreateCollection()
         UpdateCollectionDrag()
     end
     panel.FinishCollectionDrag = function()
-        if not dragState then return end
-        local state = dragState
+        local state = dragUi.state
+        if not state then return end
         local target = DropTargetAtCursor()
         ClearCollectionDrag()
         if not target or state.wheel ~= selectedList or not panel:IsShown() then return end
@@ -1254,7 +1373,7 @@ local function CreateCollection()
             local tile = CreateQuietButton(collectionContent)
             tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
             tile:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            tile.dragGrip = CreateDragGrip(tile, 4)
+            tile.dragGrip = CreateDragGrip(tile, 5)
             local tileLabel = tile:GetFontString()
             tile:SetFontString(tileLabel)
             tileLabel:ClearAllPoints()
@@ -1297,7 +1416,7 @@ local function CreateCollection()
             end)
             collectionBar.BindWheel(play)
             local function ShowTileTooltip(self)
-                if dragState then return end
+                if dragUi.state then return end
                 self.quietHighlight:Show()
                 activeTooltip = self
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1351,10 +1470,14 @@ local function CreateCollection()
         panel:ClearAllPoints()
         panel:SetPoint("CENTER", UIParent, "CENTER")
         panel:SetSize(width, height)
+        dragUi.refreshGrips()
         if searchBox:GetText() ~= "" then searchBox:SetText("") end
         collectionScroll:SetVerticalScroll(0)
         panel.sidebarScroll:SetVerticalScroll(0)
     end)
+    panel:RegisterEvent("UI_SCALE_CHANGED")
+    panel:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    panel:SetScript("OnEvent", dragUi.refreshGrips)
     panel:SetScript("OnHide", function()
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
         HideClearConfirm()
@@ -1369,6 +1492,17 @@ local function CreateCollection()
     UI.RegisterEscapeClose(panel)
 end
 
+function ST.RefreshEmoteCollection()
+    if not panel then return end
+    if listChoices and refreshListDropdown then
+        for wheelIndex = 1, 4 do
+            listChoices[wheelIndex].label = ST.EmoteWheelName(wheelIndex)
+        end
+        refreshListDropdown(true)
+    end
+    RefreshListColumn()
+end
+
 function ST.OpenEmoteCollection(onEmoteListChanged, initialWheel)
     initialWheel = tonumber(initialWheel)
     if initialWheel and initialWheel >= 1 and initialWheel <= 4 then
@@ -1376,14 +1510,8 @@ function ST.OpenEmoteCollection(onEmoteListChanged, initialWheel)
     end
     onChanged = onEmoteListChanged
     if not panel then CreateCollection() end
-    if listChoices and refreshListDropdown then
-        for wheelIndex = 1, 4 do
-            listChoices[wheelIndex].label = ST.EmoteWheelName(wheelIndex)
-        end
-        refreshListDropdown(true)
-    end
+    ST.RefreshEmoteCollection()
     SetListStatus(nil)
-    RefreshListColumn()
     RefreshCollection()
     panel:Show()
 end
@@ -1429,18 +1557,13 @@ function ST.RefreshEmoteCollectionLocale()
     if favoritesMenuButton then favoritesMenuButton:SetText(L("emoteCollection.addToFavorites")) end
     if backMenuButton then backMenuButton:SetText(L("emoteCollection.back")) end
     if renameMenuButton then renameMenuButton:SetText(L("emoteCollection.rename")) end
+    if removeMenuButton then removeMenuButton:SetText(L("emoteCollection.removeFromList")) end
     if renameSave then renameSave:SetText(L("emoteCollection.renameSave")) end
-    if clearButton then clearButton:SetText(L("emoteCollection.clearList")) end
-    if confirmYes then confirmYes:SetText(L("emoteCollection.clearYes")) end
-    if confirmNo then confirmNo:SetText(L("emoteCollection.clearNo")) end
+    if clearUi.button then clearUi.button:SetText(L("emoteCollection.clearList")) end
+    if clearUi.yes then clearUi.yes:SetText(L("emoteCollection.clearYes")) end
+    if clearUi.no then clearUi.no:SetText(L("emoteCollection.clearNo")) end
     HideClearConfirm()
-    if listChoices and refreshListDropdown then
-        for wheelIndex = 1, 4 do
-            listChoices[wheelIndex].label = ST.EmoteWheelName(wheelIndex)
-        end
-        refreshListDropdown(true)
-    end
+    ST.RefreshEmoteCollection()
     SetListStatus(nil)
-    RefreshListColumn()
     RefreshCollection()
 end

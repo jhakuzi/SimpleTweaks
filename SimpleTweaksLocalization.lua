@@ -31,6 +31,7 @@ local strings = {
     ["emoteCollection.clearYes"] = { "Leeren", "Clear" },
     ["emoteCollection.clearNo"] = { "Abbrechen", "Cancel" },
     ["emoteCollection.rename"] = { "Umbenennen", "Rename" },
+    ["emoteCollection.removeFromList"] = { "Aus Liste entfernen", "Remove from list" },
     ["emoteCollection.renamePrompt"] = { "Anzeigename in %s", "Display name in %s" },
     ["emoteCollection.renameCommand"] = { "Befehl bleibt %s", "Command stays %s" },
     ["emoteCollection.renameSave"] = { "Speichern", "Save" },
@@ -327,10 +328,6 @@ local strings = {
         "Hold the key: wheel at the cursor, release uses the emote",
     },
     ["emoteWheel.pageCount"] = { "%d / %d", "%d / %d" },
-    ["emoteWheel.editHint"] = {
-        "Klick auf eine Position öffnet die Liste und ersetzt das Emote.",
-        "Click a slot to open the list and replace that emote.",
-    },
     ["emoteWheel.name.1"] = { "Sozial", "Social" },
     ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },
     ["emoteWheel.name.3"] = { "Haltung", "Posture" },

@@ -783,12 +783,9 @@ local function BuildLootSettings(page)
 end
 
 local function BuildEmoteWheelSettings(page)
-    local refreshPreview
     local refreshEditWheel
     local useFavorites
     local editWheel = 1
-    local hidePicker = function() end
-    local cancelListDrag = function() end
     local FIELD, GAP = 228, 4
     local CHOICE = (FIELD - GAP * 2) / 3
     local INPUT_BORDER = 5
@@ -820,7 +817,6 @@ local function BuildEmoteWheelSettings(page)
         { "wheel", "control.emoteWheelStyleWheel" },
         { "list", "control.emoteWheelStyleList" },
     }, (FIELD - GAP) / 2, CurrentStyle, function(style)
-        cancelListDrag()
         if ST.SetEmoteWheelStyle then
             ST.SetEmoteWheelStyle(style)
         elseif SimpleTweaksDB then
@@ -865,15 +861,12 @@ local function BuildEmoteWheelSettings(page)
     PageSection(page, "section.emoteWheelEdit")
     local collectionRow, collectionLayout = PageRow(page, 24, 2)
     local collectionButton = PageButton(page, collectionRow, "emoteCollection.open", FIELD, function()
-        cancelListDrag()
-        hidePicker()
         if ST.OpenEmoteCollection then
             ST.OpenEmoteCollection(function()
                 if useFavorites then
                     useFavorites:SetChecked(ST.EmoteWheelFavoritesEnabled())
                 end
                 if refreshEditWheel then refreshEditWheel() end
-                if refreshPreview then refreshPreview() end
                 if page.reflow then page.reflow() end
             end, editWheel)
         end
@@ -889,8 +882,6 @@ local function BuildEmoteWheelSettings(page)
     local hideListIcons = PageCheckbox(page, "control.emoteWheelHideListIcons", function(on)
         SetOption("emoteWheelHideListIcons", on)
     end)
-    local selectedSlot
-    local resizingList = false
     local nameBox
     local suppressName
     local editButtons
@@ -915,19 +906,13 @@ local function BuildEmoteWheelSettings(page)
         suppressName = false
     end
     useFavorites = PageCheckbox(page, "control.emoteWheelFavorites", function(on)
-        cancelListDrag()
         SetOption("emoteWheelFavorites", on)
         if not on and editWheel == 4 then
             editWheel = 1
-            selectedSlot = nil
-            hidePicker()
         end
         ShowName()
         if refreshEditWheel then
             refreshEditWheel()
-        end
-        if refreshPreview then
-            refreshPreview()
         end
         if page.reflow then
             page.reflow()
@@ -939,13 +924,9 @@ local function BuildEmoteWheelSettings(page)
         { 2, "emoteWheel.name.2" },
         { 3, "emoteWheel.name.3" },
     }, CHOICE, function() return editWheel end, function(index)
-        cancelListDrag()
         editWheel = index
-        selectedSlot = nil
-        hidePicker()
         ShowName()
         favoritesButton:UnlockHighlight()
-        refreshPreview()
     end)
     refreshEditWheel = function()
         refreshBuiltEditWheel()
@@ -963,13 +944,9 @@ local function BuildEmoteWheelSettings(page)
         end
     end
     favoritesButton = PageButton(page, editRow, "emoteWheel.name.4", CHOICE, function()
-        cancelListDrag()
         editWheel = 4
-        selectedSlot = nil
-        hidePicker()
         ShowName()
         refreshEditWheel()
-        refreshPreview()
     end)
     favoritesButton:Hide()
     local placeEditChoices = editLayout.arrange
@@ -1003,8 +980,8 @@ local function BuildEmoteWheelSettings(page)
         end
         ST.SetEmoteWheelName(editWheel, self:GetText())
         ShowWheelNames()
-        if refreshPreview then
-            refreshPreview()
+        if ST.RefreshEmoteCollection then
+            ST.RefreshEmoteCollection()
         end
     end)
     AlignPageControl(page, nameRow, nameLayout, "control.emoteWheelName", nameBox, FIELD)
@@ -1025,487 +1002,12 @@ local function BuildEmoteWheelSettings(page)
         return height
     end
 
-    local previewSize, previewRadius, previewSlot = 202, 55, 24
-    local previewRow, previewLayout = PageRow(page, previewSize + 18)
-    local previewTitle = previewRow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    previewTitle:SetPoint("TOP", previewRow, "TOP", 0, 0)
-    previewTitle:SetJustifyH("CENTER")
-    previewTitle:SetWidth(previewSize)
-    local previewShift = -9
-    local function PreviewLayer(name, r, g, b)
-        local texture = previewRow:CreateTexture(nil, "BACKGROUND")
-        texture:SetSize(previewSize, previewSize)
-        texture:SetPoint("CENTER", previewRow, "CENTER", 0, previewShift)
-        texture:SetTexture("Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga")
-        if texture.SetVertexColor then
-            texture:SetVertexColor(r, g, b)
-        end
-    end
-    PreviewLayer("wheel_disc", 0.07, 0.05, 0.035)
-    PreviewLayer("wheel_lines", 0.55, 0.36, 0.16)
-    PreviewLayer("wheel_rim", 0.82, 0.50, 0.22)
-    local previewNumber = previewRow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    previewNumber:SetPoint("CENTER", previewRow, "CENTER", 0, previewShift)
-    local previewSlots = {}
-    local OpenEmoteList
-    for index = 1, 12 do
-        local button = CreateFrame("Button", nil, previewRow)
-        button:SetSize(previewSlot, previewSlot)
-        button.slot = index
-        local angle = ST.EmoteSlotAngle(index)
-        button:SetPoint("CENTER", previewRow, "CENTER", math.cos(angle) * previewRadius, math.sin(angle) * previewRadius + previewShift)
-        local icon = button:CreateTexture(nil, "ARTWORK")
-        if icon.SetAllPoints then
-            icon:SetAllPoints(button)
-        end
-        button.icon = icon
-        if button.RegisterForClicks then
-            button:RegisterForClicks("LeftButtonUp")
-        end
-        button:SetScript("OnClick", function(self)
-            selectedSlot = self.slot
-            refreshPreview()
-            OpenEmoteList(self)
-        end)
-        previewSlots[index] = button
-    end
-    previewLayout.arrange = function()
-        local wheelMode = CurrentStyle() ~= "list"
-        previewRow:SetShown(wheelMode)
-        return wheelMode and previewSize or 0
-    end
-
-    local listRowHeight = 22
-    local listPreviewRow, listPreviewLayout = PageRow(page, listRowHeight * 12)
-    local listEditor = {}
-    local dragSource, dragWheel, dropTarget
-    local function ClearDropFeedback()
-        if dropTarget and dropTarget.dropHighlight then
-            dropTarget.dropHighlight:Hide()
-        end
-        dropTarget = nil
-    end
-    cancelListDrag = function()
-        ClearDropFeedback()
-        dragSource = nil
-        dragWheel = nil
-        listPreviewRow:SetScript("OnUpdate", nil)
-    end
-    local function CursorInside(frame, x, y)
-        if not frame or not frame.IsShown or not frame:IsShown() then return false end
-        if frame.IsVisible and not frame:IsVisible() then return false end
-        local left, right = frame:GetLeft(), frame:GetRight()
-        local top, bottom = frame:GetTop(), frame:GetBottom()
-        return left and right and top and bottom
-            and x >= left and x <= right and y <= top and y >= bottom
-    end
-    local function DropTargetAtCursor()
-        local cursorX, cursorY = GetCursorPosition()
-        local scale = UIParent:GetEffectiveScale()
-        if not scale or scale == 0 then scale = 1 end
-        cursorX, cursorY = cursorX / scale, cursorY / scale
-        local list = page.frame:GetParent()
-        local viewport = list and list:GetParent()
-        if not CursorInside(viewport, cursorX, cursorY) then return nil end
-        for _, row in ipairs(listEditor) do
-            if row:IsShown() and CursorInside(row, cursorX, cursorY) then
-                return row
-            end
-        end
-    end
-    local function UpdateDropFeedback()
-        local target = DropTargetAtCursor()
-        if target == dropTarget then return end
-        ClearDropFeedback()
-        if target then
-            target.dropHighlight:Show()
-            dropTarget = target
-        end
-    end
-    for index = 1, 20 do
-        local button = CreateFrame("Button", nil, listPreviewRow)
-        button:SetHeight(listRowHeight)
-        button.listSlot = index
-        button:SetPoint("TOPLEFT", listPreviewRow, "TOPLEFT", 0, -(index - 1) * listRowHeight)
-        button:SetPoint("TOPRIGHT", listPreviewRow, "TOPRIGHT", 0, -(index - 1) * listRowHeight)
-        local highlight = button:CreateTexture(nil, "BACKGROUND")
-        highlight:SetAllPoints(button)
-        if highlight.SetColorTexture then
-            highlight:SetColorTexture(1, 0.82, 0.15, 0.28)
-        end
-        highlight:Hide()
-        button.highlight = highlight
-        local dropHighlight = button:CreateTexture(nil, "OVERLAY")
-        dropHighlight:SetAllPoints(button)
-        if dropHighlight.SetColorTexture then
-            dropHighlight:SetColorTexture(1, 0.82, 0.15, 0.2)
-        end
-        dropHighlight:Hide()
-        button.dropHighlight = dropHighlight
-        local marker = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        marker:SetText("•")
-        marker:SetPoint("LEFT", button, "LEFT", 4, 0)
-        if marker.SetTextColor then
-            marker:SetTextColor(1, 0.82, 0.15)
-        end
-        button.marker = marker
-        local icon = button:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(16, 16)
-        icon:SetPoint("LEFT", marker, "RIGHT", 4, 0)
-        button.icon = icon
-        local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        label:SetPoint("RIGHT", button, "RIGHT", -4, 0)
-        label:SetJustifyH("LEFT")
-        button.label = label
-        if button.RegisterForClicks then
-            button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        end
-        if button.RegisterForDrag then
-            button:RegisterForDrag("LeftButton")
-        end
-        button:SetScript("OnDragStart", function(self)
-            if CurrentStyle() ~= "list" or not self:IsShown() then return end
-            local tokens = ST.EmoteWheelTokens(editWheel)
-            local emote = ST.EmoteByToken(tokens[self.listSlot])
-            if not emote then return end
-            cancelListDrag()
-            hidePicker()
-            dragSource = self.listSlot
-            dragWheel = editWheel
-            self.dropHighlight:Show()
-            dropTarget = self
-            listPreviewRow:SetScript("OnUpdate", UpdateDropFeedback)
-            UpdateDropFeedback()
-        end)
-        button:SetScript("OnDragStop", function()
-            if not dragSource then return end
-            local source, wheel = dragSource, dragWheel
-            local target = DropTargetAtCursor()
-            cancelListDrag()
-            if not target or wheel ~= editWheel or CurrentStyle() ~= "list"
-                or not target:IsShown() then
-                return
-            end
-            if ST.MoveEmoteWheelSlot(wheel, source, target.listSlot) then
-                selectedSlot = nil
-                hidePicker()
-                refreshPreview()
-            end
-        end)
-        button:SetScript("OnClick", function(self, mouseButton)
-            if mouseButton == "RightButton" then
-                cancelListDrag()
-                ST.ClearEmoteWheelSlot(editWheel, self.listSlot)
-                if selectedSlot == self.listSlot then
-                    selectedSlot = nil
-                end
-                hidePicker()
-                refreshPreview()
-                return
-            end
-            cancelListDrag()
-            selectedSlot = self.listSlot
-            refreshPreview()
-            OpenEmoteList(self)
-        end)
-        if index > 12 then
-            button:Hide()
-        end
-        listEditor[index] = button
-    end
-    local function EditorListSlots()
-        if CurrentStyle() ~= "list" then
-            return 0
-        end
-        local capacity = ST.EmoteWheelSlotCount(editWheel)
-        if editWheel ~= 4 then
-            return capacity
-        end
-        local tokens = ST.EmoteWheelTokens(editWheel)
-        local last = 0
-        for index = 1, capacity do
-            if type(tokens[index]) == "string" and ST.EmoteByToken(tokens[index]) then
-                last = index
-            end
-        end
-        return math.min(capacity, math.max(1, last + 1))
-    end
-    listPreviewLayout.arrange = function()
-        local slots = EditorListSlots()
-        listPreviewRow:SetShown(slots > 0)
-        return slots * listRowHeight
-    end
-
-    local hintRow, hintLayout = PageRow(page, 22)
-    local hint = PageText(page, hintRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "emoteWheel.editHint")
-    hint:SetJustifyH("CENTER")
-    hintLayout.arrange = function(width)
-        if CurrentStyle() == "list" then
-            hint:Hide()
-            return 0
-        end
-        hint:Show()
-        hint:ClearAllPoints()
-        hint:SetPoint("TOPLEFT")
-        hint:SetPoint("TOPRIGHT")
-        hint:SetJustifyH("CENTER")
-        return math.max(22, WrapText(hint, width) + 2)
-    end
-
-    local emoteChoices = {}
-    local seenEmote = {}
-    local function AddEmoteChoice(emote)
-        local id = emote.id or emote.token
-        if not seenEmote[id] then
-            seenEmote[id] = true
-            emoteChoices[#emoteChoices + 1] = { value = id }
-        end
-    end
-    for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
-        for _, emote in ipairs(wheelData.emotes) do
-            AddEmoteChoice(emote)
-        end
-    end
-    for _, emote in ipairs(ST.EMOTE_CATALOG or {}) do
-        AddEmoteChoice(emote)
-    end
-    local function RefreshChoiceLabels()
-        for _, choice in ipairs(emoteChoices) do
-            choice.label = L("emote." .. choice.value)
-        end
-        table.sort(emoteChoices, function(a, b)
-            if a.label == b.label then
-                return a.value < b.value
-            end
-            return a.label < b.label
-        end)
-    end
-    RefreshChoiceLabels()
-    local labelsReady = true
-    local PICK_ROW = 22
-    local PICK_ROWS = 12
-    local PICK_WIDTH = 252
-    local function FillTexture(texture, r, g, b, a)
-        if texture.SetColorTexture then
-            texture:SetColorTexture(r, g, b, a)
-        else
-            texture:SetTexture("Interface\\Buttons\\WHITE8X8")
-            texture:SetVertexColor(r, g, b, a)
-        end
-    end
-    local function ShowEmoteIcon(button, emote)
-        local path = emote and emote.icon
-        local icon = button.icon
-        local marker = button.marker
-        if icon and marker then
-            icon:ClearAllPoints()
-            icon:SetPoint("LEFT", marker, "RIGHT", 4, 0)
-        end
-        if path and icon and icon.SetTexture then
-            icon:SetTexture(path)
-            if icon.Show then
-                icon:Show()
-            end
-        elseif icon and icon.Hide then
-            icon:Hide()
-        end
-        if not button.label then
-            return
-        end
-        button.label:ClearAllPoints()
-        button.label:SetPoint("RIGHT", button, "RIGHT", -6, 0)
-        if path and icon then
-            button.label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        elseif marker then
-            button.label:SetPoint("LEFT", marker, "RIGHT", 6, 0)
-        else
-            button.label:SetPoint("LEFT", button, "LEFT", 8, 0)
-        end
-        button.label:SetJustifyH("LEFT")
-    end
-    local picker = CreateFrame("Frame", "SimpleTweaksEmotePick", UIParent, "BackdropTemplate")
-    picker:Hide()
-    picker:SetFrameStrata("FULLSCREEN_DIALOG")
-    picker:SetFrameLevel(200)
-    picker:SetClampedToScreen(true)
-    picker:EnableMouse(true)
-    picker:SetSize(PICK_WIDTH, PICK_ROWS * PICK_ROW + 16)
-    local background = picker:CreateTexture(nil, "BACKGROUND")
-    background:SetPoint("TOPLEFT", 4, -4)
-    background:SetPoint("BOTTOMRIGHT", -4, 4)
-    FillTexture(background, 0.07, 0.05, 0.035, 1)
-    if picker.SetBackdrop then
-        picker:SetBackdrop({
-            bgFile = "Interface\\Buttons\\WHITE8X8",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            edgeSize = 12,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        picker:SetBackdropColor(0.07, 0.05, 0.035, 1)
-        picker:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
-    end
-    local scroll = CreateFrame("ScrollFrame", "SimpleTweaksEmotePickScroll", picker)
-    scroll:SetSize(PICK_WIDTH - 28, PICK_ROWS * PICK_ROW)
-    scroll:SetPoint("TOPLEFT", picker, "TOPLEFT", 8, -8)
-    scroll:EnableMouseWheel(true)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(scroll:GetWidth(), scroll:GetHeight())
-    scroll:SetScrollChild(content)
-    local pickScrollBar = UI.CreateScrollBar(scroll, picker, "SimpleTweaksEmotePickThumb", PICK_ROW)
-    local LayoutThumb = pickScrollBar.Update
-    local rows = {}
-    local painting = false
-    local function EnsureLabels()
-        if labelsReady then
-            return
-        end
-        RefreshChoiceLabels()
-        labelsReady = true
-    end
-    local function SelectedIndex()
-        local current = selectedSlot and ST.EmoteWheelTokens(editWheel)[selectedSlot]
-        for index, choice in ipairs(emoteChoices) do
-            if choice.value == current then
-                return index
-            end
-        end
-    end
-    local function FitContent()
-        content:SetHeight(math.max(#emoteChoices * PICK_ROW, scroll:GetHeight()))
-        scroll:UpdateScrollChildRect()
-    end
-    local function PaintRows()
-        if painting then
-            return
-        end
-        painting = true
-        local first = math.floor(scroll:GetVerticalScroll() / PICK_ROW + 0.001)
-        local current = selectedSlot and ST.EmoteWheelTokens(editWheel)[selectedSlot]
-        for row = 1, PICK_ROWS do
-            local button = rows[row]
-            local choice = emoteChoices[first + row]
-            if not choice then
-                button:Hide()
-            else
-                local y = -((first + row - 1) * PICK_ROW)
-                button:Show()
-                button:ClearAllPoints()
-                button:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
-                button:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, y)
-                button.emoteId = choice.value
-                if button.label then
-                    button.label:SetText(choice.label)
-                end
-                ShowEmoteIcon(button, ST.EmoteByToken(choice.value))
-                if button.highlight and button.highlight.SetShown then
-                    button.highlight:SetShown(choice.value == current)
-                end
-            end
-        end
-        LayoutThumb()
-        painting = false
-    end
-    for row = 1, PICK_ROWS do
-        local button = CreateFrame("Button", nil, content)
-        button:SetHeight(PICK_ROW)
-        button:Hide()
-        local highlight = button:CreateTexture(nil, "BACKGROUND")
-        highlight:SetAllPoints(button)
-        FillTexture(highlight, 1, 0.82, 0.15, 0.35)
-        highlight:Hide()
-        button.highlight = highlight
-        local icon = button:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(16, 16)
-        icon:SetPoint("LEFT", button, "LEFT", 6, 0)
-        icon:Hide()
-        button.icon = icon
-        local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetJustifyH("LEFT")
-        if label.SetWordWrap then
-            label:SetWordWrap(false)
-        end
-        button.label = label
-        if button.RegisterForClicks then
-            button:RegisterForClicks("LeftButtonUp")
-        end
-        button:EnableMouseWheel(true)
-        button:SetScript("OnMouseWheel", ScrollChoices)
-        button:SetScript("OnClick", function(self)
-            ST.SetEmoteWheelSlot(editWheel, selectedSlot, self.emoteId)
-            refreshPreview()
-            picker:Hide()
-        end)
-        rows[row] = button
-    end
-    scroll:SetScript("OnVerticalScroll", PaintRows)
-    local function ApplyPicker()
-        EnsureLabels()
-        PaintRows()
-    end
-    local function Reveal(index)
-        local offset = 0
-        if index then
-            offset = (index - 1) * PICK_ROW
-        end
-        if offset < 0 then
-            offset = 0
-        end
-        local range = scroll:GetVerticalScrollRange()
-        if offset > range then
-            offset = range
-        end
-        -- A scroll frame that is still hidden, or already at this offset, does not
-        -- draw its rows until the offset changes while the frame is shown.
-        if scroll:GetVerticalScroll() == offset then
-            scroll:SetVerticalScroll(offset == 0 and 1 or offset - 1)
-        end
-        scroll:SetVerticalScroll(offset)
-        PaintRows()
-    end
-    local function PlacePicker(anchor)
-        picker:ClearAllPoints()
-        local bottom = anchor.GetBottom and anchor:GetBottom()
-        local screenBottom = UIParent.GetBottom and UIParent:GetBottom() or 0
-        local openAbove = bottom and (bottom - (screenBottom or 0)) < picker:GetHeight() + 12
-        if openAbove then
-            picker:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 2)
-        else
-            picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
-        end
-        local window = _G.SimpleTweaksOptionsWindow
-        if window and window.GetFrameLevel then
-            picker:SetFrameLevel((window:GetFrameLevel() or 1) + 20)
-        end
-        if picker.Raise then
-            picker:Raise()
-        end
-    end
-    hidePicker = function()
-        picker:Hide()
-    end
-    OpenEmoteList = function(anchor)
-        if picker:IsShown() and picker.anchor == anchor then
-            picker:Hide()
-            return
-        end
-        picker.anchor = anchor
-        PlacePicker(anchor)
-        picker:Show()
-        EnsureLabels()
-        FitContent()
-        Reveal(SelectedIndex())
-    end
-    if ST.UI.RegisterEscapeClose then
-        ST.UI.RegisterEscapeClose(picker)
-    end
-
     local resetWheelRow, resetWheelLayout = PageRow(page, 24, 8)
     local resetWheel = PageButton(page, resetWheelRow, "control.emoteWheelResetLayout", FIELD, function()
-        cancelListDrag()
         ST.ResetEmoteWheelLayout(editWheel)
-        selectedSlot = nil
-        refreshPreview()
+        if ST.RefreshEmoteCollection then
+            ST.RefreshEmoteCollection()
+        end
     end)
     resetWheel:SetPoint("LEFT")
     resetWheelLayout.arrange = function(width)
@@ -1528,55 +1030,6 @@ local function BuildEmoteWheelSettings(page)
         StyleText(listMode, "section.emoteWheelEdit", "section.emoteListEdit")
         StyleText(listMode, "control.emoteWheelEdit", "control.emoteListEdit")
         StyleText(listMode, "control.emoteWheelResetLayout", "control.emoteListResetLayout")
-        if hint and not listMode then
-            hint:SetText(L("emoteWheel.editHint"))
-        end
-        if refreshPreview then
-            refreshPreview()
-        end
-    end
-
-    refreshPreview = function()
-        local tokens = ST.EmoteWheelTokens(editWheel)
-        local listMode = CurrentStyle() == "list"
-        previewTitle:SetText(ST.EmoteWheelName(editWheel))
-        previewNumber:SetText(editWheel == 4 and "1" or tostring(editWheel))
-        for index, button in ipairs(previewSlots) do
-            local emote = ST.EmoteByToken(tokens[index])
-            ShowEmoteIcon(button, emote)
-            button.chosen = index == selectedSlot or nil
-            if button.icon and button.icon.SetVertexColor then
-                if index == selectedSlot then
-                    button.icon:SetVertexColor(1, 0.82, 0.48)
-                else
-                    button.icon:SetVertexColor(0.96, 0.90, 0.78)
-                end
-            end
-        end
-        local listSlots = EditorListSlots()
-        for index, button in ipairs(listEditor) do
-            local visible = index <= listSlots
-            if button.SetShown then
-                button:SetShown(visible)
-            end
-            local emote = visible and ST.EmoteByToken(tokens[index]) or nil
-            ShowEmoteIcon(button, emote)
-            if button.label then
-                button.label:SetText(emote and ST.EmoteListLabel(editWheel, emote) or "")
-            end
-            button.chosen = visible and index == selectedSlot or nil
-            if button.highlight and button.highlight.SetShown then
-                button.highlight:SetShown(visible and index == selectedSlot)
-            end
-        end
-        if picker:IsShown() then
-            ApplyPicker()
-        end
-        if not resizingList and listMode and page.reflow then
-            resizingList = true
-            page.reflow()
-            resizingList = false
-        end
     end
 
     page.enter = function()
@@ -1589,7 +1042,6 @@ local function BuildEmoteWheelSettings(page)
         hideButtonTooltip:SetChecked(SimpleTweaksDB.emoteWheelHideButtonTooltip == true)
         useFavorites:SetChecked(SimpleTweaksDB.emoteWheelFavorites == true)
         showButton:SetChecked(SimpleTweaksDB.emoteWheelShowButton ~= false)
-        refreshPreview()
         ShowName()
         ShowWheelNames()
         stopBinding()
@@ -1598,9 +1050,7 @@ local function BuildEmoteWheelSettings(page)
         bindingListener:RegisterEvent("PLAYER_REGEN_ENABLED")
     end
     page.leave = function()
-        cancelListDrag()
         if ST.CloseEmoteCollection then ST.CloseEmoteCollection() end
-        picker:Hide()
         bindingListener:UnregisterEvent("UPDATE_BINDINGS")
         bindingListener:UnregisterEvent("PLAYER_REGEN_DISABLED")
         bindingListener:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -1612,14 +1062,7 @@ local function BuildEmoteWheelSettings(page)
         if nameBox and not nameBox.focused then
             ShowName()
         end
-        labelsReady = false
-        refreshPreview()
         ApplyStyle()
-        if picker:IsShown() then
-            EnsureLabels()
-            FitContent()
-            Reveal(SelectedIndex())
-        end
     end
     bindingListener:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" or not bindingListener.keyboard then
