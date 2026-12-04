@@ -143,7 +143,8 @@ function ST.EmoteWheelFavoritesEnabled()
 end
 
 function ST.EmoteWheelSlotCount(wheelIndex)
-    if tonumber(wheelIndex) == 4 then
+    wheelIndex = tonumber(wheelIndex)
+    if wheelIndex == 1 or wheelIndex == 2 or wheelIndex == 3 or wheelIndex == 4 then
         return 20
     end
     return 12
@@ -363,6 +364,96 @@ function ST.SwapEmoteWheelSlots(wheelIndex, firstSlot, secondSlot)
     local tokens = StoredEmoteWheelTokens(wheelIndex)
     tokens[firstSlot], tokens[secondSlot] = tokens[secondSlot], tokens[firstSlot]
     StoreEmoteWheelTokens(wheelIndex, tokens)
+end
+
+function ST.MoveEmoteWheelSlot(wheelIndex, fromSlot, toSlot)
+    if not SimpleTweaksDB then
+        return false
+    end
+    wheelIndex = EmoteWheelIndex(wheelIndex)
+    fromSlot = tonumber(fromSlot)
+    toSlot = tonumber(toSlot)
+    local capacity = wheelIndex and ST.EmoteWheelSlotCount(wheelIndex)
+    if not capacity or not fromSlot or not toSlot
+        or fromSlot % 1 ~= 0 or toSlot % 1 ~= 0
+        or fromSlot < 1 or fromSlot > capacity or toSlot < 1 or toSlot > capacity
+        or fromSlot == toSlot then
+        return false
+    end
+
+    local tokens = StoredEmoteWheelTokens(wheelIndex)
+    local source = tokens[fromSlot]
+    if type(source) ~= "string" or not ST.EmoteByToken(source) then
+        return false
+    end
+
+    local destination = tokens[toSlot]
+    if type(destination) == "string" and ST.EmoteByToken(destination) then
+        if fromSlot < toSlot then
+            for slot = fromSlot, toSlot - 1 do
+                tokens[slot] = tokens[slot + 1]
+            end
+        else
+            for slot = fromSlot, toSlot + 1, -1 do
+                tokens[slot] = tokens[slot - 1]
+            end
+        end
+        tokens[toSlot] = source
+    else
+        tokens[toSlot] = source
+        tokens[fromSlot] = false
+    end
+
+    StoreEmoteWheelTokens(wheelIndex, tokens)
+    return true
+end
+
+function ST.InsertEmoteWheelSlot(wheelIndex, slot, emoteId)
+    if not SimpleTweaksDB then return false, "invalid" end
+    wheelIndex, slot = ValidEmoteWheel(wheelIndex, slot)
+    local emote = ST.EmoteByToken(emoteId)
+    if not wheelIndex or not slot or slot % 1 ~= 0 or not emote then return false, "invalid" end
+
+    local tokens = StoredEmoteWheelTokens(wheelIndex)
+    for index = 1, ST.EmoteWheelSlotCount(wheelIndex) do
+        local existing = ST.EmoteByToken(tokens[index])
+        if existing and existing.id == emote.id then return false, "duplicate" end
+    end
+
+    if type(tokens[slot]) ~= "string" or not ST.EmoteByToken(tokens[slot]) then
+        tokens[slot] = emote.id
+        StoreEmoteWheelTokens(wheelIndex, tokens)
+        return true
+    end
+
+    local capacity = ST.EmoteWheelSlotCount(wheelIndex)
+    local freeAfter
+    for index = slot + 1, capacity do
+        if type(tokens[index]) ~= "string" or not ST.EmoteByToken(tokens[index]) then
+            freeAfter = index
+            break
+        end
+    end
+    if freeAfter then
+        for index = freeAfter, slot + 1, -1 do
+            tokens[index] = tokens[index - 1]
+        end
+    else
+        local freeBefore
+        for index = slot - 1, 1, -1 do
+            if type(tokens[index]) ~= "string" or not ST.EmoteByToken(tokens[index]) then
+                freeBefore = index
+                break
+            end
+        end
+        if not freeBefore then return false, "full" end
+        for index = freeBefore, slot - 1 do
+            tokens[index] = tokens[index + 1]
+        end
+    end
+    tokens[slot] = emote.id
+    StoreEmoteWheelTokens(wheelIndex, tokens)
+    return true
 end
 
 function ST.EmoteWheelName(wheelIndex)

@@ -169,7 +169,60 @@ assert(ST.StepEmoteWheel(1, 1, 3) == 3)
 assert(ST.StepEmoteWheel(1, -1, 1) == 1)
 assert(ST.StepEmoteWheel(5, 0, 2) == 1)
 assert(ST.StepEmoteWheel(1, -1, 4) == 2 and ST.StepEmoteWheel(1, 1, 4) == 4)
-assert(ST.EmoteWheelSlotCount(1) == 12 and ST.EmoteWheelSlotCount(4) == 20)
+assert(ST.EmoteWheelSlotCount(1) == 20 and ST.EmoteWheelSlotCount(4) == 20)
+for slot = 13, 20 do
+    assert(ST.EmoteWheelTokens(1)[slot] == nil, "regular list extensions start empty")
+end
+ST.SetEmoteWheelSlot(1, 20, "BOW")
+assert(ST.EmoteWheelTokens(1)[20] == "BOW", "regular lists store the twentieth item")
+ST.ResetEmoteWheelLayout(1)
+do
+    local originalLayout = SimpleTweaksDB.emoteWheelLayout
+    local sourceLayout = {}
+    for wheelIndex, slots in pairs(originalLayout or {}) do
+        sourceLayout[wheelIndex] = {}
+        for slot, token in pairs(slots) do sourceLayout[wheelIndex][slot] = token end
+    end
+    for wheelIndex = 1, 3 do
+        for slot = 1, 20 do ST.ClearEmoteWheelSlot(wheelIndex, slot) end
+    end
+    ST.SetEmoteWheelSlot(1, 1, "AGREE")
+    ST.SetEmoteWheelSlot(1, 2, "HELLO")
+    ST.SetEmoteWheelSlot(1, 3, "BYE")
+    assert(ST.InsertEmoteWheelSlot(1, 2, "SAD"))
+    local inserted = ST.EmoteWheelTokens(1)
+    assert(inserted[1] == "AGREE" and inserted[2] == "SAD" and inserted[3] == "HELLO"
+        and inserted[4] == "BYE", "catalog insertion shifts occupied rows toward a free slot after")
+    assert(ST.InsertEmoteWheelSlot(1, 2, "DANCE"))
+    inserted = ST.EmoteWheelTokens(1)
+    assert(inserted[2] == "DANCE" and inserted[3] == "SAD" and inserted[4] == "HELLO"
+        and inserted[5] == "BYE", "repeated insertion preserves stable order")
+
+    ST.SetEmoteWheelSlot(2, 2, "AGREE")
+    ST.SetEmoteWheelSlot(2, 3, "HELLO")
+    ST.SetEmoteWheelSlot(2, 4, "BYE")
+    for slot = 5, 20 do ST.SetEmoteWheelSlot(2, slot, "AGREE") end
+    assert(ST.InsertEmoteWheelSlot(2, 4, "SAD"))
+    inserted = ST.EmoteWheelTokens(2)
+    assert(inserted[1] == "AGREE" and inserted[2] == "HELLO" and inserted[3] == "BYE"
+        and inserted[4] == "SAD", "insertion with free space before shifts entries toward the gap")
+
+    local filled = {}
+    for index = 1, 20 do
+        local emote = ST.EMOTE_CATALOG[index]
+        filled[emote.id] = true
+        ST.SetEmoteWheelSlot(3, index, emote.id)
+    end
+    local candidate
+    for _, emote in ipairs(ST.EMOTE_CATALOG) do
+        if not filled[emote.id] then candidate = emote.id; break end
+    end
+    local added, duplicateReason = ST.InsertEmoteWheelSlot(3, 10, ST.EMOTE_CATALOG[1].id)
+    assert(not added and duplicateReason == "duplicate", "catalog insertion rejects duplicate IDs")
+    local wasAdded, fullReason = ST.InsertEmoteWheelSlot(3, 10, candidate)
+    assert(not wasAdded and fullReason == "full", "catalog insertion rejects a full list without replacement")
+    SimpleTweaksDB.emoteWheelLayout = next(sourceLayout) and sourceLayout or nil
+end
 assert(not ST.EmoteWheelFavoritesEnabled() and ST.EmotePageWheel(1) == 1)
 assert(ST.PerformEmote("WAVE") and emotes[#emotes] == "WAVE")
 assert(not ST.PerformEmote("RUDE") and not ST.PerformEmote("CRY") and not ST.PerformEmote(""))
@@ -402,6 +455,16 @@ local function PointAtListRow(index)
 end
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)
+ST.SetEmoteWheelSlot(1, 20, "BOW")
+ST.RefreshEmoteWheel()
+assert(list:GetHeight() == 28 + 13 * 22 + 10, "the list expands to show a twentieth-slot emote")
+PointAtListRow(13)
+assert(ST.EmoteSlotAtCursor() == 20, "the final indexed list item remains selectable")
+ST.EmoteWheelKey("up")
+assert(not list:IsShown() and emotes[#emotes] == "BOW", "holding the final list row performs its emote")
+ST.ClearEmoteWheelSlot(1, 20)
+ST.EmoteWheelKey("down")
+PointAtListRow(1)
 local textRow
 for _, child in ipairs(list.children) do
     if child.slot == 1 then

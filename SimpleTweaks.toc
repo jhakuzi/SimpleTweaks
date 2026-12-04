@@ -29,6 +29,7 @@ SimpleTweaksAddonToasts.lua
 SimpleTweaksQuestOutline.lua
 SimpleTweaksEmoteWheel.lua
 SimpleTweaksUI.lua
+SimpleTweaksEmoteCollection.lua
 SimpleTweaksRegistry.lua
 SimpleTweaksOptions.lua
 SimpleTweaksEvents.lua
