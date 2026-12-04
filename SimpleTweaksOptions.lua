@@ -1130,6 +1130,11 @@ local function BuildEmoteWheelSettings(page)
     local hint = PageText(page, hintRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "emoteWheel.editHint")
     hint:SetJustifyH("CENTER")
     hintLayout.arrange = function(width)
+        if CurrentStyle() == "list" then
+            hint:Hide()
+            return 0
+        end
+        hint:Show()
         hint:ClearAllPoints()
         hint:SetPoint("TOPLEFT")
         hint:SetPoint("TOPRIGHT")
@@ -1516,8 +1521,8 @@ local function BuildEmoteWheelSettings(page)
         StyleText(listMode, "section.emoteWheelEdit", "section.emoteListEdit")
         StyleText(listMode, "control.emoteWheelEdit", "control.emoteListEdit")
         StyleText(listMode, "control.emoteWheelResetLayout", "control.emoteListResetLayout")
-        if hint then
-            hint:SetText(L(listMode and "emoteWheel.listHint" or "emoteWheel.editHint"))
+        if hint and not listMode then
+            hint:SetText(L("emoteWheel.editHint"))
         end
         if refreshPreview then
             refreshPreview()

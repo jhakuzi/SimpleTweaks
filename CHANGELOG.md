@@ -6,6 +6,8 @@
 
 - Emote wheel settings can add a favorites list. It stays first, holds up to twenty emotes, and the wheel shows the first twelve. The favorites button sits with the other lists. The settings list marks each row, and an empty favorites list grows one row at a time.
 - Right-click removes an emote from a settings list. The other rows stay where they are.
+- The settings list no longer shows the click hint under the rows.
+- An empty in-game emote list stays tall enough for its frame.
 
 ## 1.4.1 - 2026-12-04
 

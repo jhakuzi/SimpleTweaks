@@ -26,6 +26,7 @@ local LIST_ROW = 22
 local LIST_WIDTH = 210
 local LIST_EDGE = 10
 local LIST_TOP = 18 + LIST_EDGE
+local LIST_EMPTY_HEIGHT = 120
 local LIST_CAPACITY = 20
 local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + LIST_EDGE
 
@@ -708,8 +709,12 @@ local function RefreshList()
         end
     end
     list.shownSlots = shownSlots
-    local rows = math.max(#shownSlots, 1)
-    list:SetHeight(LIST_TOP + rows * LIST_ROW + LIST_EDGE)
+    local rows = #shownSlots
+    local height = LIST_TOP + rows * LIST_ROW + LIST_EDGE
+    if rows == 0 then
+        height = LIST_EMPTY_HEIGHT
+    end
+    list:SetHeight(height)
     ShowListHover(ListRowAtCursor())
 end
 

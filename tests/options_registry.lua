@@ -1201,7 +1201,7 @@ for _, row in ipairs(SortPageRows(emotePage)) do
 end
 assert(hint and hint.justifyH == "CENTER" and hint.points.TOPLEFT and hint.points.TOPRIGHT)
 PageControl(emotePage, "Liste"):Click()
-assert(SimpleTweaksDB.emoteWheelStyle == "list")
+assert(SimpleTweaksDB.emoteWheelStyle == "list" and not hint:IsShown())
 PageRow(emotePage, "Listen")
 PageRow(emotePage, "Liste anpassen")
 PageRow(emotePage, "Diese Liste")

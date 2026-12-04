@@ -457,6 +457,13 @@ assert(ST.EmoteSlotAtCursor() == 13)
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and #emotes == beforeFavorites, "release outside the favorites list cancels")
+ST.ResetEmoteWheelLayout(4)
+ST.EmoteWheelKey("down")
+assert(list:IsShown() and list:GetHeight() == 120, "an empty list stays tall enough for its frame")
+cursorX, cursorY = 0, 0
+ST.EmoteWheelKey("up")
+ST.SetEmoteWheelSlot(4, 1, "DANCE")
+ST.SetEmoteWheelSlot(4, 13, "BOW")
 ST.SetEmoteWheelStyle("wheel")
 ST.OpenEmoteWheel()
 assert(wheel:IsShown() and wheel.title.text == "Favoriten" and wheel.hub.numberText.text == "1")
