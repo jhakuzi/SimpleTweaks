@@ -783,19 +783,9 @@ local function BuildLootSettings(page)
 end
 
 local function BuildEmoteWheelSettings(page)
-    local refreshEditWheel
     local useFavorites
-    local editWheel = 1
     local FIELD, GAP = 228, 4
     local CHOICE = (FIELD - GAP * 2) / 3
-    local INPUT_BORDER = 5
-    local function ChoiceSpan(available)
-        available = math.max(1, available)
-        local buttonWidth = math.min(CHOICE, available)
-        local perLine = math.max(1, math.floor((available + GAP) / (buttonWidth + GAP)))
-        local count = math.min(3, perLine)
-        return count * buttonWidth + (count - 1) * GAP
-    end
 
     local function CurrentStyle()
         if ST.GetEmoteWheelStyle then
@@ -866,9 +856,8 @@ local function BuildEmoteWheelSettings(page)
                 if useFavorites then
                     useFavorites:SetChecked(ST.EmoteWheelFavoritesEnabled())
                 end
-                if refreshEditWheel then refreshEditWheel() end
                 if page.reflow then page.reflow() end
-            end, editWheel)
+            end)
         end
     end)
     collectionButton:SetPoint("LEFT")
@@ -882,137 +871,12 @@ local function BuildEmoteWheelSettings(page)
     local hideListIcons = PageCheckbox(page, "control.emoteWheelHideListIcons", function(on)
         SetOption("emoteWheelHideListIcons", on)
     end)
-    local nameBox
-    local suppressName
-    local editButtons
-    local favoritesButton
-    local function ShowWheelNames()
-        if not editButtons then
-            return
-        end
-        for index, button in ipairs(editButtons) do
-            button:SetText(ST.EmoteWheelName(index))
-        end
-        if favoritesButton then
-            favoritesButton:SetText(ST.EmoteWheelName(4))
-        end
-    end
-    local function ShowName()
-        if not nameBox then
-            return
-        end
-        suppressName = true
-        nameBox:SetText(ST.EmoteWheelName(editWheel))
-        suppressName = false
-    end
     useFavorites = PageCheckbox(page, "control.emoteWheelFavorites", function(on)
         SetOption("emoteWheelFavorites", on)
-        if not on and editWheel == 4 then
-            editWheel = 1
-        end
-        ShowName()
-        if refreshEditWheel then
-            refreshEditWheel()
-        end
         if page.reflow then
             page.reflow()
         end
     end)
-    local refreshBuiltEditWheel
-    refreshBuiltEditWheel, editButtons = PageChoices(page, "control.emoteWheelEdit", {
-        { 1, "emoteWheel.name.1" },
-        { 2, "emoteWheel.name.2" },
-        { 3, "emoteWheel.name.3" },
-    }, CHOICE, function() return editWheel end, function(index)
-        editWheel = index
-        ShowName()
-        favoritesButton:UnlockHighlight()
-    end)
-    refreshEditWheel = function()
-        refreshBuiltEditWheel()
-        if editWheel == 4 and ST.EmoteWheelFavoritesEnabled() then
-            favoritesButton:LockHighlight()
-        else
-            favoritesButton:UnlockHighlight()
-        end
-    end
-    local editRow = editButtons[1]:GetParent()
-    local editLayout
-    for _, layout in ipairs(page.rows) do
-        if layout.frame == editRow then
-            editLayout = layout
-        end
-    end
-    favoritesButton = PageButton(page, editRow, "emoteWheel.name.4", CHOICE, function()
-        editWheel = 4
-        ShowName()
-        refreshEditWheel()
-    end)
-    favoritesButton:Hide()
-    local placeEditChoices = editLayout.arrange
-    editLayout.arrange = function(width, column)
-        local height = placeEditChoices(width, column)
-        local on = ST.EmoteWheelFavoritesEnabled()
-        favoritesButton:SetShown(on)
-        if not on then
-            return height
-        end
-        local buttonWidth = editButtons[3]:GetWidth()
-        local buttonHeight = FitPageButton(favoritesButton, buttonWidth)
-        favoritesButton:ClearAllPoints()
-        favoritesButton:SetPoint("TOPLEFT", editButtons[3], "TOPRIGHT", 4, 0)
-        return math.max(height, buttonHeight)
-    end
-
-    local nameRow, nameLayout = PageRow(page, 24)
-    nameBox = CreateFrame("EditBox", "SimpleTweaksEmoteWheelName", nameRow, "InputBoxTemplate")
-    nameBox:SetAutoFocus(false)
-    nameBox:SetSize(FIELD - INPUT_BORDER, 20)
-    nameBox:SetMaxLetters(24)
-    nameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    nameBox:SetScript("OnEscapePressed", function(self)
-        ShowName()
-        self:ClearFocus()
-    end)
-    nameBox:SetScript("OnTextChanged", function(self)
-        if suppressName then
-            return
-        end
-        ST.SetEmoteWheelName(editWheel, self:GetText())
-        ShowWheelNames()
-        if ST.RefreshEmoteCollection then
-            ST.RefreshEmoteCollection()
-        end
-    end)
-    AlignPageControl(page, nameRow, nameLayout, "control.emoteWheelName", nameBox, FIELD)
-    local placeName = nameLayout.arrange
-    nameLayout.arrange = function(width, column)
-        local height = placeName(width, column)
-        local available = column > 0 and (width - column) or width
-        local span = math.min(FIELD, ChoiceSpan(available))
-        nameBox:SetWidth(math.max(1, span - INPUT_BORDER))
-        nameBox:ClearAllPoints()
-        if column > 0 then
-            nameBox:SetPoint("LEFT", column + INPUT_BORDER, 0)
-        else
-            local label = PageLabel("control.emoteWheelName")
-            local labelHeight = label and WrapText(label, width) or 0
-            nameBox:SetPoint("TOPLEFT", INPUT_BORDER, -labelHeight - 6)
-        end
-        return height
-    end
-
-    local resetWheelRow, resetWheelLayout = PageRow(page, 24, 8)
-    local resetWheel = PageButton(page, resetWheelRow, "control.emoteWheelResetLayout", FIELD, function()
-        ST.ResetEmoteWheelLayout(editWheel)
-        if ST.RefreshEmoteCollection then
-            ST.RefreshEmoteCollection()
-        end
-    end)
-    resetWheel:SetPoint("LEFT")
-    resetWheelLayout.arrange = function(width)
-        return FitPageButton(resetWheel, math.min(FIELD, width))
-    end
 
     local function StyleText(listMode, wheelKey, listKey)
         local widget = PageLabel(wheelKey)
@@ -1028,22 +892,17 @@ local function BuildEmoteWheelSettings(page)
         StyleText(listMode, "control.emoteWheel2", "control.emoteList2")
         StyleText(listMode, "control.emoteWheel3", "control.emoteList3")
         StyleText(listMode, "section.emoteWheelEdit", "section.emoteListEdit")
-        StyleText(listMode, "control.emoteWheelEdit", "control.emoteListEdit")
-        StyleText(listMode, "control.emoteWheelResetLayout", "control.emoteListResetLayout")
     end
 
     page.enter = function()
         refreshStyle()
         refreshCount()
-        refreshEditWheel()
         ApplyStyle()
         namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
         hideListIcons:SetChecked(SimpleTweaksDB.emoteWheelHideListIcons == true)
         hideButtonTooltip:SetChecked(SimpleTweaksDB.emoteWheelHideButtonTooltip == true)
         useFavorites:SetChecked(SimpleTweaksDB.emoteWheelFavorites == true)
         showButton:SetChecked(SimpleTweaksDB.emoteWheelShowButton ~= false)
-        ShowName()
-        ShowWheelNames()
         stopBinding()
         bindingListener:RegisterEvent("UPDATE_BINDINGS")
         bindingListener:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -1058,10 +917,6 @@ local function BuildEmoteWheelSettings(page)
     end
     page.refreshLocale = function()
         refreshBinding()
-        ShowWheelNames()
-        if nameBox and not nameBox.focused then
-            ShowName()
-        end
         ApplyStyle()
     end
     bindingListener:SetScript("OnEvent", function(_, event)

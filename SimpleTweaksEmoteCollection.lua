@@ -156,13 +156,19 @@ local collectionChrome = {
     maxWidth = 1160,
     maxHeight = 650,
     screenMargin = 32,
+    outerPad = 14,
+    bodyTop = 42,
+    columnGap = 10,
     navMin = 160,
     listMin = 230,
-    sidePad = 10,
-    sidebarBarOffset = 15,
-    listIdleTop = 42,
-    listStatusTop = 58,
-    listBottom = 38,
+    panePad = 10,
+    barOffset = 15,
+    searchInputBorder = 5,
+    searchHeight = 22,
+    searchGap = 8,
+    listIdleTop = 40,
+    listStatusTop = 62,
+    listBottom = 40,
 }
 local PLAY_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\play_triangle.tga"
 local PLAY_REST = { 0.78, 0.64, 0.40, 0.72 }
@@ -282,51 +288,63 @@ local function CreateDragGrip(parent, offset)
     return grip
 end
 
+local function AlignSearchBox(contentWidth)
+    if not searchBox or not panel or not panel.collectionInset then return end
+    local pad = collectionChrome.panePad
+    local border = collectionChrome.searchInputBorder
+    local targetWidth = math.max(border + 1, contentWidth or collectionContent:GetWidth())
+    searchBox:ClearAllPoints()
+    searchBox:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", pad + border, -pad)
+    searchBox:SetPoint("TOPRIGHT", panel.collectionInset, "TOPLEFT", pad + targetWidth, -pad)
+    searchBox:SetHeight(collectionChrome.searchHeight)
+end
+collectionChrome.alignSearch = AlignSearchBox
+
 local function ResizeCollection(width, height)
+    local outerPad = collectionChrome.outerPad
+    local bodyTop = -collectionChrome.bodyTop
+    local bodyHeight = math.max(1, height - collectionChrome.bodyTop - outerPad)
+    local gap = collectionChrome.columnGap
+    local pad = collectionChrome.panePad
+    local barOffset = collectionChrome.barOffset
     local navWidth = math.min(176, math.max(collectionChrome.navMin, width * 0.19))
     local listWidth = math.min(230, math.max(collectionChrome.listMin, width * 0.25))
-    local bodyTop = -64
-    local bodyHeight = height - 64 - 18
-    local left = 16
-    local gap = 8
-    local centerLeft = left + navWidth + gap
-    local listLeft = width - 16 - listWidth
+    local centerLeft = outerPad + navWidth + gap
+    local listLeft = width - outerPad - listWidth
     local centerWidth = math.max(96, listLeft - centerLeft - gap)
 
     local sidebar = panel.sidebar
     sidebar:ClearAllPoints()
-    sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", left, bodyTop)
+    sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", outerPad, bodyTop)
     sidebar:SetSize(navWidth, bodyHeight)
-    local sidePad = collectionChrome.sidePad
-    local sidebarScrollWidth = math.max(1, navWidth - sidePad * 2 - collectionChrome.sidebarBarOffset)
+    local sidebarScrollWidth = math.max(1, navWidth - pad * 2 - barOffset)
     panel.sidebarScroll:ClearAllPoints()
-    panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", sidePad, -sidePad)
-    panel.sidebarScroll:SetSize(sidebarScrollWidth, math.max(1, bodyHeight - sidePad * 2))
+    panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", pad, -pad)
+    panel.sidebarScroll:SetSize(sidebarScrollWidth, math.max(1, bodyHeight - pad * 2))
     sidebarContent:SetWidth(sidebarScrollWidth)
 
     panel.collectionInset:ClearAllPoints()
     panel.collectionInset:SetPoint("TOPLEFT", panel, "TOPLEFT", centerLeft, bodyTop)
     panel.collectionInset:SetSize(centerWidth, bodyHeight)
-    searchBox:ClearAllPoints()
-    searchBox:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", 0, 26)
-    searchBox:SetPoint("TOPRIGHT", panel.collectionInset, "TOPRIGHT", 0, 26)
-    searchBox:SetHeight(26)
-
+    local collectionScrollWidth = math.max(1, centerWidth - pad * 2 - barOffset)
+    local collectionTop = pad + collectionChrome.searchHeight + collectionChrome.searchGap
     collectionScroll:ClearAllPoints()
-    collectionScroll:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", 8, -8)
-    collectionScroll:SetSize(math.max(1, centerWidth - 22), math.max(1, bodyHeight - 16))
-    collectionContent:SetWidth(math.max(1, centerWidth - 30))
+    collectionScroll:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", pad, -collectionTop)
+    collectionScroll:SetSize(collectionScrollWidth, math.max(1, bodyHeight - collectionTop - pad))
+    collectionContent:SetWidth(collectionScrollWidth)
+    AlignSearchBox(collectionScrollWidth)
 
     listInset:ClearAllPoints()
     listInset:SetPoint("TOPLEFT", panel, "TOPLEFT", listLeft, bodyTop)
     listInset:SetSize(listWidth, bodyHeight)
-    if setListDropdownWidth then setListDropdownWidth(listWidth - 16) end
+    if setListDropdownWidth then setListDropdownWidth(listWidth - pad * 2) end
     if listScroll then
         local listTop = (listStatus and listStatus:IsShown()) and collectionChrome.listStatusTop or collectionChrome.listIdleTop
+        local listScrollWidth = math.max(1, listWidth - pad * 2 - barOffset)
         listScroll:ClearAllPoints()
-        listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -listTop)
-        listScroll:SetSize(math.max(1, listWidth - 22), math.max(1, bodyHeight - listTop - collectionChrome.listBottom))
-        listContent:SetWidth(math.max(1, listWidth - 30))
+        listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", pad, -listTop)
+        listScroll:SetSize(listScrollWidth, math.max(1, bodyHeight - listTop - collectionChrome.listBottom))
+        listContent:SetWidth(listScrollWidth)
         listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
         for _, row in ipairs(listRows) do row:SetWidth(listContent:GetWidth()) end
         listScroll:UpdateScrollChildRect()
@@ -807,6 +825,8 @@ local function RefreshCollection()
     local columns = math.max(1, math.min(5,
         math.floor((width + TILE_GAP) / (compactTileWidth + TILE_GAP))))
     local tileWidth = math.max(1, math.floor((width - (columns - 1) * TILE_GAP) / columns))
+    local gridWidth = math.min(width, columns * tileWidth + (columns - 1) * TILE_GAP)
+    if collectionChrome.alignSearch then collectionChrome.alignSearch(gridWidth) end
     local y = 0
     local visibleCount = 0
     local visibleEmotes = {}
@@ -934,8 +954,7 @@ local function CreateCollection()
     panel.collectionInset = UI.CreateInset(panel)
     listInset = UI.CreateInset(panel)
     panel.listInset = listInset
-    searchBox = UI.CreateSearchBox(panel, "SimpleTweaksEmoteCollectionSearch")
-    searchBox:SetTextInsets(8, 8, 0, 0)
+    searchBox = UI.CreateSearchBox(panel.collectionInset, "SimpleTweaksEmoteCollectionSearch")
     if searchBox.Instructions then
         searchBox.Instructions:SetText(L("emoteCollection.search"))
     end
@@ -953,9 +972,9 @@ local function CreateCollection()
     collectionScroll, collectionContent = UI.CreateScrollFrame(panel.collectionInset, nil, 600, 400, TILE_HEIGHT + TILE_GAP, false)
     listScroll, listContent = UI.CreateScrollFrame(listInset, nil, 180, 400, 24, false)
     panel.collectionScroll = collectionScroll
-    sidebarBar = UI.CreateScrollBar(panel.sidebarScroll, panel.sidebar, nil, 27, collectionChrome.sidebarBarOffset)
-    collectionBar = UI.CreateScrollBar(collectionScroll, panel.collectionInset, nil, TILE_HEIGHT + TILE_GAP, 6)
-    listBar = UI.CreateScrollBar(listScroll, listInset, nil, 24, 6)
+    sidebarBar = UI.CreateScrollBar(panel.sidebarScroll, panel.sidebar, nil, 27, collectionChrome.barOffset)
+    collectionBar = UI.CreateScrollBar(collectionScroll, panel.collectionInset, nil, TILE_HEIGHT + TILE_GAP, collectionChrome.barOffset)
+    listBar = UI.CreateScrollBar(listScroll, listInset, nil, 24, collectionChrome.barOffset)
     panel.sidebarBar = sidebarBar
     panel.collectionBar = collectionBar
     panel.listBar = listBar
@@ -979,20 +998,21 @@ local function CreateCollection()
             RefreshListColumn()
         end)
     panel.GetSelectedWheel = function() return selectedList end
+    local listPad = collectionChrome.panePad
     listDropdown:ClearAllPoints()
-    listDropdown:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -8)
+    listDropdown:SetPoint("TOPLEFT", listInset, "TOPLEFT", listPad, -listPad)
     listStatus = listInset:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     listStatus:SetJustifyH("LEFT")
     listStatus:SetWordWrap(true)
-    listStatus:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -34)
-    listStatus:SetPoint("TOPRIGHT", listInset, "TOPRIGHT", -8, -34)
+    listStatus:SetPoint("TOPLEFT", listInset, "TOPLEFT", listPad, -38)
+    listStatus:SetPoint("TOPRIGHT", listInset, "TOPRIGHT", -listPad, -38)
     listStatus:SetHeight(22)
     listStatus:SetText("")
     listStatus:Hide()
     local clearButton = CreateQuietButton(listInset)
     clearButton:SetHeight(22)
-    clearButton:SetPoint("BOTTOMLEFT", listInset, "BOTTOMLEFT", 8, 8)
-    clearButton:SetPoint("BOTTOMRIGHT", listInset, "BOTTOMRIGHT", -8, 8)
+    clearButton:SetPoint("BOTTOMLEFT", listInset, "BOTTOMLEFT", listPad, listPad)
+    clearButton:SetPoint("BOTTOMRIGHT", listInset, "BOTTOMRIGHT", -listPad, listPad)
     clearButton.label:SetJustifyH("CENTER")
     clearButton:SetText(L("emoteCollection.clearList"))
     panel.clearListButton = clearButton

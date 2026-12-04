@@ -417,16 +417,30 @@ local collection = assert(SimpleTweaksEmoteCollection)
 assert(collection:IsShown() and collection.width == 1160 and collection.height == 650
     and collection.minWidth == 700 and collection.minHeight == 420,
     "the collection opens at the available UI size and keeps a minimum")
-assert(SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[2] == collection.collectionInset
+assert(collection.sidebar.points.TOPLEFT[4] == 14
+    and collection.sidebar.points.TOPLEFT[5] == -42
+    and collection.collectionInset.points.TOPLEFT[5] == -42
+    and collection.listInset.points.TOPLEFT[5] == -42
+    and collection.width - (collection.listInset.points.TOPLEFT[4] + collection.listInset.width) == 14
+    and collection.height - 42 - collection.sidebar.height == 14,
+    "all three collection panes share symmetric outer margins")
+assert(SimpleTweaksEmoteCollectionSearch.owner == collection.collectionInset
+    and SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[2] == collection.collectionInset
     and SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[2] == collection.collectionInset
-    and SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[4] == 0
-    and SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[4] == 0,
-    "the search bar matches the catalog inset")
+    and SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[4] - 5 == collection.collectionScroll.points.TOPLEFT[4]
+    and SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[4]
+        <= collection.collectionScroll.points.TOPLEFT[4] + collection.collectionScroll.width
+    and SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[5] == -10,
+    "the search bar aligns horizontally to the emote content area below it and never exceeds its width")
 assert(not collection.listStatus:IsShown() and collection.listStatus:GetText() == "",
     "the list column does not show the idle drag hint")
 assert(collection.sidebarScroll.points.TOPLEFT[4] == 10
-    and collection.sidebar.width - 10 - collection.sidebarScroll.width == 25,
-    "category rows keep equal inner padding beside the scrollbar")
+    and collection.sidebar.width - 10 - collection.sidebarScroll.width == 25
+    and collection.collectionScroll.points.TOPLEFT[4] == 10
+    and collection.collectionInset.width - 10 - collection.collectionScroll.width == 25
+    and collection.listScroll.points.TOPLEFT[4] == 10
+    and collection.listInset.width - 10 - collection.listScroll.width == 25,
+    "all three panes keep equal inner padding beside their scrollbars")
 local occupiedListRow, emptyListRow
 for _, frame in ipairs(frames) do
     if frame.listSlot and frame.owner == collection.listContent then
@@ -1414,8 +1428,8 @@ for _, entry in ipairs(entries) do
             end
             assert(collectionButton, "emote wheel settings show the collection button")
             collectionButton:Click()
-            assert(collection:IsShown() and collection.GetSelectedWheel() == 1,
-                "the settings button opens the collection at the current edit list")
+            assert(collection:IsShown() and collection.GetSelectedWheel() >= 1 and collection.GetSelectedWheel() <= 4,
+                "the settings button opens the emote collection")
         end
         if entry.page == "swing" or entry.page == "fiveSec" then
             assert(calls[#calls][1] == entry.page .. "Preview" and calls[#calls][3] == true and scroll.scrollRange > 0)
@@ -1716,60 +1730,34 @@ assert(SimpleTweaksDB.emoteWheelHideListIcons and messages[#messages]:find("Die 
 hideIcons:Click()
 assert(not SimpleTweaksDB.emoteWheelHideListIcons and messages[#messages]:find("Die Emote-Liste zeigt Icons.", 1, true))
 assert(SimpleTweaksEmotePick == nil, "the legacy inline emote picker is removed from main settings")
+assert(SimpleTweaksEmoteWheelName == nil, "the redundant wheel-name input is removed from main settings")
 for _, frame in ipairs(frames) do
     if frame.owner and frame.owner.owner == emotePage then
         assert(not frame.slot, "the legacy inline wheel preview is removed from main settings")
         assert(not frame.listSlot, "the legacy inline emote list is removed from main settings")
+        assert(frame.template ~= "InputBoxTemplate", "no redundant list-management input remains in main settings")
     end
 end
-ST.SetEmoteWheelSlot(1, 1, "AMAZE")
-PageControl(emotePage, "Ausdruck"):Click()
-assert(ST.EmoteWheelTokens(2)[1] == "LAUGH")
-PageControl(emotePage, "Sozial"):Click()
-PageControl(emotePage, "Rad zurücksetzen"):Click()
-assert(ST.EmoteWheelTokens(1)[1] == "WAVE" and ST.EmoteWheelTokens(1)[2] == "BOW")
-PageRow(emotePage, "Name")
-local nameBox
-for _, frame in ipairs(frames) do
-    if frame.template == "InputBoxTemplate" and frame.owner and frame.owner.owner == emotePage then
-        nameBox = frame
-    end
-end
-assert(nameBox and nameBox:GetText() == "Sozial" and nameBox.maxLetters == 24)
-local countButton = PageControl(emotePage, "1 Rad")
-local socialButton = PageControl(emotePage, "Sozial")
-local expression = PageControl(emotePage, "Ausdruck")
-local posture = PageControl(emotePage, "Haltung")
-assert(countButton.width == socialButton.width and socialButton.width == expression.width and expression.width == posture.width)
-assert(countButton.point[1] == "LEFT" and socialButton.point[1] == "LEFT" and countButton.point[2] == socialButton.point[2])
-assert(nameBox.point[2] == socialButton.point[2] + 5)
-assert(math.abs(nameBox.width + 5 - (socialButton.width * 3 + 8)) < 0.01)
+assert(not pcall(PageRow, emotePage, "Dieses Rad") and not pcall(PageRow, emotePage, "Name")
+    and not pcall(PageControl, emotePage, "Rad zurücksetzen"),
+    "redundant list management controls are removed from main emote settings")
 PageControl(emotePage, "Liste"):Click()
 assert(SimpleTweaksDB.emoteWheelStyle == "list")
 PageRow(emotePage, "Listen")
 PageRow(emotePage, "Liste anpassen")
-PageRow(emotePage, "Diese Liste")
 PageRow(emotePage, "Anzahl Listen")
-assert(PageControl(emotePage, "Liste zurücksetzen"))
+assert(not pcall(PageRow, emotePage, "Diese Liste") and not pcall(PageControl, emotePage, "Liste zurücksetzen"))
 assert(PageControl(emotePage, "1 Liste") and not PageControl(emotePage, "1 Liste").selected)
 assert(PageControl(emotePage, "2 Listen").selected)
 assert(PageControl(emotePage, "3 Listen") and not PageControl(emotePage, "3 Listen").selected)
-ST.SetEmoteWheelSlot(1, 1, "AMAZE")
-PageControl(emotePage, "Liste zurücksetzen"):Click()
-assert(ST.EmoteWheelTokens(1)[1] == "WAVE")
 PageControl(emotePage, "Rad"):Click()
 assert(SimpleTweaksDB.emoteWheelStyle == "wheel")
 PageRow(emotePage, "Räder")
 assert(PageControl(emotePage, "2 Räder").selected)
-nameBox:SetText("Freunde")
-assert(ST.EmoteWheelName(1) == "Freunde" and PageControl(emotePage, "Freunde"))
-nameBox:SetText("")
-assert(ST.EmoteWheelName(1) == "Sozial" and PageControl(emotePage, "Sozial"))
 local emoteKey = PageControl(emotePage, "Tastenkürzel: F8")
 local resetPosition = PageControl(emotePage, "Position zurücksetzen")
-local resetWheel = PageControl(emotePage, "Rad zurücksetzen")
-assert(emoteKey.width == 228 and resetPosition.width == emoteKey.width and resetWheel.width == emoteKey.width)
-assert(resetPosition.point[1] == "LEFT" and resetWheel.point[1] == "LEFT" and not resetPosition.point[2] and not resetWheel.point[2])
+assert(emoteKey.width == 228 and resetPosition.width == emoteKey.width)
+assert(resetPosition.point[1] == "LEFT" and not resetPosition.point[2])
 local emoteListener
 for _, frame in ipairs(frames) do
     if frame.owner == emotePage and frame.events and frame.events.UPDATE_BINDINGS then
@@ -1792,14 +1780,10 @@ assert(not emoteListener.keyboard and emoteKeys[1] == "G" and savedBindings == 1
 assert(emoteKey:GetText() == "Tastenkürzel: G")
 savedBindings = 0
 local useFavorites = PageControl(emotePage, "Favoriten verwenden")
-local favoritesButton = PageControl(emotePage, "Favoriten")
-assert(not useFavorites:GetChecked() and not favoritesButton:IsShown())
+assert(not useFavorites:GetChecked())
 useFavorites:Click()
-assert(SimpleTweaksDB.emoteWheelFavorites and favoritesButton:IsShown())
+assert(SimpleTweaksDB.emoteWheelFavorites)
 assert(messages[#messages]:find("Favoriten stehen an erster Stelle.", 1, true))
-local haltung = PageControl(emotePage, "Haltung")
-assert(favoritesButton.point[1] == "TOPLEFT" and favoritesButton.point[2] == haltung and favoritesButton.point[3] == "TOPRIGHT")
-favoritesButton:Click()
 do
     local savedMoveLayout = {}
     for wheel, slots in pairs(SimpleTweaksDB.emoteWheelLayout or {}) do
@@ -1838,9 +1822,8 @@ do
     SimpleTweaksDB.emoteWheelLayout = next(savedMoveLayout) and savedMoveLayout or nil
     ST.RefreshEmoteWheel = originalWheelRefresh
 end
-PageControl(emotePage, "Sozial"):Click()
 useFavorites:Click()
-assert(not SimpleTweaksDB.emoteWheelFavorites and not favoritesButton:IsShown())
+assert(not SimpleTweaksDB.emoteWheelFavorites)
 dropdown.choices[2].select("enUS")
 PageRow(emotePage, "Wheels")
 PageRow(emotePage, "Number of wheels")
