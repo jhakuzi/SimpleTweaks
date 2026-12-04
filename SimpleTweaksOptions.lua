@@ -865,6 +865,7 @@ local function BuildEmoteWheelSettings(page)
     local editWheel = 1
     local selectedSlot
     local refreshPreview
+    local resizingList = false
     local hidePicker = function() end
     local nameBox
     local suppressName
@@ -908,33 +909,6 @@ local function BuildEmoteWheelSettings(page)
             page.reflow()
         end
     end)
-    local favoritesRow, favoritesLayout = PageRow(page, 24, 0)
-    favoritesButton = PageButton(page, favoritesRow, "emoteWheel.name.4", CHOICE, function()
-        editWheel = 4
-        selectedSlot = nil
-        hidePicker()
-        ShowName()
-        if refreshEditWheel then
-            refreshEditWheel()
-        end
-        refreshPreview()
-    end)
-    favoritesButton:SetPoint("LEFT")
-    favoritesButton:Hide()
-    favoritesLayout.arrange = function(width)
-        local on = ST.EmoteWheelFavoritesEnabled()
-        favoritesRow:SetShown(on)
-        favoritesButton:SetShown(on)
-        if editWheel == 4 and on then
-            favoritesButton:LockHighlight()
-        else
-            favoritesButton:UnlockHighlight()
-        end
-        if not on then
-            return 0
-        end
-        return FitPageButton(favoritesButton, math.min(CHOICE, width))
-    end
     local refreshBuiltEditWheel
     refreshBuiltEditWheel, editButtons = PageChoices(page, "control.emoteWheelEdit", {
         { 1, "emoteWheel.name.1" },
@@ -955,6 +929,36 @@ local function BuildEmoteWheelSettings(page)
         else
             favoritesButton:UnlockHighlight()
         end
+    end
+    local editRow = editButtons[1]:GetParent()
+    local editLayout
+    for _, layout in ipairs(page.rows) do
+        if layout.frame == editRow then
+            editLayout = layout
+        end
+    end
+    favoritesButton = PageButton(page, editRow, "emoteWheel.name.4", CHOICE, function()
+        editWheel = 4
+        selectedSlot = nil
+        hidePicker()
+        ShowName()
+        refreshEditWheel()
+        refreshPreview()
+    end)
+    favoritesButton:Hide()
+    local placeEditChoices = editLayout.arrange
+    editLayout.arrange = function(width, column)
+        local height = placeEditChoices(width, column)
+        local on = ST.EmoteWheelFavoritesEnabled()
+        favoritesButton:SetShown(on)
+        if not on then
+            return height
+        end
+        local buttonWidth = editButtons[3]:GetWidth()
+        local buttonHeight = FitPageButton(favoritesButton, buttonWidth)
+        favoritesButton:ClearAllPoints()
+        favoritesButton:SetPoint("TOPLEFT", editButtons[3], "TOPRIGHT", 4, 0)
+        return math.max(height, buttonHeight)
     end
 
     local nameRow, nameLayout = PageRow(page, 24)
@@ -1061,9 +1065,16 @@ local function BuildEmoteWheelSettings(page)
         end
         highlight:Hide()
         button.highlight = highlight
+        local marker = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        marker:SetText("•")
+        marker:SetPoint("LEFT", button, "LEFT", 4, 0)
+        if marker.SetTextColor then
+            marker:SetTextColor(1, 0.82, 0.15)
+        end
+        button.marker = marker
         local icon = button:CreateTexture(nil, "ARTWORK")
         icon:SetSize(16, 16)
-        icon:SetPoint("LEFT", button, "LEFT", 2, 0)
+        icon:SetPoint("LEFT", marker, "RIGHT", 4, 0)
         button.icon = icon
         local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
@@ -1083,9 +1094,25 @@ local function BuildEmoteWheelSettings(page)
         end
         listEditor[index] = button
     end
+    local function EditorListSlots()
+        if CurrentStyle() ~= "list" then
+            return 0
+        end
+        local capacity = ST.EmoteWheelSlotCount(editWheel)
+        if editWheel ~= 4 then
+            return capacity
+        end
+        local tokens = ST.EmoteWheelTokens(editWheel)
+        local last = 0
+        for index = 1, capacity do
+            if type(tokens[index]) == "string" and ST.EmoteByToken(tokens[index]) then
+                last = index
+            end
+        end
+        return math.min(capacity, math.max(1, last + 1))
+    end
     listPreviewLayout.arrange = function()
-        local listMode = CurrentStyle() == "list"
-        local slots = listMode and ST.EmoteWheelSlotCount(editWheel) or 0
+        local slots = EditorListSlots()
         listPreviewRow:SetShown(slots > 0)
         return slots * listRowHeight
     end
@@ -1145,6 +1172,11 @@ local function BuildEmoteWheelSettings(page)
     local function ShowEmoteIcon(button, emote)
         local path = emote and emote.icon
         local icon = button.icon
+        local marker = button.marker
+        if icon and marker then
+            icon:ClearAllPoints()
+            icon:SetPoint("LEFT", marker, "RIGHT", 4, 0)
+        end
         if path and icon and icon.SetTexture then
             icon:SetTexture(path)
             if icon.Show then
@@ -1160,6 +1192,8 @@ local function BuildEmoteWheelSettings(page)
         button.label:SetPoint("RIGHT", button, "RIGHT", -6, 0)
         if path and icon then
             button.label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        elseif marker then
+            button.label:SetPoint("LEFT", marker, "RIGHT", 6, 0)
         else
             button.label:SetPoint("LEFT", button, "LEFT", 8, 0)
         end
@@ -1498,7 +1532,7 @@ local function BuildEmoteWheelSettings(page)
                 end
             end
         end
-        local listSlots = listMode and ST.EmoteWheelSlotCount(editWheel) or 0
+        local listSlots = EditorListSlots()
         for index, button in ipairs(listEditor) do
             local visible = index <= listSlots
             if button.SetShown then
@@ -1516,6 +1550,11 @@ local function BuildEmoteWheelSettings(page)
         end
         if picker:IsShown() then
             ApplyPicker()
+        end
+        if not resizingList and listMode and page.reflow then
+            resizingList = true
+            page.reflow()
+            resizingList = false
         end
     end
 

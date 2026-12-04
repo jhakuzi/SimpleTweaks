@@ -1279,18 +1279,27 @@ assert(not useFavorites:GetChecked() and not favoritesButton:IsShown())
 useFavorites:Click()
 assert(SimpleTweaksDB.emoteWheelFavorites and favoritesButton:IsShown())
 assert(messages[#messages]:find("Favoriten stehen an erster Stelle.", 1, true))
+local haltung = PageControl(emotePage, "Haltung")
+assert(favoritesButton.point[1] == "TOPLEFT" and favoritesButton.point[2] == haltung and favoritesButton.point[3] == "TOPRIGHT")
 favoritesButton:Click()
 PageControl(emotePage, "Liste"):Click()
-local favoriteRows = 0
-for _, frame in ipairs(frames) do
-    if frame.listSlot and frame:IsShown() and frame.owner and frame.owner.owner == emotePage then
-        favoriteRows = favoriteRows + 1
+local function ShownListRows()
+    local count = 0
+    for _, frame in ipairs(frames) do
+        if frame.listSlot and frame:IsShown() and frame.marker and frame.marker.text == "•"
+            and frame.owner and frame.owner.owner == emotePage then
+            count = count + 1
+        end
     end
+    return count
 end
-assert(favoriteRows == 20, "the favorites list edits twenty emotes")
-ST.SetEmoteWheelSlot(4, 20, "WAVE")
-assert(ST.EmoteWheelTokens(4)[20] == "WAVE" and ST.EmoteWheelTokens(4)[12] == nil)
+assert(ShownListRows() == 1, "an empty favorites list starts with one row")
+ST.SetEmoteWheelSlot(4, 1, "WAVE")
+favoritesButton:Click()
+assert(ShownListRows() == 2, "filling a favorite reveals the next row")
+assert(ST.EmoteWheelTokens(4)[1] == "WAVE" and ST.EmoteWheelTokens(4)[2] == nil)
 PageControl(emotePage, "Sozial"):Click()
+assert(ShownListRows() == 12, "each saved list row keeps a bullet")
 PageControl(emotePage, "Rad"):Click()
 useFavorites:Click()
 assert(not SimpleTweaksDB.emoteWheelFavorites and not favoritesButton:IsShown())
