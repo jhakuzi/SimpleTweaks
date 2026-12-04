@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.1 - 2026-12-04
+
+### Fixes
+
+- The emote choice list stays in front of the settings window. A slot near the bottom of the screen opens the list upward, and the rows are filled the first time the list opens.
+- The choice list shows twelve rows.
+
+### Features
+
+- Emote wheel settings can hide the icons in the in-game emote list, leaving only the names.
+- Emote wheel settings can hide the tooltip on the on-screen button.
+- Clicking outside the emote list closes it without using an emote.
+
 ## 1.4.0 - 2026-12-04
 
 ### Features

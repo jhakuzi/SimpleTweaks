@@ -47,6 +47,9 @@ function Widget:GetTop()
     if point and point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT" then return point[5] end
     if point and point[1] == "CENTER" then return (UIParent.height + self.height) / 2 end
 end
+function Widget:GetBottom()
+    if self.bottom ~= nil then return self.bottom end
+end
 function Widget:SetClampedToScreen(value) self.clamped = value end
 function Widget:IsClampedToScreen() return self.clamped end
 function Widget:RegisterForDrag(...)
@@ -1057,6 +1060,12 @@ showClickButton:Click()
 assert(SimpleTweaksDB.emoteWheelShowButton == false and messages[#messages]:find("Klick-Button ausgeblendet.", 1, true))
 showClickButton:Click()
 assert(SimpleTweaksDB.emoteWheelShowButton and messages[#messages]:find("Klick-Button angezeigt.", 1, true))
+local hideTooltip = PageControl(emotePage, "Button-Tooltip ausblenden")
+assert(not hideTooltip:GetChecked())
+hideTooltip:Click()
+assert(SimpleTweaksDB.emoteWheelHideButtonTooltip and messages[#messages]:find("Der Button zeigt keinen Tooltip.", 1, true))
+hideTooltip:Click()
+assert(not SimpleTweaksDB.emoteWheelHideButtonTooltip and messages[#messages]:find("Der Button zeigt den Tooltip.", 1, true))
 PageRow(emotePage, "Tastenbelegung")
 PageRow(emotePage, "Rad anpassen")
 local namesOnly = PageControl(emotePage, "Nur den Namen anzeigen")
@@ -1065,6 +1074,12 @@ namesOnly:Click()
 assert(SimpleTweaksDB.emoteWheelNamesOnly and messages[#messages]:find("Nur der Emote-Name wird angezeigt.", 1, true))
 namesOnly:Click()
 assert(not SimpleTweaksDB.emoteWheelNamesOnly)
+local hideIcons = PageControl(emotePage, "Icons ausblenden")
+assert(not hideIcons:GetChecked())
+hideIcons:Click()
+assert(SimpleTweaksDB.emoteWheelHideListIcons and messages[#messages]:find("Die Emote-Liste zeigt nur Text.", 1, true))
+hideIcons:Click()
+assert(not SimpleTweaksDB.emoteWheelHideListIcons and messages[#messages]:find("Die Emote-Liste zeigt Icons.", 1, true))
 local previewSlots = {}
 for _, frame in ipairs(frames) do
     if frame.slot and frame.owner and frame.owner.owner == emotePage then
@@ -1075,7 +1090,7 @@ assert(previewSlots[1] and previewSlots[2] and previewSlots[12])
 assert(math.abs(previewSlots[1].point[4]) > 8, "preview emotes sit between the spokes")
 local picker = assert(SimpleTweaksEmotePick)
 local pickScroll = assert(SimpleTweaksEmotePickScroll)
-assert(not picker:IsShown() and picker:GetHeight() < 240 and pickScroll:GetHeight() < picker:GetHeight())
+assert(not picker:IsShown() and picker:GetHeight() == 12 * 22 + 16 and pickScroll:GetHeight() == 12 * 22)
 local function VisibleChoices()
     local list = {}
     for _, frame in ipairs(frames) do
@@ -1089,7 +1104,7 @@ previewSlots[1]:Click()
 assert(previewSlots[1].chosen and picker:IsShown() and ST.EmoteWheelTokens(1)[1] == "WAVE")
 assert(pickScroll:GetVerticalScrollRange() > pickScroll:GetHeight(), "the emote list scrolls inside a short window")
 local openRows = VisibleChoices()
-assert(#openRows == 8, "only the visible rows are built")
+assert(#openRows == 12, "only the visible rows are built")
 local highlighted
 for _, row in ipairs(openRows) do
     if row.highlight:IsShown() then
@@ -1219,6 +1234,13 @@ PageControl(emotePage, "Liste zurücksetzen"):Click()
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE")
 PageControl(emotePage, "Rad"):Click()
 assert(SimpleTweaksDB.emoteWheelStyle == "wheel" and previewSlots[1].owner:IsShown())
+previewSlots[12].bottom = 20
+previewSlots[12]:Click()
+assert(picker:IsShown() and picker.strata == "FULLSCREEN_DIALOG" and picker.raised)
+assert(picker.point[1] == "BOTTOMLEFT" and picker.point[2] == previewSlots[12] and picker.point[3] == "TOPLEFT",
+    "a slot near the bottom of the screen opens the list upward")
+previewSlots[12].bottom = nil
+picker:Hide()
 PageRow(emotePage, "Räder")
 assert(PageControl(emotePage, "2 Räder").selected)
 nameBox:SetText("Freunde")

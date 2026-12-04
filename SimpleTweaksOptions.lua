@@ -67,6 +67,10 @@ local function SetOption(setting, enabled)
         ST.UpdateEmoteWheelButton()
     elseif setting == "emoteWheelNamesOnly" and ST.RefreshEmoteWheelLocale then
         ST.RefreshEmoteWheelLocale()
+    elseif setting == "emoteWheelHideListIcons" and ST.RefreshEmoteWheelLocale then
+        ST.RefreshEmoteWheelLocale()
+    elseif setting == "emoteWheelHideButtonTooltip" and ST.RefreshEmoteWheelLocale then
+        ST.RefreshEmoteWheelLocale()
     end
     if (setting == "hunterRangeIndicator" or setting == "npcNameOnly" or setting == "showFps" or setting == "comboPoints")
         and ST.UpdatePeriodicRefresh then
@@ -835,6 +839,9 @@ local function BuildEmoteWheelSettings(page)
     local showButton = PageCheckbox(page, "control.emoteWheelShowButton", function(on)
         SetOption("emoteWheelShowButton", on)
     end)
+    local hideButtonTooltip = PageCheckbox(page, "control.emoteWheelHideButtonTooltip", function(on)
+        SetOption("emoteWheelHideButtonTooltip", on)
+    end)
     local resetRow, resetLayout = PageRow(page, 24, 8)
     local reset = PageButton(page, resetRow, "control.emoteWheelReset", FIELD, function()
         if ST.ResetEmoteWheelPosition then
@@ -849,6 +856,9 @@ local function BuildEmoteWheelSettings(page)
     PageSection(page, "section.emoteWheelEdit")
     local namesOnly = PageCheckbox(page, "control.emoteWheelNamesOnly", function(on)
         SetOption("emoteWheelNamesOnly", on)
+    end)
+    local hideListIcons = PageCheckbox(page, "control.emoteWheelHideListIcons", function(on)
+        SetOption("emoteWheelHideListIcons", on)
     end)
     local editWheel = 1
     local selectedSlot
@@ -1057,7 +1067,7 @@ local function BuildEmoteWheelSettings(page)
     RefreshChoiceLabels()
     local labelsReady = true
     local PICK_ROW = 22
-    local PICK_ROWS = 8
+    local PICK_ROWS = 12
     local PICK_WIDTH = 252
     local function FillTexture(texture, r, g, b, a)
         if texture.SetColorTexture then
@@ -1092,7 +1102,7 @@ local function BuildEmoteWheelSettings(page)
     end
     local picker = CreateFrame("Frame", "SimpleTweaksEmotePick", UIParent, "BackdropTemplate")
     picker:Hide()
-    picker:SetFrameStrata("DIALOG")
+    picker:SetFrameStrata("FULLSCREEN_DIALOG")
     picker:SetFrameLevel(200)
     picker:SetClampedToScreen(true)
     picker:EnableMouse(true)
@@ -1326,7 +1336,31 @@ local function BuildEmoteWheelSettings(page)
         if offset > range then
             offset = range
         end
+        -- A scroll frame that is still hidden, or already at this offset, does not
+        -- draw its rows until the offset changes while the frame is shown.
+        if scroll:GetVerticalScroll() == offset then
+            scroll:SetVerticalScroll(offset == 0 and 1 or offset - 1)
+        end
         scroll:SetVerticalScroll(offset)
+        PaintRows()
+    end
+    local function PlacePicker(anchor)
+        picker:ClearAllPoints()
+        local bottom = anchor.GetBottom and anchor:GetBottom()
+        local screenBottom = UIParent.GetBottom and UIParent:GetBottom() or 0
+        local openAbove = bottom and (bottom - (screenBottom or 0)) < picker:GetHeight() + 12
+        if openAbove then
+            picker:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 2)
+        else
+            picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+        end
+        local window = _G.SimpleTweaksOptionsWindow
+        if window and window.GetFrameLevel then
+            picker:SetFrameLevel((window:GetFrameLevel() or 1) + 20)
+        end
+        if picker.Raise then
+            picker:Raise()
+        end
     end
     hidePicker = function()
         picker:Hide()
@@ -1337,12 +1371,11 @@ local function BuildEmoteWheelSettings(page)
             return
         end
         picker.anchor = anchor
+        PlacePicker(anchor)
+        picker:Show()
         EnsureLabels()
         FitContent()
         Reveal(SelectedIndex())
-        picker:ClearAllPoints()
-        picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
-        picker:Show()
     end
     if ST.UI.RegisterEscapeClose then
         ST.UI.RegisterEscapeClose(picker)
@@ -1424,6 +1457,8 @@ local function BuildEmoteWheelSettings(page)
         refreshEditWheel()
         ApplyStyle()
         namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
+        hideListIcons:SetChecked(SimpleTweaksDB.emoteWheelHideListIcons == true)
+        hideButtonTooltip:SetChecked(SimpleTweaksDB.emoteWheelHideButtonTooltip == true)
         showButton:SetChecked(SimpleTweaksDB.emoteWheelShowButton ~= false)
         refreshPreview()
         ShowName()

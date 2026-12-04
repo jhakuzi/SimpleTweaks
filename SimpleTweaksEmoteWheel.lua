@@ -204,6 +204,10 @@ local function ShowSliceTooltip(button)
 end
 
 local function ShowTriggerTooltip(button)
+    if SimpleTweaksDB and SimpleTweaksDB.emoteWheelHideButtonTooltip then
+        HideOwnedTooltip(button)
+        return
+    end
     local wheelData = ST.EMOTE_WHEELS[page]
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     GameTooltip:SetText(L("emoteWheel.triggerTitle"))
@@ -584,6 +588,34 @@ local function PlaceAtCursor(frame)
     frame:SetPoint("CENTER", UIParent, "CENTER", cursorX / scale - originX, cursorY / scale - originY)
 end
 
+local outsideClick
+
+local function HideOutsideClick()
+    if outsideClick then
+        outsideClick:Hide()
+    end
+end
+
+local function ShowOutsideClick(frame)
+    if not outsideClick then
+        outsideClick = CreateFrame("Button", "SimpleTweaksEmoteListDismiss", UIParent)
+        outsideClick:SetAllPoints(UIParent)
+        outsideClick:SetFrameStrata("HIGH")
+        outsideClick:EnableMouse(true)
+        if outsideClick.RegisterForClicks then
+            outsideClick:RegisterForClicks("AnyUp")
+        end
+        outsideClick:SetScript("OnClick", function()
+            ST.CloseEmoteWheel()
+        end)
+    end
+    outsideClick:SetFrameLevel(1)
+    outsideClick:Show()
+    if frame and frame.SetFrameLevel then
+        frame:SetFrameLevel(outsideClick:GetFrameLevel() + 10)
+    end
+end
+
 local function SetListTitle(text)
     if list.SetTitle then
         ST.UI.SetPanelTitle(list, text, true)
@@ -614,16 +646,38 @@ local function ShowListHover(hovered)
     end
 end
 
+local function ListShowsIcons()
+    return not (SimpleTweaksDB and SimpleTweaksDB.emoteWheelHideListIcons)
+end
+
+local function PlaceListLabel(row, withIcon)
+    local label = row.label
+    label:ClearAllPoints()
+    label:SetJustifyH("LEFT")
+    label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    if withIcon then
+        label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    else
+        label:SetPoint("LEFT", row, "LEFT", 8, 0)
+    end
+end
+
 local function RefreshList()
     if not list or not listRows then
         return
     end
     SetListTitle(ST.EmoteWheelName(page))
     local tokens = ST.EmoteWheelTokens(page)
+    local showIcons = ListShowsIcons()
     for index, row in ipairs(listRows) do
         local emote = ST.EmoteByToken(tokens[index])
         if emote then
-            SetIcon(row.icon, emote.icon)
+            if showIcons then
+                SetIcon(row.icon, emote.icon)
+            elseif row.icon then
+                row.icon:Hide()
+            end
+            PlaceListLabel(row, showIcons)
             row.label:SetText(ST.EmoteLabel(emote))
         end
     end
@@ -644,6 +698,7 @@ local function CreateList()
         self:SetScript("OnUpdate", TrackListCursor)
     end)
     frame:SetScript("OnHide", function(self)
+        HideOutsideClick()
         self:SetScript("OnUpdate", nil)
         listHover = UNSET
         holding = false
@@ -680,13 +735,11 @@ local function CreateList()
         icon:SetPoint("LEFT", row, "LEFT", 4, 0)
         row.icon = icon
         local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-        label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-        label:SetJustifyH("LEFT")
         if label.SetWordWrap then
             label:SetWordWrap(false)
         end
         row.label = label
+        PlaceListLabel(row, true)
         row:RegisterForClicks("LeftButtonUp")
         row:SetScript("OnClick", function(self)
             UseSlot(self.slot)
@@ -739,6 +792,7 @@ function ST.EmoteWheelKey(state)
         return
     end
     ClampPage()
+    HideOutsideClick()
     local listMode = ST.GetEmoteWheelStyle() == "list"
     if listMode and wheel then
         wheel:Hide()
@@ -780,6 +834,7 @@ function ST.OpenEmoteWheel()
         frame:SetPoint("CENTER", EnsureTrigger(), "CENTER", 0, 0)
         RefreshList()
         frame:Show()
+        ShowOutsideClick(frame)
         return
     end
     if list then

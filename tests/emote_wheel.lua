@@ -261,6 +261,14 @@ assert(ST.GetEmoteWheelPage() == 1 and wheel.title.text == "Sozial")
 button:Fire("OnEnter")
 assert(tooltip.lines[1] == "Emote-Rad" and tooltip.lines[5] == "Aktuelles Rad: Sozial")
 assert(tooltip.lines[6] == "Taste halten: Rad am Cursor, loslassen benutzt das Emote")
+SimpleTweaksDB.emoteWheelHideButtonTooltip = true
+ST.RefreshEmoteWheelLocale()
+assert(not tooltip.shown)
+button:Fire("OnEnter")
+assert(not tooltip.shown, "the button tooltip stays hidden")
+SimpleTweaksDB.emoteWheelHideButtonTooltip = false
+button:Fire("OnEnter")
+assert(tooltip.lines[1] == "Emote-Rad")
 ST.SetUILocale("enUS")
 assert(wheel.title.text == "Social" and tooltip.lines[1] == "Emote wheel")
 assert(tooltip.lines[5] == "Current wheel: Social")
@@ -391,6 +399,20 @@ local function PointAtListRow(index)
 end
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)
+local textRow
+for _, child in ipairs(list.children) do
+    if child.slot == 1 then
+        textRow = child
+    end
+end
+assert(textRow and textRow.icon:IsShown())
+assert(select(2, textRow.label:GetPoint()) == textRow.icon)
+SimpleTweaksDB.emoteWheelHideListIcons = true
+ST.RefreshEmoteWheel()
+assert(not textRow.icon:IsShown() and select(2, textRow.label:GetPoint()) == textRow)
+SimpleTweaksDB.emoteWheelHideListIcons = false
+ST.RefreshEmoteWheel()
+assert(textRow.icon:IsShown())
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and emotes[#emotes] == "WAVE")
 cursorX, cursorY = 900, 480
@@ -398,6 +420,15 @@ ST.EmoteWheelKey("down")
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and emotes[#emotes] == "WAVE", "release outside the list cancels")
+local untouched = #emotes
+ST.OpenEmoteWheel()
+local dismiss = assert(SimpleTweaksEmoteListDismiss)
+assert(list:IsShown() and dismiss:IsShown() and dismiss:GetFrameLevel() < list:GetFrameLevel())
+dismiss:Fire("OnClick")
+assert(not list:IsShown() and not dismiss:IsShown() and #emotes == untouched, "a click outside the list closes it")
+ST.OpenEmoteWheel()
+textRow:Fire("OnClick")
+assert(not list:IsShown() and not dismiss:IsShown() and emotes[#emotes] == "WAVE")
 ST.SetEmoteWheelStyle("wheel")
 cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
