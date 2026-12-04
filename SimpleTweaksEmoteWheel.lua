@@ -2,13 +2,13 @@
 local ST = SimpleTweaks
 
 local SLOT_COUNT = 12
-local RADIUS = 64
-local SLOT_SIZE = 22
+local RADIUS = 69
+local SLOT_SIZE = 26
 local HUB_SIZE = 46
-local WHEEL_SIZE = 210
+local WHEEL_SIZE = 226
 local HUB_PICK_RADIUS = 28
-local OUTER_PICK_RADIUS = 98
-local ARROW_Y = 100
+local OUTER_PICK_RADIUS = 106
+local ARROW_Y = 108
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
 local GOLD_R, GOLD_G, GOLD_B = 0.82, 0.50, 0.22

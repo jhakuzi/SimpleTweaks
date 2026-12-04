@@ -211,8 +211,8 @@ for _, child in ipairs(wheel.children) do
     if child.wheelDelta then arrows[#arrows + 1] = child end
 end
 assert(#arrows == 2 and arrows[1]:IsShown() and arrows[2]:IsShown())
-assert(arrows[1].points[1][4] == 0 and arrows[1].points[1][5] == 100)
-assert(arrows[2].points[1][4] == 0 and arrows[2].points[1][5] == -100)
+assert(arrows[1].points[1][4] == 0 and arrows[1].points[1][5] == 108)
+assert(arrows[2].points[1][4] == 0 and arrows[2].points[1][5] == -108)
 assert(arrows[1].children[1].texture:find("chevron.tga", 1, true))
 
 first:Fire("OnEnter")

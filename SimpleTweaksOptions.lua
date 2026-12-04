@@ -855,7 +855,7 @@ local function BuildEmoteWheelSettings(page)
     end)
     AlignPageControl(page, nameRow, nameLayout, "control.emoteWheelName", nameBox, 220)
 
-    local previewSize, previewRadius, previewSlot = 188, 58, 20
+    local previewSize, previewRadius, previewSlot = 202, 62, 24
     local previewRow, previewLayout = PageRow(page, previewSize + 18)
     local previewTitle = previewRow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     previewTitle:SetPoint("TOP", previewRow, "TOP", 0, 0)

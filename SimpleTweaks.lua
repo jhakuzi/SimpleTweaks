@@ -131,7 +131,7 @@ ST.EMOTE_WHEELS = {
             EmoteDefinition("BOW", "bow"),
             EmoteDefinition("SALUTE", "salute"),
             EmoteDefinition("CHEER", "cheer"),
-            EmoteDefinition("THANK", "commend"),
+            EmoteDefinition("THANK", "agree"),
             EmoteDefinition("WELCOME", "greet"),
             EmoteDefinition("HELLO", "hello"),
             EmoteDefinition("BYE", "bye"),
