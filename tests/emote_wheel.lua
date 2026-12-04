@@ -101,12 +101,17 @@ end
 function Widget:SetVertexColor() end
 function Widget:SetAlpha() end
 function Widget:SetIgnoreParentAlpha() end
+function Widget:SetBackdrop(backdrop) self.backdrop = backdrop end
+function Widget:SetBackdropColor(...) self.backdropColor = { ... } end
+function Widget:SetBackdropBorderColor(...) self.backdropBorderColor = { ... } end
+function Widget:OnBackdropSizeChanged() self.backdropResizes = (self.backdropResizes or 0) + 1 end
 
-function CreateFrame(kind, name, parent)
+function CreateFrame(kind, name, parent, template)
     assert(kind == "Frame" or kind == "Button", kind)
     local frame = NewWidget(parent)
     frame.kind = kind
     frame.name = name
+    frame.template = template
     if name then _G[name] = frame end
     return frame
 end
@@ -358,7 +363,7 @@ assert(button.points[1][4] == 340 and button.points[1][5] == 40)
 
 local listener
 for _, frame in ipairs(frames) do
-    if frame.owner == wheel and frame.template == nil and frame.scripts.OnKeyDown then
+    if frame.owner == wheel and frame.template == "InsecureKeyboardInputPropagatorTemplate" and frame.scripts.OnKeyDown then
         listener = frame
     end
 end
@@ -445,6 +450,8 @@ cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
 local list = assert(SimpleTweaksEmoteList)
 assert(list:IsShown() and not wheel:IsShown())
+assert(list.template == "BackdropTemplate" and list.backdrop and list.backdrop.edgeSize == 12,
+    "the in-game emote list uses a compact backdrop frame instead of DefaultPanelTemplate NineSlice")
 assert(list:GetHeight() == 28 + 12 * 22 + 10)
 local function PointAtListRow(index)
     local centerX, centerY = list:GetCenter()
@@ -512,7 +519,9 @@ ST.SetEmoteWheelStyle("list")
 cursorX, cursorY = 900, 480
 local beforeFavorites = #emotes
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 28 + 2 * 22 + 10, "filled favorites pack into the list")
+assert(list:IsShown() and list:GetHeight() == 28 + 2 * 22 + 10
+    and list:GetHeight() > list.backdrop.edgeSize * 2 and list.divider:IsShown(),
+    "filled favorites pack into the list with valid vertical border height")
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)
 PointAtListRow(2)
@@ -520,9 +529,28 @@ assert(ST.EmoteSlotAtCursor() == 13)
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and #emotes == beforeFavorites, "release outside the favorites list cancels")
-ST.ResetEmoteWheelLayout(4)
+
+ST.ClearEmoteWheelSlot(4, 13)
+local resizesBeforeSingle = list.backdropResizes or 0
+cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 120, "an empty list stays tall enough for its frame")
+assert(list:IsShown() and list:GetHeight() == 28 + 1 * 22 + 10
+    and list:GetHeight() > list.backdrop.edgeSize * 2
+    and list.divider:IsShown()
+    and (list.backdropResizes or 0) > resizesBeforeSingle,
+    "a single-emote list fits snugly at 60px with non-overlapping 12px border corners")
+PointAtListRow(1)
+assert(ST.EmoteSlotAtCursor() == 1, "the single emote row is selectable")
+ST.EmoteWheelKey("up")
+assert(not list:IsShown() and emotes[#emotes] == "DANCE", "releasing on the single emote performs it")
+
+ST.ResetEmoteWheelLayout(4)
+cursorX, cursorY = 900, 480
+ST.EmoteWheelKey("down")
+assert(list:IsShown() and list:GetHeight() == 28 + 10
+    and list:GetHeight() > list.backdrop.edgeSize * 2
+    and not list.divider:IsShown(),
+    "an empty list stays compact and still keeps vertical border height strictly positive")
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 ST.SetEmoteWheelSlot(4, 1, "DANCE")

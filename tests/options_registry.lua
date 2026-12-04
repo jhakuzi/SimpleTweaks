@@ -1018,6 +1018,90 @@ ST.SetUILocale("enUS")
 assert(collection.title == "Emote collection", "the collection title follows the selected locale")
 assert(not collection.contextMenu:IsShown(), "changing locale dismisses the active context menu")
 ST.SetUILocale("deDE")
+do
+    UIParent:SetSize(originalScreenWidth, originalScreenHeight)
+    ST.OpenEmoteCollection()
+    local grip = assert(collection.resizeGrip, "emote collection has a bottom-right resize grip")
+    assert(collection.resizable and grip.point[1] == "BOTTOMRIGHT"
+        and grip:GetFrameLevel() > collection.listInset:GetFrameLevel(),
+        "resize grip sits above the list inset so its corner is always draggable")
+    assert(collection.registeredDrag and collection.registeredDrag[1] == "LeftButton",
+        "emote collection registers left-button moving")
+
+    helloTile:Click("RightButton")
+    assert(collection.contextMenu:IsShown())
+    collection:Fire("OnDragStart")
+    assert(collection.moving and not collection.contextMenu:IsShown(),
+        "moving the collection starts drag and dismisses open popups")
+    collection:Fire("OnDragStop")
+    collection.moving = nil
+
+    local function AssertCollectionNoClipping()
+        local w, h = collection:GetSize()
+        assert(collection.sidebar.points.TOPLEFT[4] == 14
+            and collection.sidebar.points.TOPLEFT[5] == -42
+            and collection.collectionInset.points.TOPLEFT[5] == -42
+            and collection.listInset.points.TOPLEFT[5] == -42
+            and math.abs((collection.listInset.points.TOPLEFT[4] + collection.listInset.width) - (w - 14)) < 0.01
+            and math.abs((42 + collection.sidebar.height) - (h - 14)) < 0.01,
+            "outer margins stay symmetric after resizing")
+        assert(collection.collectionScroll.points.TOPLEFT[4] == 10
+            and collection.collectionInset.width - 10 - collection.collectionScroll.width == 25
+            and collection.listScroll.points.TOPLEFT[4] == 10
+            and collection.listInset.width - 10 - collection.listScroll.width == 25,
+            "inner margins stay intact without clipping scrollbars after resizing")
+        assert(SimpleTweaksEmoteCollectionSearch.points.TOPLEFT[4] - 5 == 10
+            and SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[4]
+                <= 10 + collection.collectionScroll.width,
+            "search bar stays aligned within the emote content area after resizing")
+        assert(collection.collectionScroll:GetVerticalScroll() <= collection.collectionScroll:GetVerticalScrollRange()
+            and collection.listScroll:GetVerticalScroll() <= collection.listScroll:GetVerticalScrollRange(),
+            "scroll offsets stay clamped after resizing")
+    end
+
+    collection:ClearAllPoints()
+    collection:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 20, 760)
+    collection:SetSize(900, 540)
+    collection.collectionScroll:SetVerticalScroll(collection.collectionScroll:GetVerticalScrollRange())
+    collection.listScroll:SetVerticalScroll(collection.listScroll:GetVerticalScrollRange())
+    cursorX, cursorY, leftMouseDown = 400, 400, true
+    grip:Fire("OnMouseDown", "LeftButton")
+    assert(ST.UI.IsPanelResizing(collection) and grip.scripts.OnUpdate)
+    collection:Fire("OnDragStart")
+    assert(not collection.moving, "window cannot start moving while resizing")
+
+    cursorX, cursorY = 400 - 300, 400 + 250
+    grip:Fire("OnUpdate")
+    assert(collection.width == 700 and collection.height == 420,
+        "resizing smaller clamps cleanly at 700 x 420")
+    AssertCollectionNoClipping()
+
+    cursorX, cursorY = 400 + 200, 400 - 160
+    grip:Fire("OnUpdate")
+    assert(collection.width == 1100 and collection.height == 700,
+        "resizing larger expands layout cleanly")
+    AssertCollectionNoClipping()
+
+    leftMouseDown = false
+    grip:Fire("OnMouseUp", "LeftButton")
+    assert(not ST.UI.IsPanelResizing(collection) and not grip.scripts.OnUpdate
+        and SimpleTweaksDB.emoteCollectionWidth == 1100
+        and SimpleTweaksDB.emoteCollectionHeight == 700,
+        "finishing a resize persists preferred collection dimensions")
+
+    ST.CloseEmoteCollection()
+    ST.OpenEmoteCollection()
+    assert(collection.width == 1100 and collection.height == 700,
+        "reopening restores the saved collection dimensions")
+    UIParent:SetSize(580, 380)
+    assert(collection.width == 700 and collection.height == 420,
+        "shrinking the viewport clamps the open collection to its minimum")
+    UIParent:SetSize(originalScreenWidth, originalScreenHeight)
+    assert(collection.width == 1100 and collection.height == 700,
+        "restoring the viewport restores the saved collection dimensions")
+    SimpleTweaksDB.emoteCollectionWidth = nil
+    SimpleTweaksDB.emoteCollectionHeight = nil
+end
 ST.CloseEmoteCollection()
 assert(not collection:IsShown(), "settings can close the collection")
 UIParent:SetSize(580, 380)

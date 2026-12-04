@@ -25,8 +25,9 @@ end
 local LIST_ROW = 22
 local LIST_WIDTH = 210
 local LIST_EDGE = 10
+local LIST_BORDER_EDGE = 12
 local LIST_TOP = 18 + LIST_EDGE
-local LIST_EMPTY_HEIGHT = 120
+local LIST_MIN_HEIGHT = math.max(LIST_TOP + LIST_EDGE, LIST_BORDER_EDGE * 2 + 2)
 local LIST_CAPACITY = 20
 local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + LIST_EDGE
 
@@ -632,15 +633,17 @@ local function ShowOutsideClick(frame)
 end
 
 local function SetListTitle(text)
-    if list.SetTitle then
-        ST.UI.SetPanelTitle(list, text, true)
-        return
-    end
     if not list.title then
         list.title = list:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        list.title:SetPoint("TOP", 0, -12)
+        list.title:SetPoint("TOP", list, "TOP", 0, -8)
         list.title:SetJustifyH("CENTER")
-        list.title:SetWidth(LIST_WIDTH - 36)
+        list.title:SetWidth(LIST_WIDTH - 24)
+        if list.title.SetWordWrap then
+            list.title:SetWordWrap(false)
+        end
+        if list.title.SetTextColor then
+            list.title:SetTextColor(1, 0.82, 0.15)
+        end
     end
     list.title:SetText(text)
 end
@@ -710,21 +713,35 @@ local function RefreshList()
     end
     list.shownSlots = shownSlots
     local rows = #shownSlots
-    local height = LIST_TOP + rows * LIST_ROW + LIST_EDGE
-    if rows == 0 then
-        height = LIST_EMPTY_HEIGHT
+    if list.divider then
+        list.divider:SetShown(rows > 0)
     end
+    local height = math.max(LIST_MIN_HEIGHT, LIST_TOP + rows * LIST_ROW + LIST_EDGE)
     list:SetHeight(height)
+    if list.OnBackdropSizeChanged then
+        list:OnBackdropSizeChanged()
+    end
     ShowListHover(ListRowAtCursor())
 end
 
 local function CreateList()
-    local frame = ST.UI.CreatePanel("SimpleTweaksEmoteList", UIParent)
+    local frame = ST.UI.CreateCompactPanel("SimpleTweaksEmoteList", UIParent, 0.94)
     frame:SetSize(LIST_WIDTH, LIST_HEIGHT)
     frame:SetFrameStrata("HIGH")
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     EnableWheelInput(frame)
+    local divider = frame:CreateTexture(nil, "ARTWORK")
+    divider:SetHeight(1)
+    divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -24)
+    divider:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -24)
+    if divider.SetColorTexture then
+        divider:SetColorTexture(0.55, 0.39, 0.2, 0.65)
+    else
+        divider:SetTexture("Interface\\Buttons\\WHITE8X8")
+        divider:SetVertexColor(0.55, 0.39, 0.2, 0.65)
+    end
+    frame.divider = divider
     local function TrackListCursor()
         ShowListHover(ListRowAtCursor())
     end

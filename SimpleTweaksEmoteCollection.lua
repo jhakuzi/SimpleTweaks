@@ -288,6 +288,44 @@ local function CreateDragGrip(parent, offset)
     return grip
 end
 
+local function ClampScrollOffset(scroll)
+    if not scroll then return end
+    local range = math.max(0, scroll:GetVerticalScrollRange() or 0)
+    local offset = scroll:GetVerticalScroll() or 0
+    if offset > range then
+        scroll:SetVerticalScroll(range)
+    elseif offset < 0 then
+        scroll:SetVerticalScroll(0)
+    end
+end
+collectionChrome.clampScroll = ClampScrollOffset
+
+local function FitCollectionWindow(frame)
+    if not frame or UI.IsPanelResizing(frame) then return end
+    local minWidth = collectionChrome.minWidth
+    local minHeight = collectionChrome.minHeight
+    local screenWidth = UIParent:GetWidth()
+    local screenHeight = UIParent:GetHeight()
+    local maxWidth = math.max(minWidth, screenWidth - collectionChrome.screenMargin)
+    local maxHeight = math.max(minHeight, screenHeight - collectionChrome.screenMargin)
+    local defaultWidth = math.max(minWidth, math.min(collectionChrome.maxWidth, maxWidth))
+    local defaultHeight = math.max(minHeight, math.min(collectionChrome.maxHeight, maxHeight))
+    local function Clamp(saved, fallback, minimum, maximum)
+        local requested = tonumber(saved)
+        if not requested or requested ~= requested then requested = fallback end
+        return math.max(minimum, math.min(maximum, requested))
+    end
+    local savedWidth = SimpleTweaksDB and SimpleTweaksDB.emoteCollectionWidth
+    local savedHeight = SimpleTweaksDB and SimpleTweaksDB.emoteCollectionHeight
+    local width = Clamp(savedWidth, defaultWidth, minWidth, maxWidth)
+    local height = Clamp(savedHeight, defaultHeight, minHeight, maxHeight)
+    UI.SetPanelResizeBounds(frame, minWidth, minHeight, maxWidth, maxHeight)
+    if frame:GetWidth() ~= width or frame:GetHeight() ~= height then
+        frame:SetSize(width, height)
+    end
+end
+collectionChrome.fitWindow = FitCollectionWindow
+
 local function AlignSearchBox(contentWidth)
     if not searchBox or not panel or not panel.collectionInset then return end
     local pad = collectionChrome.panePad
@@ -341,13 +379,15 @@ local function ResizeCollection(width, height)
     if listScroll then
         local listTop = (listStatus and listStatus:IsShown()) and collectionChrome.listStatusTop or collectionChrome.listIdleTop
         local listScrollWidth = math.max(1, listWidth - pad * 2 - barOffset)
+        local listScrollHeight = math.max(1, bodyHeight - listTop - collectionChrome.listBottom)
         listScroll:ClearAllPoints()
         listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", pad, -listTop)
-        listScroll:SetSize(listScrollWidth, math.max(1, bodyHeight - listTop - collectionChrome.listBottom))
+        listScroll:SetSize(listScrollWidth, listScrollHeight)
         listContent:SetWidth(listScrollWidth)
-        listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
+        listContent:SetHeight(math.max(ST.EmoteWheelSlotCount(selectedList) * 24, listScrollHeight))
         for _, row in ipairs(listRows) do row:SetWidth(listContent:GetWidth()) end
         listScroll:UpdateScrollChildRect()
+        ClampScrollOffset(listScroll)
         if listBar then listBar.Update() end
     end
     if clearUi.confirm and clearUi.button then
@@ -358,6 +398,8 @@ local function ResizeCollection(width, height)
     end
     panel.sidebarScroll:UpdateScrollChildRect()
     collectionScroll:UpdateScrollChildRect()
+    ClampScrollOffset(panel.sidebarScroll)
+    ClampScrollOffset(collectionScroll)
     if sidebarBar then sidebarBar.Update() end
     if collectionBar then collectionBar.Update() end
     RefreshDragGrips()
@@ -822,7 +864,7 @@ local function RefreshCollection()
     local width = collectionContent:GetWidth()
     local compactTileWidth = math.min(TILE_WIDTH,
         math.max(68, math.floor((width - 2 * TILE_GAP) / 3)))
-    local columns = math.max(1, math.min(5,
+    local columns = math.max(1, math.min(10,
         math.floor((width + TILE_GAP) / (compactTileWidth + TILE_GAP))))
     local tileWidth = math.max(1, math.floor((width - (columns - 1) * TILE_GAP) / columns))
     local gridWidth = math.min(width, columns * tileWidth + (columns - 1) * TILE_GAP)
@@ -917,11 +959,14 @@ local function RefreshCollection()
     collectionContent:SetHeight(math.max(y, collectionScroll:GetHeight()))
     collectionScroll:UpdateScrollChildRect()
     panel.sidebarScroll:UpdateScrollChildRect()
+    ClampScrollOffset(collectionScroll)
+    ClampScrollOffset(panel.sidebarScroll)
     if sidebarBar then sidebarBar.Update() end
     if collectionBar then collectionBar.Update() end
     if visibleCount == 0 then emptyLabel:Show() else emptyLabel:Hide() end
     if visibleCount == 0 then
         emptyLabel:ClearAllPoints()
+        emptyLabel:SetWidth(math.max(1, width - 16))
         emptyLabel:SetPoint("TOP", collectionContent, "TOP", 0, -24)
     end
     if pinnedCategory and categoryButtons[pinnedCategory] and not categoryButtons[pinnedCategory]:IsShown() then
@@ -935,8 +980,21 @@ end
 local function CreateCollection()
     panel = UI.CreatePanel("SimpleTweaksEmoteCollection", UIParent, 0.94)
     panel:EnableMouse(true)
+    panel:SetMovable(true)
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
     panel:SetClampedToScreen(true)
+    panel:SetPoint("CENTER", UIParent, "CENTER")
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", function(self)
+        if not UI.IsPanelResizing(self) then
+            CloseContextMenu()
+            HideClearConfirm()
+            self:StartMoving()
+        end
+    end)
+    panel:SetScript("OnDragStop", function(self)
+        if not UI.IsPanelResizing(self) then self:StopMovingOrSizing() end
+    end)
     panel.minWidth = collectionChrome.minWidth
     panel.minHeight = collectionChrome.minHeight
     panel:Hide()
@@ -1168,8 +1226,9 @@ local function CreateCollection()
                 GameTooltip:Hide()
             end
         end
-        listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
+        listContent:SetHeight(math.max(ST.EmoteWheelSlotCount(selectedList) * 24, listScroll:GetHeight()))
         listScroll:UpdateScrollChildRect()
+        collectionChrome.clampScroll(listScroll)
         if listBar then listBar.Update() end
     end
     NotifyListChanged = function()
@@ -1471,11 +1530,29 @@ local function CreateCollection()
         end
     end
     emptyLabel = collectionContent:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+    emptyLabel:SetJustifyH("CENTER")
+    if emptyLabel.SetWordWrap then emptyLabel:SetWordWrap(true) end
     emptyLabel:SetText(L("emoteCollection.empty"))
     emptyLabel:Hide()
 
+    local resizeGrip = UI.AddPanelResizeHandle(panel, function(width, height)
+        if SimpleTweaksDB then
+            SimpleTweaksDB.emoteCollectionWidth = width
+            SimpleTweaksDB.emoteCollectionHeight = height
+        end
+        collectionChrome.fitWindow(panel)
+    end)
+    if resizeGrip and listInset then
+        resizeGrip:SetFrameLevel(math.max(resizeGrip:GetFrameLevel(), listInset:GetFrameLevel() + 5))
+    end
+    panel.resizeGrip = resizeGrip
+
     panel:SetScript("OnSizeChanged", function(_, width, height)
         if width > 0 and height > 0 then
+            if UI.IsPanelResizing(panel) then
+                CloseContextMenu()
+                HideClearConfirm()
+            end
             ResizeCollection(width, height)
             RefreshCollection()
         end
@@ -1483,22 +1560,21 @@ local function CreateCollection()
     panel:SetScript("OnShow", function()
         pinnedCategory = "all"
         HideClearConfirm()
-        local screenWidth = UIParent:GetWidth()
-        local screenHeight = UIParent:GetHeight()
-        local width = math.max(collectionChrome.minWidth, math.min(collectionChrome.maxWidth, screenWidth - collectionChrome.screenMargin))
-        local height = math.max(collectionChrome.minHeight, math.min(collectionChrome.maxHeight, screenHeight - collectionChrome.screenMargin))
-        panel:ClearAllPoints()
-        panel:SetPoint("CENTER", UIParent, "CENTER")
-        panel:SetSize(width, height)
+        collectionChrome.fitWindow(panel)
         dragUi.refreshGrips()
         if searchBox:GetText() ~= "" then searchBox:SetText("") end
         collectionScroll:SetVerticalScroll(0)
         panel.sidebarScroll:SetVerticalScroll(0)
     end)
+    UIParent:HookScript("OnSizeChanged", function()
+        if panel:IsShown() and not UI.IsPanelResizing(panel) then
+            collectionChrome.fitWindow(panel)
+        end
+    end)
     panel:RegisterEvent("UI_SCALE_CHANGED")
     panel:RegisterEvent("DISPLAY_SIZE_CHANGED")
     panel:SetScript("OnEvent", dragUi.refreshGrips)
-    panel:SetScript("OnHide", function()
+    panel:HookScript("OnHide", function()
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
         HideClearConfirm()
         CloseContextMenu()

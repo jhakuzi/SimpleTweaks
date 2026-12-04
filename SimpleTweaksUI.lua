@@ -131,6 +131,22 @@ function UI.CreatePanel(name, parent, alpha)
     return panel, true
 end
 
+function UI.CreateCompactPanel(name, parent, alpha)
+    local panel = CreateFrame("Frame", name, parent, "BackdropTemplate")
+    if panel.SetBackdrop then
+        panel:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = false,
+            edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        panel:SetBackdropColor(0.06, 0.045, 0.03, alpha or 0.94)
+        panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+    end
+    return panel
+end
+
 function UI.SetPanelTitle(panel, title, nativeTitle)
     if nativeTitle and panel.SetTitle then
         panel:SetTitle(title)
@@ -265,6 +281,7 @@ function UI.AddPanelResizeHandle(panel, onStop)
         if button == "LeftButton" then StopSizing() end
     end)
     panel:HookScript("OnHide", StopSizing)
+    return grip
 end
 
 function UI.SetPanelResizeBounds(panel, minWidth, minHeight, maxWidth, maxHeight)
