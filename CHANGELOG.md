@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 - 2026-12-04
+
+### Emote-Sammlung
+
+- Emotes suchen, nach Kategorie filtern und per Drag-and-drop zuweisen.
+- Das Sammlungsfenster lässt sich verschieben und in der Größe ändern. Die alte Slot-Auswahl im Hauptfenster entfällt.
+- Listen unterstützen bis zu 20 Einträge. Per Rechtsklick lässt sich ein einzelnes Emote entfernen, ohne die restliche Liste zu leeren.
+- Weniger Layoutarbeit beim Ziehen, Scrollen und Ändern der Fenstergröße.
+
 ## 1.4.2 - 2026-12-04
 
 ### Features
