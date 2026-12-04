@@ -14,6 +14,7 @@ for _, method in ipairs({
 end
 function Widget:SetTextColor(...) self.textColor = { ... } end
 function Widget:SetColorTexture(...) self.color = { ... } end
+function Widget:SetTexture(path) self.texture = path end
 
 local function NewWidget(owner, template)
     return setmetatable({
@@ -446,6 +447,18 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(collectionScroll and greetingsButton, "the collection has a grouped scroll view and category navigation")
+local allCategory
+for _, frame in ipairs(frames) do
+    if frame.categoryId == "all" and frame.owner and frame.owner.owner == collection.sidebarScroll then
+        allCategory = frame
+    end
+end
+assert(allCategory and allCategory:IsShown() and allCategory:GetText():match("^Alle")
+    and allCategory.quietStyle and allCategory.template == nil and allCategory.categoryActive
+    and allCategory.activeBar:IsShown(),
+    "Alle sits at the top of the quiet category list and starts selected")
+assert(greetingsButton.quietStyle and greetingsButton.template == nil and not greetingsButton.categoryActive,
+    "category navigation uses the same quiet rows as the emote entries")
 for _, scrollBar in ipairs({ collection.sidebarBar, collection.collectionBar, collection.listBar }) do
     assert(scrollBar and scrollBar.track:GetWidth() == 5 and scrollBar.grip:GetWidth() == 12,
         "each collection pane uses the shared bronze track and wide drag target")
@@ -458,6 +471,8 @@ greetingsButton:Click()
 assert(collectionScroll.offset > 0,
     "category navigation jumps to its section " .. tostring(collectionScroll.offset) .. "/"
         .. tostring(collectionScroll.scrollRange) .. " target " .. tostring(greetingsButton.categoryTop))
+assert(greetingsButton.categoryActive and greetingsButton.activeBar:IsShown() and not allCategory.categoryActive,
+    "the active category is marked quietly")
 collectionScroll:SetVerticalScroll(0)
 collectionScroll:Fire("OnMouseWheel", -1)
 assert(collectionScroll.offset == 29,
@@ -483,12 +498,19 @@ for _, frame in ipairs(frames) do
         helloPlayButton = frame
     end
 end
-assert(helloPlayButton and helloPlayButton:GetText() == "▶", "each tile has a dedicated play button")
+assert(helloPlayButton and helloPlayButton:GetText() == "", "each tile has a dedicated play button")
 assert(helloPlayButton.quietStyle and helloPlayButton.template == nil
     and helloPlayButton.owner == helloButton and helloPlayButton.points.RIGHT
     and helloPlayButton.quietBackground.color[4] == 0
-    and helloPlayButton.label.textColor[1] > helloPlayButton.label.textColor[3],
-    "the play glyph is an independent transparent native text control")
+    and helloPlayButton.playIcon.texture:find("play_triangle.tga", 1, true)
+    and helloPlayButton.playIcon.vertexColor[4] < 1,
+    "the play control uses a quiet triangle texture")
+local playFile = assert(io.open("Media/play_triangle.tga", "rb"))
+playFile:close()
+helloPlayButton:Fire("OnEnter")
+assert(helloPlayButton.playIcon.vertexColor[4] == 1, "hover brightens the play triangle")
+helloPlayButton:Fire("OnLeave")
+assert(helloPlayButton.playIcon.vertexColor[4] < 1, "the play triangle rests quietly again")
 helloPlayButton:Click("LeftButton")
 assert(playedCollectionEmote == "HELLO", "the dedicated play control performs the emote")
 search:SetText("   /APOLOGIZE   ")
@@ -526,6 +548,51 @@ local function FindContextFrame(field, value)
         if frame[field] == value and frame:IsShown() then return frame end
     end
 end
+
+local function ListRowFor(id)
+    for _, frame in ipairs(frames) do
+        if frame.listSlot and frame.owner == collection.listContent and frame.listEmote
+            and frame.listEmote.id == id then
+            return frame
+        end
+    end
+end
+helloButton:Click("RightButton")
+local renameButton = FindContextFrame("contextAction", "rename")
+assert(renameButton and renameButton:GetText() == ST.GetUIString("emoteCollection.rename"),
+    "the context menu can rename a list entry")
+renameButton:Click()
+assert(collection.renameBox:IsShown() and collection.renameBox:GetText() == "Hallo"
+    and collection.renameCommand:GetText():find("/hello", 1, true),
+    "rename edits the list label and keeps the slash command visible")
+collection.renameBox:SetText("  Hallöchen  ")
+collection.renameSave:Click()
+local renamedRow = assert(ListRowFor("HELLO"))
+assert(not collection.contextMenu:IsShown()
+    and renamedRow:GetText():find("Hallöchen", 1, true)
+    and ST.EmoteWheelTokens(1)[renamedRow.listSlot] == "HELLO"
+    and helloButton:GetText() == "Hallo"
+    and ST.EmoteListLabel(2, "HELLO") == "Hallo",
+    "rename changes only the selected list entry and leaves the command and catalog name")
+renamedRow:Click("RightButton")
+assert(collection.contextMenu:IsShown(), "right-clicking a list row opens the same menu")
+FindContextFrame("contextAction", "rename"):Click()
+collection.renameBox:SetText("")
+collection.renameSave:Click()
+assert(not renamedRow:GetText():find("Hallöchen", 1, true)
+    and renamedRow:GetText():find("Hallo", 1, true)
+    and ST.EmoteListLabel(1, "HELLO") == "Hallo",
+    "an empty name restores the original list label")
+search:SetText("AMAZE")
+local amazeForRename = assert(FindCollectionEmote("AMAZE", "tile"))
+amazeForRename:Click("RightButton")
+FindContextFrame("contextAction", "rename"):Click()
+assert(not collection.renameBox:IsShown()
+    and collection.contextMessage:GetText()
+        == ST.GetUIString("emoteCollection.renameMissing"):format(ST.EmoteWheelName(1)),
+    "rename refuses an emote that is not in the selected list")
+collection.contextOutside:Click("LeftButton")
+search:SetText("hello")
 
 local tokensBeforeDuplicate = ST.EmoteWheelTokens(1)
 playedCollectionEmote = nil
@@ -691,7 +758,7 @@ do
             if frame.listSlot == slot and frame.owner == collection.listContent then return frame end
         end
     end
-    local function DropCatalog(id, slot, scrollOffset)
+    local function DropCatalog(id, slot, scrollOffset, expectHighlight)
         search:SetText(id)
         collection.listScroll:SetVerticalScroll(scrollOffset or 0)
         local row = assert(CollectionRow(slot))
@@ -705,8 +772,25 @@ do
         local tile = assert(FindCollectionEmote(id, "tile"))
         tile:Fire("OnDragStart")
         collection:Fire("OnUpdate")
-        assert(row.dropHighlight:IsShown(), "catalog drag highlights the indexed destination")
+        local previewPoint = collection.dragPreview.points.LEFT
+        assert(collection.dragPreview:IsShown()
+            and collection.dragPreviewText:GetText() == tile.emote.label
+            and previewPoint and previewPoint[2] == UIParent and previewPoint[3] == "BOTTOMLEFT"
+            and previewPoint[4] == cursorX + 14 and previewPoint[5] == cursorY,
+            "dragging shows the emote entry beside the cursor")
+        if expectHighlight == false then
+            assert(not row.dropHighlight:IsShown() and not row.dropValid:IsShown(),
+                "invalid catalog drops do not mark a destination")
+        else
+            assert(row.dropHighlight:IsShown() and row.dropValid:IsShown(),
+                "catalog drag highlights the indexed destination")
+            local other = CollectionRow(slot == 1 and 2 or 1)
+            assert(other.dropValid:IsShown() and not other.dropHighlight:IsShown(),
+                "other valid rows stay marked while the cursor row is stronger")
+        end
         tile:Fire("OnDragStop")
+        assert(not collection.dragPreview:IsShown() and not row.dropHighlight:IsShown(),
+            "ending the drag clears the preview and the destination mark")
         return row
     end
     DropCatalog("APOLOGY", 20, 280)
@@ -728,13 +812,18 @@ do
     cursorX, cursorY = 320, 98
     source:Fire("OnDragStart")
     collection:Fire("OnUpdate")
-    assert(target.dropHighlight:IsShown())
+    assert(target.dropHighlight:IsShown() and target.dropValid:IsShown()
+        and not source.dropValid:IsShown()
+        and collection.dragPreview:IsShown()
+        and collection.dragPreviewText:GetText() == source:GetText(),
+        "reordering previews the list entry and marks the other rows")
     source:Fire("OnDragStop")
+    assert(not collection.dragPreview:IsShown() and not target.dropHighlight:IsShown())
     tokens = ST.EmoteWheelTokens(3)
     assert(tokens[1] == "AGREE" and tokens[2] == "BYE" and tokens[3] == "CHEER"
         and tokens[4] == "HELLO", "right-column drag reorders the current list")
 
-    DropCatalog("AGREE", 5, 0)
+    DropCatalog("AGREE", 5, 0, false)
     local duplicateLabel = ST.GetUIString("emote.AGREE")
     assert(collection.listStatus:GetText()
         == ST.GetUIString("emoteCollection.dropDuplicate"):format(duplicateLabel),
@@ -742,7 +831,7 @@ do
 
     for slot = 1, 20 do ST.SetEmoteWheelSlot(3, slot, "AGREE") end
     ST.OpenEmoteCollection(function() collectionChanges = collectionChanges + 1 end, 3)
-    DropCatalog("AMAZE", 10, 100)
+    DropCatalog("AMAZE", 10, 100, false)
     assert(ST.GetUIString("emoteCollection.dropFull") == collection.listStatus:GetText(),
         "a full list rejects catalog drops without replacing an item")
 
@@ -754,6 +843,33 @@ do
     filteredTile:Fire("OnDragStop")
     assert(collection.scripts.OnUpdate == nil,
         "filtering cancels collection drags and clears transient tracking")
+
+    local keptFirst = ST.EmoteWheelTokens(1)[1]
+    local keptSecond = ST.EmoteWheelTokens(2)[1]
+    assert(collection.GetSelectedWheel() == 3)
+    assert(collection.clearListButton and collection.clearListButton.quietStyle
+        and collection.clearListButton.template == nil
+        and collection.clearListButton:GetText() == ST.GetUIString("emoteCollection.clearList"))
+    collection.clearListButton:Click()
+    assert(collection.clearConfirm:IsShown()
+        and collection.clearConfirmYes.quietStyle and collection.clearConfirmYes.template == nil
+        and collection.clearConfirmNo.quietStyle
+        and collection.clearConfirmYes.quietBackground.color[1] < 0.5,
+        "clearing a list asks first with the quiet controls")
+    collection.listDropdown.choices[1].select(1)
+    assert(not collection.clearConfirm:IsShown() and ST.EmoteWheelTokens(3)[1] == "AGREE",
+        "switching lists dismisses the confirmation without clearing")
+    collection.listDropdown.choices[3].select(3)
+    collection.clearListButton:Click()
+    collection.clearConfirmNo:Click()
+    assert(not collection.clearConfirm:IsShown() and ST.EmoteWheelTokens(3)[1] == "AGREE",
+        "cancel leaves the selected list intact")
+    collection.clearListButton:Click()
+    collection.clearConfirmYes:Click()
+    assert(ST.EmoteWheelTokens(3)[1] == nil and ST.EmoteWheelTokens(3)[20] == nil
+        and ST.EmoteWheelTokens(1)[1] == keptFirst and ST.EmoteWheelTokens(2)[1] == keptSecond
+        and not collection.clearConfirm:IsShown(),
+        "confirming clears only the selected list")
 end
 
 SimpleTweaksDB.emoteWheelLayout = next(originalWheelLayout) and originalWheelLayout or nil

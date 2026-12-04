@@ -334,14 +334,109 @@ local function ValidEmoteWheel(wheelIndex, slot)
     return wheelIndex, slot
 end
 
+-- Anzeigename nur für den Listeneintrag. Der Emote-Token bleibt der Befehl.
+local function ClearStoredListLabel(wheelIndex, token)
+    local emote = ST.EmoteByToken(token)
+    local labels = SimpleTweaksDB and SimpleTweaksDB.emoteListLabels
+    local byWheel = emote and type(labels) == "table" and labels[wheelIndex]
+    if type(byWheel) == "table" then
+        byWheel[emote.id] = nil
+    end
+end
+
+local function LimitListLabel(value, maxChars)
+    local count, index = 0, 1
+    while index <= #value and count < maxChars do
+        local byte = value:byte(index)
+        local size = 1
+        if byte >= 240 then
+            size = 4
+        elseif byte >= 224 then
+            size = 3
+        elseif byte >= 192 then
+            size = 2
+        end
+        if index + size - 1 > #value then
+            break
+        end
+        index = index + size
+        count = count + 1
+    end
+    return value:sub(1, index - 1)
+end
+
+function ST.EmoteListLabel(wheelIndex, token)
+    local emote = type(token) == "table" and token or ST.EmoteByToken(token)
+    if type(emote) ~= "table" then
+        return ""
+    end
+    wheelIndex = tonumber(wheelIndex)
+    local labels = SimpleTweaksDB and SimpleTweaksDB.emoteListLabels
+    local byWheel = wheelIndex and type(labels) == "table" and labels[wheelIndex]
+    local custom = type(byWheel) == "table" and byWheel[emote.id]
+    if type(custom) == "string" then
+        custom = custom:match("^%s*(.-)%s*$")
+        if custom and custom ~= "" then
+            return custom
+        end
+    end
+    return ST.EmoteLabel(emote)
+end
+
+function ST.SetEmoteListLabel(wheelIndex, token, name)
+    wheelIndex = EmoteWheelIndex(wheelIndex)
+    local emote = ST.EmoteByToken(token)
+    if not wheelIndex or not emote or not SimpleTweaksDB then
+        return
+    end
+    local labels = SimpleTweaksDB.emoteListLabels
+    if type(labels) ~= "table" then
+        labels = {}
+        SimpleTweaksDB.emoteListLabels = labels
+    end
+    local byWheel = labels[wheelIndex]
+    if type(byWheel) ~= "table" then
+        byWheel = {}
+        labels[wheelIndex] = byWheel
+    end
+    name = type(name) == "string" and (name:match("^%s*(.-)%s*$") or "") or ""
+    name = LimitListLabel(name, 32)
+    if name == "" or name == ST.EmoteLabel(emote) then
+        byWheel[emote.id] = nil
+    else
+        byWheel[emote.id] = name
+    end
+    if ST.RefreshEmoteWheel then
+        ST.RefreshEmoteWheel()
+    end
+end
+
 function ST.SetEmoteWheelSlot(wheelIndex, slot, token)
     wheelIndex, slot = ValidEmoteWheel(wheelIndex, slot)
     if not wheelIndex or not ST.EmoteByToken(token) then
         return
     end
     local tokens = StoredEmoteWheelTokens(wheelIndex)
+    local previous = tokens[slot]
     tokens[slot] = token
     StoreEmoteWheelTokens(wheelIndex, tokens)
+    if type(previous) == "string" and previous ~= token then
+        local oldEmote = ST.EmoteByToken(previous)
+        local newEmote = ST.EmoteByToken(token)
+        if oldEmote and (not newEmote or oldEmote.id ~= newEmote.id) then
+            local stillThere = false
+            for index = 1, ST.EmoteWheelSlotCount(wheelIndex) do
+                local existing = ST.EmoteByToken(tokens[index])
+                if existing and existing.id == oldEmote.id then
+                    stillThere = true
+                    break
+                end
+            end
+            if not stillThere then
+                ClearStoredListLabel(wheelIndex, oldEmote.id)
+            end
+        end
+    end
 end
 
 function ST.ClearEmoteWheelSlot(wheelIndex, slot)
@@ -350,8 +445,20 @@ function ST.ClearEmoteWheelSlot(wheelIndex, slot)
         return
     end
     local tokens = StoredEmoteWheelTokens(wheelIndex)
+    local previous = tokens[slot]
     tokens[slot] = false
     StoreEmoteWheelTokens(wheelIndex, tokens)
+    local oldEmote = type(previous) == "string" and ST.EmoteByToken(previous) or nil
+    if not oldEmote then
+        return
+    end
+    for index = 1, ST.EmoteWheelSlotCount(wheelIndex) do
+        local existing = ST.EmoteByToken(tokens[index])
+        if existing and existing.id == oldEmote.id then
+            return
+        end
+    end
+    ClearStoredListLabel(wheelIndex, oldEmote.id)
 end
 
 function ST.SwapEmoteWheelSlots(wheelIndex, firstSlot, secondSlot)
@@ -502,12 +609,18 @@ function ST.SetEmoteWheelName(wheelIndex, name)
 end
 
 function ST.ResetEmoteWheelLayout(wheelIndex)
-    wheelIndex = tonumber(wheelIndex)
-    local layout = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout
-    if type(layout) ~= "table" or not EmoteWheelIndex(wheelIndex) then
+    wheelIndex = EmoteWheelIndex(wheelIndex)
+    if not wheelIndex or not SimpleTweaksDB then
         return
     end
-    layout[wheelIndex] = nil
+    local layout = SimpleTweaksDB.emoteWheelLayout
+    if type(layout) == "table" then
+        layout[wheelIndex] = nil
+    end
+    local labels = SimpleTweaksDB.emoteListLabels
+    if type(labels) == "table" then
+        labels[wheelIndex] = nil
+    end
     if ST.RefreshEmoteWheel then
         ST.RefreshEmoteWheel()
     end

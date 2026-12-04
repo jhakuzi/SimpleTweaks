@@ -214,7 +214,7 @@ local function ShowSliceTooltip(button)
         return
     end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-    GameTooltip:SetText(ST.EmoteLabel(emote))
+    GameTooltip:SetText(ST.EmoteListLabel(ActiveWheel(), emote))
     if ShowCommand() then
         GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
     end
@@ -705,7 +705,7 @@ local function RefreshList()
                 row.icon:Hide()
             end
             PlaceListLabel(row, showIcons)
-            row.label:SetText(ST.EmoteLabel(emote))
+            row.label:SetText(ST.EmoteListLabel(wheelIndex, emote))
         end
     end
     list.shownSlots = shownSlots
@@ -784,7 +784,7 @@ local function CreateList()
                 return
             end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(ST.EmoteLabel(emote))
+            GameTooltip:SetText(ST.EmoteListLabel(ActiveWheel(), emote))
             if ShowCommand() then
                 GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
             end

@@ -562,6 +562,20 @@ assert(ST.EmoteByToken("YAWN").icon:find("sleepy.tga", 1, true), "the built-in y
 ST.SetUILocale("enUS")
 assert(ST.GetUIString("emote.ABSENT") == "Absent")
 ST.SetUILocale("deDE")
+ST.SetEmoteWheelSlot(1, 1, "WAVE")
+ST.SetEmoteListLabel(1, "WAVE", " Nur Anzeige ")
+assert(ST.EmoteListLabel(1, "WAVE") == "Nur Anzeige" and ST.EmoteWheelTokens(1)[1] == "WAVE"
+    and ST.EmoteLabel(ST.EmoteByToken("WAVE")) == "Winken",
+    "a list label replaces only the displayed name")
+ST.SetEmoteListLabel(2, "WAVE", "Andere Liste")
+assert(ST.EmoteListLabel(2, "WAVE") == "Andere Liste" and ST.EmoteListLabel(1, "WAVE") == "Nur Anzeige",
+    "each list keeps its own display name")
+ST.ClearEmoteWheelSlot(1, 1)
+assert(ST.EmoteListLabel(1, "WAVE") == "Winken", "removing the entry drops its list label")
+ST.ResetEmoteWheelLayout(1)
+assert(ST.EmoteListLabel(2, "WAVE") == "Andere Liste", "resetting one list leaves the other label")
+ST.ResetEmoteWheelLayout(2)
+assert(ST.EmoteListLabel(2, "WAVE") == "Winken")
 ST.ResetEmoteWheelLayout(1)
 ST.ClearEmoteWheelSlot(1, 1)
 assert(ST.EmoteWheelTokens(1)[1] == nil and ST.EmoteWheelTokens(1)[2] == "BOW")

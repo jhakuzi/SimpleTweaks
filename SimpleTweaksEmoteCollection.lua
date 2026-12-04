@@ -107,6 +107,23 @@ local selectedList = 1
 local listStatus
 local dragState
 local dropTargetRow
+local pinnedCategory = "all"
+local clearButton
+local clearConfirm
+local confirmMessage
+local confirmYes
+local confirmNo
+local confirmWheel
+local dragPreview
+local dragPreviewLabel
+local renameMenuButton
+local renameBox
+local renamePrompt
+local renameCommand
+local renameSave
+local ApplyCategoryHighlight
+local CategoryFromScroll
+local HideClearConfirm = function() end
 local categoryButtons = {}
 local sectionHeaders = {}
 local emoteButtons = {}
@@ -136,6 +153,17 @@ local RefreshListColumn = function() end
 local NotifyListChanged
 local TILE_WIDTH, TILE_HEIGHT, TILE_GAP = 122, 25, 4
 local SECTION_GAP = 12
+local LIST_FOOTER = 30
+local PLAY_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\play_triangle.tga"
+local PLAY_REST = { 0.78, 0.64, 0.40, 0.72 }
+local PLAY_HOVER = { 1, 0.86, 0.48, 1 }
+
+local function TintPlay(play, hovering)
+    local icon = play and play.playIcon
+    if not icon then return end
+    local tint = hovering and PLAY_HOVER or PLAY_REST
+    icon:SetVertexColor(tint[1], tint[2], tint[3], tint[4])
+end
 
 local function Match(emote, query)
     if query == "" then return true end
@@ -230,7 +258,7 @@ local function ResizeCollection(width, height)
     if listScroll then
         listScroll:ClearAllPoints()
         listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", 8, -58)
-        listScroll:SetSize(math.max(1, listWidth - 22), math.max(1, bodyHeight - 66))
+        listScroll:SetSize(math.max(1, listWidth - 22), math.max(1, bodyHeight - 58 - LIST_FOOTER - 8))
         listContent:SetWidth(math.max(1, listWidth - 30))
         listContent:SetHeight(ST.EmoteWheelSlotCount(selectedList) * 24)
         for _, row in ipairs(listRows) do row:SetWidth(listContent:GetWidth()) end
@@ -286,6 +314,11 @@ local function HideContextChoices()
     listMenuButton:Hide()
     favoritesMenuButton:Hide()
     backMenuButton:Hide()
+    if renameMenuButton then renameMenuButton:Hide() end
+    if renameBox then renameBox:Hide() end
+    if renamePrompt then renamePrompt:Hide() end
+    if renameCommand then renameCommand:Hide() end
+    if renameSave then renameSave:Hide() end
     for _, button in ipairs(wheelMenuButtons) do button:Hide() end
     for _, button in ipairs(replacementButtons) do button:Hide() end
 end
@@ -315,7 +348,13 @@ local function ShowRootMenu()
     favoritesMenuButton:ClearAllPoints()
     favoritesMenuButton:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -80)
     favoritesMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -80)
-    PositionContextMenu(128, 310)
+    if renameMenuButton then
+        renameMenuButton:Show()
+        renameMenuButton:ClearAllPoints()
+        renameMenuButton:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -112)
+        renameMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -112)
+    end
+    PositionContextMenu(168, 310)
 end
 
 local function ShowListMenu()
@@ -363,7 +402,9 @@ local function ShowReplacementMenu(wheelIndex)
         button.slot = slot
         button:SetHeight(slotHeight)
         button:SetWidth(buttonWidth)
-        button:SetText(slot .. ". " .. EmoteDisplayLabel(tokens[slot]))
+        local occupied = tokens[slot]
+        local slotLabel = occupied and ST.EmoteListLabel(wheelIndex, occupied) or L("emoteCollection.emptySlot")
+        button:SetText(slot .. ". " .. slotLabel)
         button:ClearAllPoints()
         local column = (slot - 1) % 2
         local row = math.floor((slot - 1) / 2)
@@ -381,6 +422,45 @@ local function FinishAdding(wheelIndex, slot)
     if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
     if NotifyListChanged then NotifyListChanged() end
     CloseContextMenu()
+end
+
+local function SaveListRename()
+    if not selectedEmote or not renameBox then return end
+    if not IsAlreadyInWheel(selectedList, selectedEmote.id) then return end
+    ST.SetEmoteListLabel(selectedList, selectedEmote.id, renameBox:GetText())
+    if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+    if NotifyListChanged then NotifyListChanged() end
+    CloseContextMenu()
+end
+
+local function ShowRenameMenu()
+    HideContextChoices()
+    menuState = "rename"
+    backMenuButton:Show()
+    backMenuButton:ClearAllPoints()
+    backMenuButton:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -8)
+    local wheelName = ST.EmoteWheelName(selectedList)
+    if not selectedEmote or not IsAlreadyInWheel(selectedList, selectedEmote.id) then
+        menuMessage:SetText(L("emoteCollection.renameMissing"):format(wheelName))
+        menuMessage:ClearAllPoints()
+        menuMessage:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -42)
+        menuMessage:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -42)
+        menuMessage:Show()
+        PositionContextMenu(100, 310)
+        return
+    end
+    menuMessage:Hide()
+    renamePrompt:Show()
+    renamePrompt:SetText(L("emoteCollection.renamePrompt"):format(wheelName))
+    renameBox:Show()
+    renameBox:SetText(ST.EmoteListLabel(selectedList, selectedEmote.id))
+    renameBox:HighlightText()
+    renameBox:SetFocus()
+    local token = selectedEmote.token or selectedEmote.id
+    renameCommand:Show()
+    renameCommand:SetText(L("emoteCollection.renameCommand"):format("/" .. string.lower(token)))
+    renameSave:Show()
+    PositionContextMenu(164, 310)
 end
 
 local function AddToWheel(wheelIndex)
@@ -429,6 +509,45 @@ local function CreateContextMenu()
         menuOrigin = "root"
         AddToWheel(4)
     end)
+    renameMenuButton = UI.CreateButton(contextMenu, L("emoteCollection.rename"), 290, 25)
+    renameMenuButton.contextAction = "rename"
+    renameMenuButton:SetScript("OnClick", ShowRenameMenu)
+    renamePrompt = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    renamePrompt:SetJustifyH("LEFT")
+    renamePrompt:SetWordWrap(false)
+    renamePrompt:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -40)
+    renamePrompt:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -40)
+    renamePrompt:Hide()
+    renameBox = CreateFrame("EditBox", nil, contextMenu, "InputBoxTemplate")
+    renameBox:SetAutoFocus(false)
+    renameBox:SetMaxLetters(32)
+    renameBox:SetHeight(22)
+    renameBox:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 16, -62)
+    renameBox:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -12, -62)
+    renameBox:Hide()
+    renameBox:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        SaveListRename()
+    end)
+    renameBox:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        ShowRootMenu()
+    end)
+    renameCommand = contextMenu:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    renameCommand:SetJustifyH("LEFT")
+    renameCommand:SetTextColor(0.9, 0.79, 0.61)
+    renameCommand:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 10, -90)
+    renameCommand:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -10, -90)
+    renameCommand:Hide()
+    renameSave = UI.CreateButton(contextMenu, L("emoteCollection.renameSave"), 290, 24)
+    renameSave.contextAction = "renameSave"
+    renameSave:SetPoint("TOPLEFT", contextMenu, "TOPLEFT", 8, -112)
+    renameSave:SetPoint("TOPRIGHT", contextMenu, "TOPRIGHT", -8, -112)
+    renameSave:SetScript("OnClick", SaveListRename)
+    renameSave:Hide()
+    panel.renameBox = renameBox
+    panel.renameCommand = renameCommand
+    panel.renameSave = renameSave
     backMenuButton = UI.CreateButton(contextMenu, L("emoteCollection.back"), 56, 22)
     backMenuButton.contextAction = "back"
 
@@ -462,6 +581,7 @@ local function CreateContextMenu()
     end
     contextMenu:SetScript("OnHide", function()
         contextOutside:Hide()
+        if renameBox then renameBox:ClearFocus() end
         if activeTooltip then
             activeTooltip = nil
             GameTooltip:Hide()
@@ -489,6 +609,7 @@ end
 OpenContextMenu = function(emote)
     if not contextMenu then CreateContextMenu() end
     searchBox:ClearFocus()
+    HideClearConfirm()
     CloseContextMenu()
     if activeTooltip then
         activeTooltip = nil
@@ -499,7 +620,7 @@ OpenContextMenu = function(emote)
     local scale = UIParent:GetEffectiveScale()
     menuAnchorX = cursorX / scale + 12
     menuAnchorY = cursorY / scale - 12
-    menuTitle:SetText(emote.label)
+    menuTitle:SetText(emote.label or ST.EmoteLabel(emote))
     menuOrigin = "root"
     ShowRootMenu()
 end
@@ -564,6 +685,21 @@ local function RefreshCollection()
         end
     end
     local sideY = 0
+    local allButton = categoryButtons.all
+    if allButton then
+        if visibleCount > 0 then
+            allButton:Show()
+            allButton:SetText(L("emoteCollection.nav.all") .. "  " .. visibleCount)
+            allButton.categoryTop = 0
+            allButton:ClearAllPoints()
+            allButton:SetPoint("TOPLEFT", sidebarContent, "TOPLEFT", 0, -sideY)
+            allButton:SetPoint("TOPRIGHT", sidebarContent, "TOPRIGHT", 0, -sideY)
+            sidebarBar.BindWheel(allButton)
+            sideY = sideY + 27
+        else
+            allButton:Hide()
+        end
+    end
     for _, section in ipairs(sectionHeaders) do
         local sectionEntry = section
         local button = categoryButtons[sectionEntry.category.id]
@@ -578,10 +714,6 @@ local function RefreshCollection()
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", sidebarContent, "TOPLEFT", 0, -sideY)
             button:SetPoint("TOPRIGHT", sidebarContent, "TOPRIGHT", 0, -sideY)
-            button:SetScript("OnClick", function()
-                collectionScroll:SetVerticalScroll(math.min(button.categoryTop or 0,
-                    collectionScroll:GetVerticalScrollRange()))
-            end)
             sidebarBar.BindWheel(button)
             sideY = sideY + 27
         else
@@ -598,6 +730,12 @@ local function RefreshCollection()
     if visibleCount == 0 then
         emptyLabel:ClearAllPoints()
         emptyLabel:SetPoint("TOP", collectionContent, "TOP", 0, -24)
+    end
+    if pinnedCategory and categoryButtons[pinnedCategory] and not categoryButtons[pinnedCategory]:IsShown() then
+        pinnedCategory = nil
+    end
+    if ApplyCategoryHighlight then
+        ApplyCategoryHighlight(pinnedCategory or (CategoryFromScroll and CategoryFromScroll()) or "all")
     end
 end
 
@@ -630,6 +768,7 @@ local function CreateCollection()
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
         CloseContextMenu()
         currentSearch = Trim(self:GetText())
+        pinnedCategory = "all"
         collectionScroll:SetVerticalScroll(0)
         panel.sidebarScroll:SetVerticalScroll(0)
         RefreshCollection()
@@ -658,6 +797,7 @@ local function CreateCollection()
             if wheelIndex == selectedList then return end
             if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
             CloseContextMenu()
+            HideClearConfirm()
             selectedList = wheelIndex
             if listScroll then listScroll:SetVerticalScroll(0) end
             if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
@@ -673,6 +813,77 @@ local function CreateCollection()
     listStatus:SetPoint("TOPRIGHT", listInset, "TOPRIGHT", -8, -34)
     listStatus:SetHeight(22)
     listStatus:SetText(L("emoteCollection.dropHint"))
+    clearButton = CreateQuietButton(listInset)
+    clearButton:SetHeight(22)
+    clearButton:SetPoint("BOTTOMLEFT", listInset, "BOTTOMLEFT", 8, 8)
+    clearButton:SetPoint("BOTTOMRIGHT", listInset, "BOTTOMRIGHT", -8, 8)
+    clearButton.label:SetJustifyH("CENTER")
+    clearButton:SetText(L("emoteCollection.clearList"))
+    panel.clearListButton = clearButton
+
+    clearConfirm = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    clearConfirm:SetFrameStrata("FULLSCREEN_DIALOG")
+    clearConfirm:SetClampedToScreen(true)
+    clearConfirm:EnableMouse(true)
+    clearConfirm:SetSize(228, 58)
+    clearConfirm:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    clearConfirm:SetBackdropColor(0.08, 0.06, 0.045, 0.98)
+    clearConfirm:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.95)
+    clearConfirm:SetPoint("BOTTOMRIGHT", clearButton, "TOPRIGHT", 0, 6)
+    clearConfirm:Hide()
+    confirmMessage = clearConfirm:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    confirmMessage:SetPoint("TOPLEFT", clearConfirm, "TOPLEFT", 10, -8)
+    confirmMessage:SetPoint("TOPRIGHT", clearConfirm, "TOPRIGHT", -10, -8)
+    confirmMessage:SetJustifyH("LEFT")
+    confirmMessage:SetWordWrap(false)
+    confirmNo = CreateQuietButton(clearConfirm)
+    confirmNo:SetSize(96, 20)
+    confirmNo:SetPoint("BOTTOMRIGHT", clearConfirm, "BOTTOMRIGHT", -8, 8)
+    confirmNo.label:SetJustifyH("CENTER")
+    confirmNo:SetText(L("emoteCollection.clearNo"))
+    confirmYes = CreateQuietButton(clearConfirm)
+    confirmYes:SetSize(72, 20)
+    confirmYes:SetPoint("RIGHT", confirmNo, "LEFT", -6, 0)
+    confirmYes.label:SetJustifyH("CENTER")
+    confirmYes.label:SetTextColor(1, 0.82, 0.15)
+    confirmYes.quietBackground:SetColorTexture(0.24, 0.18, 0.09, 0.98)
+    confirmYes:SetText(L("emoteCollection.clearYes"))
+    panel.clearConfirm = clearConfirm
+    panel.clearConfirmYes = confirmYes
+    panel.clearConfirmNo = confirmNo
+    local function ClearSelectedList()
+        local wheel = confirmWheel or selectedList
+        local labels = SimpleTweaksDB and SimpleTweaksDB.emoteListLabels
+        if type(labels) == "table" then labels[wheel] = nil end
+        for slot = 1, ST.EmoteWheelSlotCount(wheel) do
+            ST.ClearEmoteWheelSlot(wheel, slot)
+        end
+        HideClearConfirm()
+        if listStatus then listStatus:SetText(L("emoteCollection.dropHint")) end
+        if NotifyListChanged then NotifyListChanged() end
+    end
+    HideClearConfirm = function()
+        confirmWheel = nil
+        if clearConfirm then clearConfirm:Hide() end
+    end
+    panel.HideClearConfirm = HideClearConfirm
+    clearButton:SetScript("OnClick", function()
+        if clearConfirm:IsShown() then return end
+        if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
+        CloseContextMenu()
+        confirmWheel = selectedList
+        confirmMessage:SetText(L("emoteCollection.clearConfirm"):format(ST.EmoteWheelName(selectedList)))
+        clearConfirm:SetFrameLevel(panel:GetFrameLevel() + 30)
+        clearConfirm:Show()
+    end)
+    confirmNo:SetScript("OnClick", HideClearConfirm)
+    confirmYes:SetScript("OnClick", ClearSelectedList)
+    UI.RegisterEscapeClose(clearConfirm)
     panel.listDropdown = listDropdown
     panel.listStatus = listStatus
     panel.listChoices = listChoices
@@ -697,12 +908,23 @@ local function CreateCollection()
         end
         highlight:Hide()
         row.dropHighlight = highlight
+        local valid = row:CreateTexture(nil, "BORDER")
+        valid:SetAllPoints(row)
+        valid:SetColorTexture(0.82, 0.62, 0.28, 0.18)
+        valid:Hide()
+        row.dropValid = valid
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, mouseButton)
+            if mouseButton == "RightButton" and self.listEmote then
+                OpenContextMenu(self.listEmote)
+            end
+        end)
         row:RegisterForDrag("LeftButton")
         row:SetScript("OnDragStart", function(self)
             local emote = self.listEmote
             if not emote then return end
             if panel.BeginCollectionDrag then
-                panel.BeginCollectionDrag("list", emote, self.listSlot)
+                panel.BeginCollectionDrag("list", emote, self.listSlot, self:GetText())
             end
         end)
         row:SetScript("OnDragStop", function()
@@ -736,7 +958,7 @@ local function CreateCollection()
         for slot, row in ipairs(listRows) do
             local emote = ST.EmoteByToken(tokens[slot])
             row.listEmote = emote
-            row.listLabel = emote and EmoteDisplayLabel(tokens[slot]) or L("emoteCollection.emptySlot")
+            row.listLabel = emote and ST.EmoteListLabel(selectedList, tokens[slot]) or L("emoteCollection.emptySlot")
             row.dragGrip:SetShown(emote ~= nil)
             row.quietBackground:SetColorTexture(0.10, 0.085, 0.065, emote and 0.94 or 0.52)
             row:SetText(string.format("%02d. %s", slot, row.listLabel))
@@ -753,6 +975,29 @@ local function CreateCollection()
         RefreshListColumn()
         if onChanged then onChanged() end
     end
+
+    dragPreview = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    dragPreview:SetFrameStrata("TOOLTIP")
+    dragPreview:EnableMouse(false)
+    dragPreview:SetClampedToScreen(true)
+    dragPreview:SetSize(168, 24)
+    dragPreview:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 8,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    dragPreview:SetBackdropColor(0.10, 0.085, 0.065, 0.96)
+    dragPreview:SetBackdropBorderColor(0.72, 0.56, 0.30, 0.95)
+    dragPreview:Hide()
+    dragPreviewLabel = dragPreview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    dragPreviewLabel:SetPoint("LEFT", dragPreview, "LEFT", 8, 0)
+    dragPreviewLabel:SetPoint("RIGHT", dragPreview, "RIGHT", -8, 0)
+    dragPreviewLabel:SetJustifyH("LEFT")
+    if dragPreviewLabel.SetWordWrap then dragPreviewLabel:SetWordWrap(false) end
+    dragPreviewLabel:SetTextColor(0.95, 0.88, 0.70)
+    panel.dragPreview = dragPreview
+    panel.dragPreviewText = dragPreviewLabel
 
     local function CursorInside(frame, x, y)
         if not frame or not frame.IsShown or not frame:IsShown() then return false end
@@ -772,29 +1017,64 @@ local function CreateCollection()
             if row:IsShown() and CursorInside(row, x, y) then return row end
         end
     end
+    local function RowCanReceive(row, state)
+        if not row or not row:IsShown() or not state or state.wheel ~= selectedList or not state.emote then
+            return false
+        end
+        if state.kind == "list" then
+            return row.listSlot ~= state.slot
+        end
+        if state.kind == "catalog" then
+            if IsAlreadyInWheel(selectedList, state.emote.id) then return false end
+            return FirstFreeSlot(selectedList) ~= nil
+        end
+        return false
+    end
+    local function PlaceDragPreview()
+        if not dragPreview or not dragState then return end
+        local x, y = GetCursorPosition()
+        local scale = UIParent:GetEffectiveScale()
+        if not scale or scale == 0 then scale = 1 end
+        dragPreview:ClearAllPoints()
+        dragPreview:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale)
+        dragPreview:Show()
+    end
     local function ClearCollectionDrag()
         panel:SetScript("OnUpdate", nil)
-        if dropTargetRow then dropTargetRow.dropHighlight:Hide() end
+        for _, row in ipairs(listRows) do
+            if row.dropHighlight then row.dropHighlight:Hide() end
+            if row.dropValid then row.dropValid:Hide() end
+        end
         dropTargetRow = nil
         dragState = nil
+        if dragPreview then dragPreview:Hide() end
     end
     local function UpdateCollectionDrag()
-        local target = DropTargetAtCursor()
-        if target == dropTargetRow then return end
-        if dropTargetRow then dropTargetRow.dropHighlight:Hide() end
-        dropTargetRow = target
-        if target then target.dropHighlight:Show() end
+        if not dragState then return end
+        PlaceDragPreview()
+        local hovered = DropTargetAtCursor()
+        local hoveredValid = hovered and RowCanReceive(hovered, dragState)
+        for _, row in ipairs(listRows) do
+            local valid = RowCanReceive(row, dragState)
+            if row.dropValid then row.dropValid:SetShown(valid) end
+            if row.dropHighlight then row.dropHighlight:SetShown(valid and row == hovered) end
+        end
+        dropTargetRow = hoveredValid and hovered or nil
     end
     panel.CancelCollectionDrag = ClearCollectionDrag
-    panel.BeginCollectionDrag = function(kind, emote, slot)
+    panel.BeginCollectionDrag = function(kind, emote, slot, label)
         if not emote then return end
         CloseContextMenu()
+        HideClearConfirm()
         if activeTooltip then
             activeTooltip = nil
             GameTooltip:Hide()
         end
         ClearCollectionDrag()
         dragState = { kind = kind, emote = emote, slot = slot, wheel = selectedList }
+        if dragPreviewLabel then
+            dragPreviewLabel:SetText(label or emote.label or emote.id)
+        end
         panel:SetScript("OnUpdate", UpdateCollectionDrag)
         UpdateCollectionDrag()
     end
@@ -828,6 +1108,18 @@ local function CreateCollection()
     RefreshListColumn()
     collectionScroll:HookScript("OnVerticalScroll", function()
         CloseContextMenu()
+        if not ApplyCategoryHighlight then return end
+        if pinnedCategory then
+            local button = categoryButtons[pinnedCategory]
+            local target = button and button.categoryTop or 0
+            local clamped = math.min(target, collectionScroll:GetVerticalScrollRange())
+            if math.abs(collectionScroll:GetVerticalScroll() - clamped) > 2 then
+                pinnedCategory = nil
+                ApplyCategoryHighlight(CategoryFromScroll())
+            end
+            return
+        end
+        ApplyCategoryHighlight(CategoryFromScroll())
     end)
     panel.sidebarScroll:HookScript("OnVerticalScroll", function()
         CloseContextMenu()
@@ -835,16 +1127,64 @@ local function CreateCollection()
     listScroll:HookScript("OnVerticalScroll", function()
         CloseContextMenu()
     end)
+    CategoryFromScroll = function()
+        local offset = collectionScroll:GetVerticalScroll()
+        if offset <= 1 then return "all" end
+        local active = "all"
+        for _, section in ipairs(sectionHeaders) do
+            if section.heading:IsShown() and section.top and section.top <= offset + 8 then
+                active = section.category.id
+            end
+        end
+        return active
+    end
+    ApplyCategoryHighlight = function(id)
+        local activeId = id or "all"
+        for categoryId, button in pairs(categoryButtons) do
+            local active = button:IsShown() and categoryId == activeId
+            button.categoryActive = active or nil
+            if button.quietBackground then
+                if active then
+                    button.quietBackground:SetColorTexture(0.20, 0.15, 0.08, 0.98)
+                    button.label:SetTextColor(1, 0.82, 0.15)
+                else
+                    button.quietBackground:SetColorTexture(0.10, 0.085, 0.065, 0.94)
+                    button.label:SetTextColor(1, 1, 1)
+                end
+            end
+            if button.activeBar then button.activeBar:SetShown(active) end
+        end
+    end
+    local function CreateCategoryButton(id)
+        local button = CreateQuietButton(sidebarContent)
+        button:SetHeight(25)
+        button.categoryId = id
+        local bar = button:CreateTexture(nil, "ARTWORK")
+        bar:SetWidth(2)
+        bar:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+        bar:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
+        bar:SetColorTexture(0.86, 0.68, 0.32, 0.95)
+        bar:Hide()
+        button.activeBar = bar
+        button.label:SetTextColor(1, 1, 1)
+        button:SetScript("OnClick", function(self)
+            pinnedCategory = self.categoryId
+            local top = self.categoryTop or 0
+            collectionScroll:SetVerticalScroll(math.min(top, collectionScroll:GetVerticalScrollRange()))
+            ApplyCategoryHighlight(pinnedCategory)
+        end)
+        categoryButtons[id] = button
+        return button
+    end
+    CreateCategoryButton("all")
+
     local categories = BuildEmotes()
     for _, category in ipairs(categories) do
         local header = collectionContent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         header:SetTextColor(1, 0.82, 0.15)
         sectionHeaders[#sectionHeaders + 1] = { category = category, heading = header }
 
-        local button = UI.CreateButton(sidebarContent, "", 150, 25)
-        local label = button.GetFontString and button:GetFontString()
-        if label then label:SetJustifyH("LEFT") end
-        categoryButtons[category.id] = button
+        CreateCategoryButton(category.id)
 
         for _, emote in ipairs(category.emotes) do
             local tile = CreateQuietButton(collectionContent)
@@ -865,7 +1205,7 @@ local function CreateCollection()
             tile:RegisterForDrag("LeftButton")
             tile:SetScript("OnDragStart", function(self)
                 if panel.BeginCollectionDrag then
-                    panel.BeginCollectionDrag("catalog", self.emote)
+                    panel.BeginCollectionDrag("catalog", self.emote, nil, self.emote.label)
                 end
             end)
             tile:SetScript("OnDragStop", function()
@@ -874,15 +1214,15 @@ local function CreateCollection()
             local play = CreateQuietButton(tile, "GameFontHighlightSmall")
             play:SetSize(20, TILE_HEIGHT)
             play:SetPoint("RIGHT", tile, "RIGHT")
-            play:SetText("▶")
+            play:SetText("")
             play.quietBackground:SetColorTexture(0, 0, 0, 0)
-            play.quietHighlight:SetColorTexture(0.72, 0.56, 0.30, 0.1)
-            local playLabel = play:GetFontString()
-            if playLabel then
-                playLabel:ClearAllPoints()
-                playLabel:SetPoint("CENTER", play, "CENTER")
-                playLabel:SetTextColor(0.9, 0.8, 0.55)
-            end
+            play.quietHighlight:SetColorTexture(0.82, 0.64, 0.30, 0.18)
+            local playIcon = play:CreateTexture(nil, "ARTWORK")
+            playIcon:SetSize(9, 10)
+            playIcon:SetPoint("CENTER", play, "CENTER", 0, 0)
+            playIcon:SetTexture(PLAY_TEXTURE)
+            play.playIcon = playIcon
+            TintPlay(play, false)
             play:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             play:SetScript("OnClick", function(self, mouseButton)
                 if mouseButton == "RightButton" then
@@ -900,6 +1240,7 @@ local function CreateCollection()
                 GameTooltip:SetText(self.emote.label, 1, 0.82, 0.15)
                 GameTooltip:AddLine("/" .. self.emote.token, 0.9, 0.79, 0.61)
                 if self.collectionRole == "play" then
+                    TintPlay(self, true)
                     GameTooltip:AddLine(L("emoteCollection.play"), 0.9, 0.79, 0.61)
                 end
                 GameTooltip:Show()
@@ -917,6 +1258,7 @@ local function CreateCollection()
             end)
             play:SetScript("OnLeave", function(self)
                 self.quietHighlight:Hide()
+                TintPlay(self, false)
                 if activeTooltip == self then
                     activeTooltip = nil
                     GameTooltip:Hide()
@@ -936,6 +1278,8 @@ local function CreateCollection()
         end
     end)
     panel:SetScript("OnShow", function()
+        pinnedCategory = "all"
+        HideClearConfirm()
         local screenWidth = UIParent:GetWidth()
         local screenHeight = UIParent:GetHeight()
         local width = math.max(360, math.min(1160, screenWidth - 32))
@@ -949,6 +1293,7 @@ local function CreateCollection()
     end)
     panel:SetScript("OnHide", function()
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
+        HideClearConfirm()
         CloseContextMenu()
         onChanged = nil
         searchBox:ClearFocus()
@@ -1019,6 +1364,12 @@ function ST.RefreshEmoteCollectionLocale()
     if listMenuButton then listMenuButton:SetText(L("emoteCollection.addToList")) end
     if favoritesMenuButton then favoritesMenuButton:SetText(L("emoteCollection.addToFavorites")) end
     if backMenuButton then backMenuButton:SetText(L("emoteCollection.back")) end
+    if renameMenuButton then renameMenuButton:SetText(L("emoteCollection.rename")) end
+    if renameSave then renameSave:SetText(L("emoteCollection.renameSave")) end
+    if clearButton then clearButton:SetText(L("emoteCollection.clearList")) end
+    if confirmYes then confirmYes:SetText(L("emoteCollection.clearYes")) end
+    if confirmNo then confirmNo:SetText(L("emoteCollection.clearNo")) end
+    HideClearConfirm()
     if listChoices and refreshListDropdown then
         for wheelIndex = 1, 4 do
             listChoices[wheelIndex].label = ST.EmoteWheelName(wheelIndex)

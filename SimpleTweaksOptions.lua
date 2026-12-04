@@ -1562,7 +1562,7 @@ local function BuildEmoteWheelSettings(page)
             local emote = visible and ST.EmoteByToken(tokens[index]) or nil
             ShowEmoteIcon(button, emote)
             if button.label then
-                button.label:SetText(emote and ST.EmoteLabel(emote) or "")
+                button.label:SetText(emote and ST.EmoteListLabel(editWheel, emote) or "")
             end
             button.chosen = visible and index == selectedSlot or nil
             if button.highlight and button.highlight.SetShown then
