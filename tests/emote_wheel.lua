@@ -380,13 +380,13 @@ cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
 local list = assert(SimpleTweaksEmoteList)
 assert(list:IsShown() and not wheel:IsShown())
-assert(list:GetHeight() == 36 + 12 * 22 + 10)
+assert(list:GetHeight() == 28 + 12 * 22 + 10)
 local function PointAtListRow(index)
     local centerX, centerY = list:GetCenter()
     local top = centerY + list:GetHeight() / 2
     local scale = list:GetEffectiveScale()
     cursorX = centerX * scale
-    cursorY = (top - 36 - (index - 0.5) * 22) * scale
+    cursorY = (top - 28 - (index - 0.5) * 22) * scale
 end
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)

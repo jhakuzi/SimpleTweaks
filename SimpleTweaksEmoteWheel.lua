@@ -23,10 +23,11 @@ local function WheelMedia(name)
     return "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga"
 end
 
-local LIST_TOP = 36
 local LIST_ROW = 22
 local LIST_WIDTH = 210
-local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + 10
+local LIST_EDGE = 10
+local LIST_TOP = 18 + LIST_EDGE
+local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + LIST_EDGE
 
 local trigger
 local wheel
