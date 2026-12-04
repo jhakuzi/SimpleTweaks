@@ -3,7 +3,7 @@ local ST = SimpleTweaks
 
 local SLOT_COUNT = 12
 local RADIUS = 64
-local SLOT_SIZE = 32
+local SLOT_SIZE = 22
 local HUB_SIZE = 46
 local WHEEL_SIZE = 210
 local HUB_PICK_RADIUS = 28
@@ -11,7 +11,9 @@ local OUTER_PICK_RADIUS = 98
 local ARROW_Y = 100
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
-local GOLD_R, GOLD_G, GOLD_B = 0.95, 0.74, 0.32
+local GOLD_R, GOLD_G, GOLD_B = 0.82, 0.50, 0.22
+local LINE_R, LINE_G, LINE_B = 0.55, 0.36, 0.16
+local ICON_R, ICON_G, ICON_B = 0.96, 0.90, 0.78
 
 local function WheelMedia(name)
     return "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga"
@@ -138,14 +140,6 @@ local function EmoteCommand(emote)
     return "/" .. emote.token:lower()
 end
 
-local function ShowEmoteOnHub(emote)
-    if not hub or not emote then
-        return
-    end
-    hub.nameText:SetText(L("emote." .. emote.token))
-    hub.pageText:SetText(ShowCommand() and EmoteCommand(emote) or "")
-end
-
 local function ShowSliceTooltip(button)
     local emote = CurrentEmote(button.slot)
     if not emote then
@@ -157,7 +151,6 @@ local function ShowSliceTooltip(button)
         GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
     end
     GameTooltip:Show()
-    ShowEmoteOnHub(emote)
 end
 
 local function ShowTriggerTooltip(button)
@@ -168,7 +161,7 @@ local function ShowTriggerTooltip(button)
     GameTooltip:AddLine(L("emoteWheel.scroll"), 1, 1, 1)
     GameTooltip:AddLine(L("emoteWheel.drag"), 1, 1, 1)
     if wheelData then
-        GameTooltip:AddLine(L("emoteWheel.current"):format(L(wheelData.name)), 0.9, 0.8, 0.5)
+        GameTooltip:AddLine(L("emoteWheel.current"):format(ST.EmoteWheelName(page)), 0.9, 0.8, 0.5)
     end
     GameTooltip:AddLine(L("emoteWheel.hold"), 0.8, 0.8, 0.8)
     GameTooltip:Show()
@@ -190,9 +183,12 @@ RefreshHub = function()
         return
     end
     local count = ClampPage()
-    local wheelData = ST.EMOTE_WHEELS[page]
-    hub.nameText:SetText(wheelData and L(wheelData.name) or "")
-    hub.pageText:SetText(L("emoteWheel.pageCount"):format(page, count))
+    if wheel and wheel.title then
+        wheel.title:SetText(ST.EmoteWheelName(page))
+    end
+    if hub.numberText then
+        hub.numberText:SetText(tostring(page))
+    end
     local showArrows = count > 1
     if arrows then
         arrows[1]:SetShown(showArrows)
@@ -207,10 +203,10 @@ local function ApplyHighlight(slot)
     for index, slice in ipairs(slices) do
         if slice.icon then
             if slot == index then
-                slice.icon:SetVertexColor(1, 0.92, 0.62)
+                slice.icon:SetVertexColor(1, 0.82, 0.48)
                 slice.icon:SetAlpha(1)
             else
-                slice.icon:SetVertexColor(1, 1, 1)
+                slice.icon:SetVertexColor(ICON_R, ICON_G, ICON_B)
                 slice.icon:SetAlpha(slot and 0.42 or 1)
             end
         end
@@ -220,15 +216,6 @@ local function ApplyHighlight(slot)
         if slot and wedge.SetRotation then
             wedge:SetRotation(ST.EmoteSlotAngle(slot) - math.pi / 2)
         end
-    end
-    if not hub then
-        return
-    end
-    local emote = slot and CurrentEmote(slot)
-    if emote then
-        ShowEmoteOnHub(emote)
-    else
-        RefreshHub()
     end
 end
 
@@ -326,7 +313,7 @@ local function CreateArrow(parent, delta, x, y)
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints(button)
     icon:SetTexture(WheelMedia("chevron"))
-    icon:SetVertexColor(GOLD_R, GOLD_G, GOLD_B)
+    icon:SetVertexColor(LINE_R, LINE_G, LINE_B)
     if delta > 0 and icon.SetRotation then
         icon:SetRotation(math.pi)
     end
@@ -359,17 +346,12 @@ local function CreateHub(parent)
     HubLayer("hub_shadow", "BACKGROUND", "BLEND", 0, 0, 0, 0.65)
     HubLayer("hub_inner", "BACKGROUND", "BLEND", 0.05, 0.035, 0.025, 1)
     HubLayer("hub_ring", "BORDER", "BLEND", GOLD_R, GOLD_G, GOLD_B, 1)
-    HubLayer("hub_ring_spec", "OVERLAY", "ADD", 1, 0.92, 0.7, 0.7)
+    HubLayer("hub_ring_spec", "OVERLAY", "ADD", 0.85, 0.52, 0.22, 0.35)
 
-    local nameText = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    nameText:SetPoint("CENTER", button, "CENTER", 0, 6)
-    nameText:SetJustifyH("CENTER")
-    nameText:SetWidth(HUB_SIZE - 8)
-    local pageText = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    pageText:SetPoint("TOP", nameText, "BOTTOM", 0, -1)
-    pageText:SetJustifyH("CENTER")
-    button.nameText = nameText
-    button.pageText = pageText
+    local numberText = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    numberText:SetPoint("CENTER")
+    numberText:SetJustifyH("CENTER")
+    button.numberText = numberText
     return button
 end
 
@@ -415,14 +397,23 @@ local function CreateWheel()
     WheelLayer("wheel_shadow", "BACKGROUND", "BLEND", 0, 0, 0, 0.55, 14, -8)
     WheelLayer("wheel_disc", "BACKGROUND", "BLEND", 0.07, 0.05, 0.035, 1)
     WheelLayer("wheel_shade", "BACKGROUND", "BLEND", 1, 1, 1, 0.9)
-    WheelLayer("wheel_lines", "BORDER", "BLEND", GOLD_R, GOLD_G, GOLD_B, 1)
+    WheelLayer("wheel_lines", "BORDER", "BLEND", LINE_R, LINE_G, LINE_B, 1)
     WheelLayer("wheel_rim", "BORDER", "BLEND", GOLD_R, GOLD_G, GOLD_B, 1)
-    WheelLayer("wheel_rim_spec", "ARTWORK", "ADD", 1, 0.9, 0.65, 0.7)
-    WheelLayer("wheel_sheen", "ARTWORK", "ADD", 1, 0.95, 0.8, 0.28)
-    WheelLayer("wheel_glow", "ARTWORK", "ADD", GOLD_R, GOLD_G, GOLD_B, 0.18)
-    WheelLayer("wheel_flare", "OVERLAY", "ADD", 1, 0.92, 0.62, 0.85)
-    wedge = WheelLayer("wheel_wedge", "ARTWORK", "ADD", 1, 0.82, 0.4, 0.55)
+    WheelLayer("wheel_rim_spec", "ARTWORK", "ADD", 0.75, 0.46, 0.18, 0.28)
+    WheelLayer("wheel_sheen", "ARTWORK", "ADD", 0.62, 0.40, 0.18, 0.12)
+    WheelLayer("wheel_glow", "ARTWORK", "ADD", GOLD_R, GOLD_G, GOLD_B, 0.08)
+    WheelLayer("wheel_flare", "OVERLAY", "ADD", 0.72, 0.42, 0.16, 0.35)
+    wedge = WheelLayer("wheel_wedge", "ARTWORK", "ADD", 0.78, 0.46, 0.18, 0.4)
     wedge:Hide()
+
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("BOTTOM", frame, "TOP", 0, 8)
+    title:SetJustifyH("CENTER")
+    title:SetWidth(200)
+    if title.SetWordWrap then
+        title:SetWordWrap(false)
+    end
+    frame.title = title
 
     slices = {}
     for index = 1, SLOT_COUNT do

@@ -1071,6 +1071,18 @@ assert(ST.EmoteWheelTokens(2)[1] == "LAUGH" and previewSlots[1].chosen, "switchi
 PageControl(emotePage, "Sozial"):Click()
 PageControl(emotePage, "Rad zurücksetzen"):Click()
 assert(ST.EmoteWheelTokens(1)[1] == "WAVE" and ST.EmoteWheelTokens(1)[2] == "BOW")
+PageRow(emotePage, "Name")
+local nameBox
+for _, frame in ipairs(frames) do
+    if frame.template == "InputBoxTemplate" and frame.owner and frame.owner.owner == emotePage then
+        nameBox = frame
+    end
+end
+assert(nameBox and nameBox:GetText() == "Sozial" and nameBox.maxLetters == 24)
+nameBox:SetText("Freunde")
+assert(ST.EmoteWheelName(1) == "Freunde" and PageControl(emotePage, "Freunde"))
+nameBox:SetText("")
+assert(ST.EmoteWheelName(1) == "Sozial" and PageControl(emotePage, "Sozial"))
 local emoteKey = PageControl(emotePage, "Tastenkürzel: F8")
 assert(emoteKey.width == 228)
 local emoteListener

@@ -265,6 +265,44 @@ function ST.SwapEmoteWheelSlots(wheelIndex, firstSlot, secondSlot)
     StoreEmoteWheelTokens(wheelIndex, tokens)
 end
 
+function ST.EmoteWheelName(wheelIndex)
+    local names = SimpleTweaksDB and SimpleTweaksDB.emoteWheelNames
+    local custom = type(names) == "table" and names[wheelIndex]
+    if type(custom) == "string" then
+        custom = custom:match("^%s*(.-)%s*$")
+        if custom and custom ~= "" then
+            return custom
+        end
+    end
+    local wheelData = ST.EMOTE_WHEELS[wheelIndex]
+    return wheelData and ST.GetUIString(wheelData.name) or ""
+end
+
+function ST.SetEmoteWheelName(wheelIndex, name)
+    wheelIndex = tonumber(wheelIndex)
+    if (wheelIndex ~= 1 and wheelIndex ~= 2 and wheelIndex ~= 3) or not SimpleTweaksDB then
+        return
+    end
+    local names = SimpleTweaksDB.emoteWheelNames
+    if type(names) ~= "table" then
+        names = {}
+        SimpleTweaksDB.emoteWheelNames = names
+    end
+    name = type(name) == "string" and (name:match("^%s*(.-)%s*$") or "") or ""
+    if #name > 24 then
+        name = name:sub(1, 24)
+    end
+    local wheelData = ST.EMOTE_WHEELS[wheelIndex]
+    if name == "" or (wheelData and name == ST.GetUIString(wheelData.name)) then
+        names[wheelIndex] = nil
+    else
+        names[wheelIndex] = name
+    end
+    if ST.RefreshEmoteWheelLocale then
+        ST.RefreshEmoteWheelLocale()
+    end
+end
+
 function ST.ResetEmoteWheelLayout(wheelIndex)
     wheelIndex = tonumber(wheelIndex)
     local layout = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout

@@ -74,6 +74,7 @@ local strings = {
     ["control.emoteWheelReset"] = { "Position zurücksetzen", "Reset position" },
     ["control.emoteWheelNamesOnly"] = { "Nur den Namen anzeigen", "Show only the name" },
     ["control.emoteWheelEdit"] = { "Dieses Rad", "This wheel" },
+    ["control.emoteWheelName"] = { "Name", "Name" },
     ["control.emoteWheelEmote"] = { "Emote", "Emote" },
     ["control.emoteWheelResetLayout"] = { "Rad zurücksetzen", "Reset wheel" },
     ["control.capture"] = { "Forever Vistas Capture aktivieren", "Enable Forever Vistas Capture" },

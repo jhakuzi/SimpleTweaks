@@ -564,7 +564,7 @@ local function PageChoices(page, key, choices, width, read, select)
         end
         return totalHeight + lineHeight
     end)
-    return Refresh
+    return Refresh, buttons
 end
 
 local function BuildTimerSettings(page, prefix, mod)
@@ -802,37 +802,87 @@ local function BuildEmoteWheelSettings(page)
     local editWheel = 1
     local selectedSlot
     local refreshPreview
-    local refreshEditWheel = PageChoices(page, "control.emoteWheelEdit", {
+    local nameBox
+    local suppressName
+    local editButtons
+    local function ShowWheelNames()
+        if not editButtons then
+            return
+        end
+        for index, button in ipairs(editButtons) do
+            button:SetText(ST.EmoteWheelName(index))
+        end
+    end
+    local function ShowName()
+        if not nameBox then
+            return
+        end
+        suppressName = true
+        nameBox:SetText(ST.EmoteWheelName(editWheel))
+        suppressName = false
+    end
+    local refreshEditWheel
+    refreshEditWheel, editButtons = PageChoices(page, "control.emoteWheelEdit", {
         { 1, "emoteWheel.name.1" },
         { 2, "emoteWheel.name.2" },
         { 3, "emoteWheel.name.3" },
     }, 96, function() return editWheel end, function(index)
         editWheel = index
         selectedSlot = nil
+        ShowName()
         refreshPreview()
     end)
 
-    local previewSize, previewRadius, previewSlot = 188, 58, 28
-    local previewRow, previewLayout = PageRow(page, previewSize)
+    local nameRow, nameLayout = PageRow(page, 24)
+    nameBox = CreateFrame("EditBox", "SimpleTweaksEmoteWheelName", nameRow, "InputBoxTemplate")
+    nameBox:SetAutoFocus(false)
+    nameBox:SetSize(220, 20)
+    nameBox:SetMaxLetters(24)
+    nameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    nameBox:SetScript("OnEscapePressed", function(self)
+        ShowName()
+        self:ClearFocus()
+    end)
+    nameBox:SetScript("OnTextChanged", function(self)
+        if suppressName then
+            return
+        end
+        ST.SetEmoteWheelName(editWheel, self:GetText())
+        ShowWheelNames()
+        if refreshPreview then
+            refreshPreview()
+        end
+    end)
+    AlignPageControl(page, nameRow, nameLayout, "control.emoteWheelName", nameBox, 220)
+
+    local previewSize, previewRadius, previewSlot = 188, 58, 20
+    local previewRow, previewLayout = PageRow(page, previewSize + 18)
+    local previewTitle = previewRow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    previewTitle:SetPoint("TOP", previewRow, "TOP", 0, 0)
+    previewTitle:SetJustifyH("CENTER")
+    previewTitle:SetWidth(previewSize)
+    local previewShift = -9
     local function PreviewLayer(name, r, g, b)
         local texture = previewRow:CreateTexture(nil, "BACKGROUND")
         texture:SetSize(previewSize, previewSize)
-        texture:SetPoint("CENTER", previewRow, "CENTER", 0, 0)
+        texture:SetPoint("CENTER", previewRow, "CENTER", 0, previewShift)
         texture:SetTexture("Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga")
         if texture.SetVertexColor then
             texture:SetVertexColor(r, g, b)
         end
     end
     PreviewLayer("wheel_disc", 0.07, 0.05, 0.035)
-    PreviewLayer("wheel_lines", 0.95, 0.74, 0.32)
-    PreviewLayer("wheel_rim", 0.95, 0.74, 0.32)
+    PreviewLayer("wheel_lines", 0.55, 0.36, 0.16)
+    PreviewLayer("wheel_rim", 0.82, 0.50, 0.22)
+    local previewNumber = previewRow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    previewNumber:SetPoint("CENTER", previewRow, "CENTER", 0, previewShift)
     local previewSlots = {}
     for index = 1, 12 do
         local button = CreateFrame("Button", nil, previewRow)
         button:SetSize(previewSlot, previewSlot)
         button.slot = index
         local angle = ST.EmoteSlotAngle(index)
-        button:SetPoint("CENTER", previewRow, "CENTER", math.cos(angle) * previewRadius, math.sin(angle) * previewRadius)
+        button:SetPoint("CENTER", previewRow, "CENTER", math.cos(angle) * previewRadius, math.sin(angle) * previewRadius + previewShift)
         local icon = button:CreateTexture(nil, "ARTWORK")
         if icon.SetAllPoints then
             icon:SetAllPoints(button)
@@ -910,6 +960,8 @@ local function BuildEmoteWheelSettings(page)
 
     refreshPreview = function()
         local tokens = ST.EmoteWheelTokens(editWheel)
+        previewTitle:SetText(ST.EmoteWheelName(editWheel))
+        previewNumber:SetText(tostring(editWheel))
         for index, button in ipairs(previewSlots) do
             local emote = ST.EmoteByToken(tokens[index])
             if emote and button.icon and button.icon.SetTexture then
@@ -918,9 +970,9 @@ local function BuildEmoteWheelSettings(page)
             button.chosen = index == selectedSlot or nil
             if button.icon and button.icon.SetVertexColor then
                 if index == selectedSlot then
-                    button.icon:SetVertexColor(1, 0.86, 0.45)
+                    button.icon:SetVertexColor(1, 0.82, 0.48)
                 else
-                    button.icon:SetVertexColor(1, 1, 1)
+                    button.icon:SetVertexColor(0.96, 0.90, 0.78)
                 end
             end
         end
@@ -935,6 +987,8 @@ local function BuildEmoteWheelSettings(page)
         refreshEditWheel()
         namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
         refreshPreview()
+        ShowName()
+        ShowWheelNames()
         stopBinding()
         bindingListener:RegisterEvent("UPDATE_BINDINGS")
         bindingListener:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -948,6 +1002,10 @@ local function BuildEmoteWheelSettings(page)
     end
     page.refreshLocale = function()
         refreshBinding()
+        ShowWheelNames()
+        if nameBox and not nameBox.focused then
+            ShowName()
+        end
         refreshPreview()
     end
     bindingListener:SetScript("OnEvent", function(_, event)
