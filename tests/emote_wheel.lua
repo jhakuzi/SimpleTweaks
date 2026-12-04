@@ -188,7 +188,7 @@ assert(wheel:IsShown() and wheel.strata == "HIGH" and wheel.mouseClick == false 
 assert(#wheel.slices == 12)
 local first = wheel.slices[1]
 assert(math.abs(first.points[1][4]) > 8, "the first emote sits in the gap beside the top spoke")
-assert(first.points[1][5] > 60 and first.points[1][5] < 90)
+assert(first.points[1][5] > 55 and first.points[1][5] < 90)
 assert(first.icon.texture:find("Emotes\\wave.tga", 1, true), first.icon.texture)
 local waveFile = assert(io.open("Media/Emotes/wave.tga", "rb"))
 waveFile:close()
