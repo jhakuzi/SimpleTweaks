@@ -247,18 +247,26 @@ local function NewPicker(modern)
 end
 
 local action = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
+local emoteAction = "SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL"
 local context = {}
 local keys = { "F1", "F2" }
+local emoteKeys = { "F8" }
 local savedBindings = 0
 local failSaveCount, failSetKey = 0, nil
 local inCombat = false
+local function BindingBucket(binding)
+    if binding == emoteAction then return emoteKeys end
+    if binding == action then return keys end
+end
 C_KeyBindings = { GetBindingContextForAction = function(binding)
-    assert(binding == action)
+    assert(binding == action or binding == emoteAction, binding)
     return context
 end }
 function GetBindingKey(binding, _, requestedContext)
-    assert(binding == action and requestedContext == context)
-    return unpack(keys)
+    assert(requestedContext == context)
+    local bucket = BindingBucket(binding)
+    assert(bucket, binding)
+    return unpack(bucket)
 end
 function GetBindingText(key) return key end
 function GetBindingAction(key) return key == "F3" and "OTHER_ACTION" or "" end
@@ -274,14 +282,17 @@ end
 function SetBinding(key, binding, requestedContext)
     assert(requestedContext == context)
     if binding then
-        assert(binding == action)
+        local bucket = BindingBucket(binding)
+        assert(bucket, binding)
         if key == failSetKey then return false end
-        keys[#keys + 1] = key
+        bucket[#bucket + 1] = key
     else
-        for i, current in ipairs(keys) do
-            if current == key then
-                table.remove(keys, i)
-                break
+        for _, bucket in ipairs({ keys, emoteKeys }) do
+            for index, current in ipairs(bucket) do
+                if current == key then
+                    table.remove(bucket, index)
+                    break
+                end
             end
         end
     end
@@ -1033,9 +1044,35 @@ assert(not PageControl(emotePage, "3 Räder").selected)
 PageControl(emotePage, "2 Räder"):Click()
 assert(SimpleTweaksDB.emoteWheelCount == 2 and PageControl(emotePage, "2 Räder").selected)
 PageControl(emotePage, "Position zurücksetzen"):Click()
+PageRow(emotePage, "Tastenbelegung")
+local emoteKey = PageControl(emotePage, "Tastenkürzel: F8")
+assert(emoteKey.width == 228)
+local emoteListener
+for _, frame in ipairs(frames) do
+    if frame.owner == emotePage and frame.events and frame.events.UPDATE_BINDINGS then
+        emoteListener = frame
+    end
+end
+assert(emoteListener and not emoteListener.keyboard)
+inCombat = true
+emoteKey:Click()
+assert(not emoteListener.keyboard and emoteKey:GetText() == ST.GetUIString("binding.combat"))
+inCombat = false
+emoteListener:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+assert(emoteKey:GetText() == "Tastenkürzel: F8")
+emoteKey:Click()
+assert(emoteListener.keyboard and emoteKey:GetText() == ST.GetUIString("binding.listening"))
+emoteListener:Fire("OnKeyDown", "F3")
+assert(emoteListener.keyboard and emoteKeys[1] == "F8" and savedBindings == 0)
+emoteListener:Fire("OnKeyDown", "G")
+assert(not emoteListener.keyboard and emoteKeys[1] == "G" and savedBindings == 1)
+assert(emoteKey:GetText() == "Tastenkürzel: G")
+savedBindings = 0
 dropdown.choices[2].select("enUS")
 PageRow(emotePage, "Wheels")
 PageRow(emotePage, "Number of wheels")
+PageRow(emotePage, "Key binding")
+assert(emoteKey:GetText() == "Shortcut: G")
 for _, label in ipairs({ "1 wheel", "2 wheels", "3 wheels", "Reset position" }) do
     PageControl(emotePage, label)
 end

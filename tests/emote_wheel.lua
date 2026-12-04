@@ -191,9 +191,16 @@ assert(math.abs(first.points[1][4]) < 0.001 and math.abs(first.points[1][5] - 11
 assert(first.icon.texture:find("Emotes\\wave.tga", 1, true), first.icon.texture)
 local waveFile = assert(io.open("Media/Emotes/wave.tga", "rb"))
 waveFile:close()
-local plateFile = assert(io.open("Media/EmoteWheelPlate.tga", "rb"))
-plateFile:close()
-assert(wheel.children[1].texture:find("EmoteWheelPlate.tga", 1, true), wheel.children[1].texture)
+local rimFile = assert(io.open("Media/Wheel/wheel_rim.tga", "rb"))
+rimFile:close()
+local function HasWheelTexture(name)
+    for _, child in ipairs(wheel.children) do
+        if type(child.texture) == "string" and child.texture:find(name, 1, true) then
+            return true
+        end
+    end
+end
+assert(HasWheelTexture("wheel_disc.tga") and HasWheelTexture("wheel_rim.tga") and HasWheelTexture("wheel_lines.tga"))
 assert(wheel.slices[2].points[1][4] > 0)
 assert(wheel.hub.nameText.text == "Sozial" and wheel.hub.pageText.text == "1 / 3")
 assert(wheel.hub:IsShown())
@@ -204,6 +211,7 @@ end
 assert(#arrows == 2 and arrows[1]:IsShown() and arrows[2]:IsShown())
 assert(arrows[1].points[1][4] == 0 and arrows[1].points[1][5] == 150)
 assert(arrows[2].points[1][4] == 0 and arrows[2].points[1][5] == -150)
+assert(arrows[1].children[1].texture:find("chevron.tga", 1, true))
 
 first:Fire("OnEnter")
 assert(tooltip.owner == first and tooltip.lines[1] == "Winken" and tooltip.lines[2] == "/wave")

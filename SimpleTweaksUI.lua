@@ -93,7 +93,15 @@ end
 
 function UI.SetEscapeCloseGuard(frame, guard)
     if not frame or escapeCloseFrames[frame] == nil then return end
-    escapeCloseGuards[frame] = guard
+    local previous = escapeCloseGuards[frame]
+    if not previous then
+        escapeCloseGuards[frame] = guard
+        return
+    end
+    escapeCloseGuards[frame] = function(owner)
+        if previous(owner) then return true end
+        return guard(owner)
+    end
 end
 
 function UI.CreatePanel(name, parent, alpha)

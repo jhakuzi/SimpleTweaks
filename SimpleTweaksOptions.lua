@@ -187,8 +187,7 @@ local function RefreshPageLocale(page)
     if page.refreshLocale then page.refreshLocale() end
 end
 
-local function BuildScreenshotSettings(page)
-    page.titleKey = "page.screenshot"
+local function AddBindingButton(page, action)
     PageSection(page, "section.binding")
     local bindingRow, bindingLayout = PageRow(page, 24)
     local keybindListener = CreateFrame("Frame", nil, page.frame)
@@ -196,48 +195,47 @@ local function BuildScreenshotSettings(page)
     keybindButton:SetPoint("LEFT")
     bindingLayout.arrange = function(width) return FitPageButton(keybindButton, math.min(228, width)) end
 
-    local listeningForCaptureKey = false
-    local bindingEscapePending = false
-    local captureBindingAction = "SIMPLETWEAKS_CLEAN_SCREENSHOT"
+    local listening = false
+    local escapePending = false
     local bindingStatus
 
-    local function captureBindingContext()
-        return C_KeyBindings.GetBindingContextForAction(captureBindingAction)
+    local function bindingContext()
+        return C_KeyBindings.GetBindingContextForAction(action)
     end
 
-    local function captureBindingKeys(context)
-        return {GetBindingKey(captureBindingAction, nil, context)}
+    local function bindingKeys(context)
+        return {GetBindingKey(action, nil, context)}
     end
 
-    local function refreshCaptureKeybindButton()
+    local function refreshButton()
         if bindingStatus then
             keybindButton:SetText(L(bindingStatus))
         else
-            local primary = GetBindingKey(captureBindingAction, nil, captureBindingContext())
+            local primary = GetBindingKey(action, nil, bindingContext())
             local shortcut = primary and (GetBindingText(primary) or primary) or L("binding.unbound")
             keybindButton:SetText(L("control.binding"):format(shortcut))
         end
     end
 
-    local function setBindingStatus(status)
+    local function setStatus(status)
         bindingStatus = status
-        refreshCaptureKeybindButton()
+        refreshButton()
         if page.reflow then page.reflow() end
     end
 
-    local function stopCaptureKeyListening()
-        listeningForCaptureKey = false
+    local function stopListening()
+        listening = false
         keybindListener:EnableKeyboard(false)
         keybindListener:SetScript("OnKeyDown", nil)
-        setBindingStatus(nil)
+        setStatus(nil)
     end
 
-    local function changeBinding(key, action, context)
-        local ok, changed = pcall(SetBinding, key, action, context)
+    local function changeBinding(key, boundAction, context)
+        local ok, changed = pcall(SetBinding, key, boundAction, context)
         return ok and changed
     end
 
-    local function sameBindingKeys(actual, expected)
+    local function sameKeys(actual, expected)
         if #actual ~= #expected then return false end
         for index, key in ipairs(expected) do
             if actual[index] ~= key then return false end
@@ -246,32 +244,31 @@ local function BuildScreenshotSettings(page)
     end
 
     -- Keep alternate shortcuts when replacing the primary key.
-    local function setCaptureBindingKeys(context, keys)
-        local current = captureBindingKeys(context)
-        if sameBindingKeys(current, keys) then return true end
+    local function setKeys(context, keys)
+        local current = bindingKeys(context)
+        if sameKeys(current, keys) then return true end
         for _, key in ipairs(current) do
             if not changeBinding(key, nil, context) then return false end
         end
         for _, key in ipairs(keys) do
-            if not changeBinding(key, captureBindingAction, context) then return false end
+            if not changeBinding(key, action, context) then return false end
         end
-
-        return sameBindingKeys(captureBindingKeys(context), keys)
+        return sameKeys(bindingKeys(context), keys)
     end
 
-    local function assignCaptureKey(key)
-        local context = captureBindingContext()
-        local oldKeys = captureBindingKeys(context)
+    local function assignKey(key)
+        local context = bindingContext()
+        local oldKeys = bindingKeys(context)
         if key == oldKeys[1] then
-            stopCaptureKeyListening()
+            stopListening()
             return
         end
 
         local conflict = GetBindingAction(key, nil, context)
         local activeAction = GetBindingAction(key, true)
-        if (conflict and conflict ~= "" and conflict ~= captureBindingAction)
-            or (activeAction and activeAction ~= "" and activeAction ~= captureBindingAction) then
-            setBindingStatus("binding.conflict")
+        if (conflict and conflict ~= "" and conflict ~= action)
+            or (activeAction and activeAction ~= "" and activeAction ~= action) then
+            setStatus("binding.conflict")
             return
         end
 
@@ -287,69 +284,77 @@ local function BuildScreenshotSettings(page)
         end
 
         local bindingSet = GetCurrentBindingSet()
-        local changed = setCaptureBindingKeys(context, newKeys)
+        local changed = setKeys(context, newKeys)
         local saved = false
         if changed then
             local ok, result = pcall(SaveBindings, bindingSet)
             saved = ok and result ~= false
         end
         if saved then
-            stopCaptureKeyListening()
+            stopListening()
             return
         end
 
-        local restored = setCaptureBindingKeys(context, oldKeys)
+        local restored = setKeys(context, oldKeys)
         if changed and restored then pcall(SaveBindings, bindingSet) end
         if restored then
-            setBindingStatus("binding.saveFailed")
+            setStatus("binding.saveFailed")
         else
-            stopCaptureKeyListening()
-            setBindingStatus("binding.restoreFailed")
+            stopListening()
+            setStatus("binding.restoreFailed")
         end
     end
 
-    local function onCaptureKeyInput(_, input)
+    local function onKey(_, input)
         -- The binding listener and the window's Escape listener can see Escape in either order.
         if input == "ESCAPE" then
-            if listeningForCaptureKey then
-                bindingEscapePending = true
-                stopCaptureKeyListening()
+            if listening then
+                escapePending = true
+                stopListening()
             end
             return
         end
         if InCombatLockdown() then
-            stopCaptureKeyListening()
+            stopListening()
             return
         end
         local key = GetConvertedKeyOrButton(input)
         if not IsKeyPressIgnoredForBinding(key) then
-            assignCaptureKey(CreateKeyChordStringUsingMetaKeyState(key))
+            assignKey(CreateKeyChordStringUsingMetaKeyState(key))
         end
     end
 
-    local function startCaptureKeyListening()
-        if listeningForCaptureKey then
-            stopCaptureKeyListening()
+    local function startListening()
+        if listening then
+            stopListening()
             return
         end
         if InCombatLockdown() then
-            setBindingStatus("binding.combat")
+            setStatus("binding.combat")
             return
         end
-        listeningForCaptureKey = true
-        keybindListener:SetScript("OnKeyDown", onCaptureKeyInput)
+        listening = true
+        keybindListener:SetScript("OnKeyDown", onKey)
         keybindListener:EnableKeyboard(true)
-        setBindingStatus("binding.listening")
+        setStatus("binding.listening")
     end
 
     keybindListener:EnableKeyboard(false)
-    keybindButton:SetScript("OnClick", startCaptureKeyListening)
+    keybindButton:SetScript("OnClick", startListening)
     UI.SetEscapeCloseGuard(optionsWindow, function()
-        if not listeningForCaptureKey and not bindingEscapePending then return false end
-        bindingEscapePending = false
-        if listeningForCaptureKey then stopCaptureKeyListening() end
+        if not listening and not escapePending then return false end
+        escapePending = false
+        if listening then stopListening() end
         return true
     end)
+    refreshButton()
+    return stopListening, refreshButton, keybindListener
+end
+
+local function BuildScreenshotSettings(page)
+    page.titleKey = "page.screenshot"
+    local stopCaptureKeyListening, refreshCaptureKeybindButton, keybindListener =
+        AddBindingButton(page, "SIMPLETWEAKS_CLEAN_SCREENSHOT")
 
     PageSection(page, "section.quality")
     local qualityRow, qualityLayout = PageRow(page, 24)
@@ -414,10 +419,8 @@ local function BuildScreenshotSettings(page)
     end
     page.refreshLocale = refreshCaptureKeybindButton
     keybindListener:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" then
+        if event == "PLAYER_REGEN_DISABLED" or not keybindListener.keyboard then
             stopCaptureKeyListening()
-        elseif not listeningForCaptureKey then
-            setBindingStatus(nil)
         end
     end)
 end
@@ -778,6 +781,7 @@ local function BuildEmoteWheelSettings(page)
             SimpleTweaksDB.emoteWheelCount = ST.NormalizeEmoteWheelCount(count)
         end
     end)
+    local stopBinding, refreshBinding, bindingListener = AddBindingButton(page, "SIMPLETWEAKS_TOGGLE_EMOTE_WHEEL")
     local resetRow, resetLayout = PageRow(page, 24, 8)
     local reset = PageButton(page, resetRow, "control.emoteWheelReset", 220, function()
         if ST.ResetEmoteWheelPosition then
@@ -788,7 +792,25 @@ local function BuildEmoteWheelSettings(page)
     resetLayout.arrange = function(width)
         return FitPageButton(reset, math.min(220, width))
     end
-    page.enter = refreshCount
+    page.enter = function()
+        refreshCount()
+        stopBinding()
+        bindingListener:RegisterEvent("UPDATE_BINDINGS")
+        bindingListener:RegisterEvent("PLAYER_REGEN_DISABLED")
+        bindingListener:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
+    page.leave = function()
+        bindingListener:UnregisterEvent("UPDATE_BINDINGS")
+        bindingListener:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        bindingListener:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        stopBinding()
+    end
+    page.refreshLocale = refreshBinding
+    bindingListener:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" or not bindingListener.keyboard then
+            stopBinding()
+        end
+    end)
 end
 
 local PAGE_BUILDERS = {

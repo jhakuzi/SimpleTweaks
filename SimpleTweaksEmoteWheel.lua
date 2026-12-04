@@ -10,6 +10,11 @@ local HUB_PICK_RADIUS = 46
 local OUTER_PICK_RADIUS = 148
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
+local GOLD_R, GOLD_G, GOLD_B = 0.95, 0.74, 0.32
+
+local function WheelMedia(name)
+    return "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga"
+end
 
 local function Emote(token, icon)
     return {
@@ -77,6 +82,7 @@ local wheel
 local slices
 local arrows
 local hub
+local wedge
 local page = 1
 local holding = false
 local L = ST.GetUIString
@@ -254,6 +260,12 @@ local function ApplyHighlight(slot)
             end
         end
     end
+    if wedge then
+        wedge:SetShown(slot and true or false)
+        if slot and wedge.SetRotation then
+            wedge:SetRotation(-(slot - 1) * (2 * math.pi / SLOT_COUNT))
+        end
+    end
     if not hub then
         return
     end
@@ -354,15 +366,16 @@ end
 
 local function CreateArrow(parent, delta, x, y)
     local button = CreateFrame("Button", nil, parent)
-    button:SetSize(22, 22)
+    button:SetSize(26, 26)
     button:SetPoint("CENTER", parent, "CENTER", x, y or 0)
     button.wheelDelta = delta
-    local prefix = delta < 0 and "Next" or "Prev"
-    local path = "Interface\\Buttons\\UI-SpellbookIcon-" .. prefix .. "Page-"
-    button:SetNormalTexture(path .. "Up")
-    button:SetPushedTexture(path .. "Down")
-    button:SetDisabledTexture(path .. "Disabled")
-    button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetAllPoints(button)
+    icon:SetTexture(WheelMedia("chevron"))
+    icon:SetVertexColor(GOLD_R, GOLD_G, GOLD_B)
+    if delta > 0 and icon.SetRotation then
+        icon:SetRotation(math.pi)
+    end
     button:RegisterForClicks("LeftButtonUp")
     button:SetScript("OnClick", function(self) ST.CycleEmoteWheel(self.wheelDelta) end)
     EnableWheelInput(button)
@@ -376,6 +389,23 @@ local function CreateHub(parent)
     button:RegisterForClicks("LeftButtonUp")
     button:SetScript("OnClick", ST.CloseEmoteWheel)
     EnableWheelInput(button)
+
+    local function HubLayer(name, layer, blend, r, g, b, alpha)
+        local texture = button:CreateTexture(nil, layer)
+        texture:SetAllPoints(button)
+        texture:SetTexture(WheelMedia(name))
+        if blend and texture.SetBlendMode then
+            texture:SetBlendMode(blend)
+        end
+        texture:SetVertexColor(r, g, b)
+        if alpha then
+            texture:SetAlpha(alpha)
+        end
+    end
+    HubLayer("hub_shadow", "BACKGROUND", "BLEND", 0, 0, 0, 0.65)
+    HubLayer("hub_inner", "BACKGROUND", "BLEND", 0.05, 0.035, 0.025, 1)
+    HubLayer("hub_ring", "BORDER", "BLEND", GOLD_R, GOLD_G, GOLD_B, 1)
+    HubLayer("hub_ring_spec", "OVERLAY", "ADD", 1, 0.92, 0.7, 0.7)
 
     local nameText = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     nameText:SetPoint("CENTER", button, "CENTER", 0, 6)
@@ -412,9 +442,33 @@ local function CreateWheel()
         end
     end)
 
-    local plate = frame:CreateTexture(nil, "BACKGROUND")
-    plate:SetAllPoints(frame)
-    plate:SetTexture("Interface\\AddOns\\" .. ST.addonName .. "\\Media\\EmoteWheelPlate.tga")
+    local function WheelLayer(name, layer, blend, r, g, b, alpha, pad, yOffset)
+        local texture = frame:CreateTexture(nil, layer)
+        pad = pad or 0
+        yOffset = yOffset or 0
+        texture:SetPoint("TOPLEFT", frame, "TOPLEFT", -pad, pad + yOffset)
+        texture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", pad, -pad + yOffset)
+        texture:SetTexture(WheelMedia(name))
+        if blend and texture.SetBlendMode then
+            texture:SetBlendMode(blend)
+        end
+        texture:SetVertexColor(r, g, b)
+        if alpha then
+            texture:SetAlpha(alpha)
+        end
+        return texture
+    end
+    WheelLayer("wheel_shadow", "BACKGROUND", "BLEND", 0, 0, 0, 0.55, 14, -8)
+    WheelLayer("wheel_disc", "BACKGROUND", "BLEND", 0.07, 0.05, 0.035, 1)
+    WheelLayer("wheel_shade", "BACKGROUND", "BLEND", 1, 1, 1, 0.9)
+    WheelLayer("wheel_lines", "BORDER", "BLEND", GOLD_R, GOLD_G, GOLD_B, 1)
+    WheelLayer("wheel_rim", "BORDER", "BLEND", GOLD_R, GOLD_G, GOLD_B, 1)
+    WheelLayer("wheel_rim_spec", "ARTWORK", "ADD", 1, 0.9, 0.65, 0.7)
+    WheelLayer("wheel_sheen", "ARTWORK", "ADD", 1, 0.95, 0.8, 0.28)
+    WheelLayer("wheel_glow", "ARTWORK", "ADD", GOLD_R, GOLD_G, GOLD_B, 0.18)
+    WheelLayer("wheel_flare", "OVERLAY", "ADD", 1, 0.92, 0.62, 0.85)
+    wedge = WheelLayer("wheel_wedge", "ARTWORK", "ADD", 1, 0.82, 0.4, 0.55)
+    wedge:Hide()
 
     slices = {}
     for index = 1, SLOT_COUNT do
