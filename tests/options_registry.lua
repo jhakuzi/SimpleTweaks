@@ -448,13 +448,23 @@ for _, frame in ipairs(frames) do
         if frame.listSlot == 20 then emptyListRow = frame end
     end
 end
-assert(occupiedListRow and occupiedListRow.quietStyle and #occupiedListRow.dragGrip.dots == 6
+local gripFile = assert(io.open("Media/drag_grip.tga", "rb"))
+local gripBytes = gripFile:read("*a")
+gripFile:close()
+assert(#gripBytes == 18 + 8 * 16 * 4, "Media/drag_grip.tga is an 8x16 32-bit TGA asset")
+assert(occupiedListRow and occupiedListRow.quietStyle
+    and occupiedListRow.dragGrip.owner == occupiedListRow
+    and occupiedListRow.dragGrip.dots == nil
     and occupiedListRow.dragGrip.gripStyle == "six-dots"
-    and occupiedListRow.dragGrip:IsShown(), "occupied list rows use the neutral style and six-dot grip")
+    and occupiedListRow.dragGrip.texture:find("drag_grip.tga", 1, true)
+    and occupiedListRow.dragGrip:IsShown(),
+    "occupied list rows render the six-dot grip directly as a single texture")
 assert(emptyListRow and not emptyListRow.dragGrip:IsShown(), "empty destination rows stay quiet without a grip")
-assert(collection.dragPreview.dragGrip and collection.dragPreview.dragGrip.gripStyle == "six-dots"
-    and #collection.dragPreview.dragGrip.dots == 6,
-    "the drag preview shares the unified six-dot grip")
+assert(collection.dragPreview.dragGrip
+    and collection.dragPreview.dragGrip.owner == collection.dragPreview
+    and collection.dragPreview.dragGrip.gripStyle == "six-dots"
+    and collection.dragPreview.dragGrip.texture:find("drag_grip.tga", 1, true),
+    "the drag preview shares the unified single-texture six-dot grip")
 local collectionEmotes = assert(collection.catalogEmotes, "the collection exposes its emote catalog index")
 for _, emote in ipairs(ST.EMOTE_CATALOG) do
     assert(collectionEmotes[emote.id], "the collection includes catalog emote " .. emote.id)
@@ -516,30 +526,31 @@ for _, frame in ipairs(frames) do
     end
 end
 assert(helloButton and helloButton:GetText() == "Hallo", "search finds the localized catalog label")
-assert(helloButton.quietStyle and helloButton.template == nil and #helloButton.dragGrip.dots == 6
+assert(helloButton.quietStyle and helloButton.template == nil
+    and helloButton.dragGrip.owner == helloButton
+    and helloButton.dragGrip.dots == nil
     and helloButton.dragGrip.gripStyle == "six-dots"
+    and helloButton.dragGrip.texture == occupiedListRow.dragGrip.texture
     and helloButton.dragGrip:GetWidth() == occupiedListRow.dragGrip:GetWidth()
     and helloButton.dragGrip:GetHeight() == occupiedListRow.dragGrip:GetHeight(),
-    "catalog entries and list rows share the exact same six-dot drag grip geometry")
+    "catalog entries and list rows share the exact same single-texture six-dot drag grip")
 do
-    local function AssertUniformGripDots(grip)
-        local w, h = grip.dots[1]:GetSize()
-        assert(w > 0 and w == h, "grip dots are square")
-        for _, dot in ipairs(grip.dots) do
-            local dw, dh = dot:GetSize()
-            assert(dw == w and dh == h, "every dot in a grip has identical dimensions")
-        end
+    local function AssertPixelGripGeometry(grip)
+        local w, h = grip:GetSize()
+        assert(w > 0 and h > 0 and math.abs(w * 5 - h * 3) < 0.001,
+            "single-texture drag grip preserves exact 3:5 six-dot geometry")
     end
-    AssertUniformGripDots(helloButton.dragGrip)
-    AssertUniformGripDots(occupiedListRow.dragGrip)
-    AssertUniformGripDots(collection.dragPreview.dragGrip)
+    AssertPixelGripGeometry(helloButton.dragGrip)
+    AssertPixelGripGeometry(occupiedListRow.dragGrip)
+    AssertPixelGripGeometry(collection.dragPreview.dragGrip)
     local previousPhysical = GetPhysicalScreenSize
     GetPhysicalScreenSize = function() return 1920, 1080 end
     UIParent.scale = 0.64
     collection:Fire("OnEvent", "UI_SCALE_CHANGED")
-    AssertUniformGripDots(helloButton.dragGrip)
-    AssertUniformGripDots(occupiedListRow.dragGrip)
-    assert(helloButton.dragGrip.dots[1]:GetWidth() == occupiedListRow.dragGrip.dots[1]:GetWidth(),
+    AssertPixelGripGeometry(helloButton.dragGrip)
+    AssertPixelGripGeometry(occupiedListRow.dragGrip)
+    assert(helloButton.dragGrip:GetWidth() == occupiedListRow.dragGrip:GetWidth()
+        and helloButton.dragGrip:GetHeight() == occupiedListRow.dragGrip:GetHeight(),
         "scaled UI keeps catalog and list drag grips identical")
     UIParent.scale = nil
     GetPhysicalScreenSize = previousPhysical
@@ -585,10 +596,10 @@ end
 assert(helloPlayButton and helloPlayButton:GetText() == "", "each tile has a dedicated play button")
 assert(helloPlayButton.quietStyle and helloPlayButton.template == nil
     and helloPlayButton.owner == helloButton and helloPlayButton.points.RIGHT
-    and helloPlayButton.quietBackground.color[4] == 0
+    and not helloPlayButton.quietBackground and not helloPlayButton.label
     and helloPlayButton.playIcon.texture:find("play_triangle.tga", 1, true)
     and helloPlayButton.playIcon.vertexColor[4] < 1,
-    "the play control uses a quiet triangle texture")
+    "the play control uses a quiet triangle texture without redundant background or label")
 local playFile = assert(io.open("Media/play_triangle.tga", "rb"))
 playFile:close()
 helloPlayButton:Fire("OnEnter")
@@ -923,17 +934,17 @@ do
             and previewPoint[4] == cursorX + 14 and previewPoint[5] == cursorY,
             "dragging shows the emote entry beside the cursor")
         if expectHighlight == false then
-            assert(not row.dropHighlight:IsShown() and not row.dropValid:IsShown(),
+            assert(not row.dropIndicator:IsShown() and row.dropState == nil,
                 "invalid catalog drops do not mark a destination")
         else
-            assert(row.dropHighlight:IsShown() and row.dropValid:IsShown(),
+            assert(row.dropIndicator:IsShown() and row.dropState == "target",
                 "catalog drag highlights the indexed destination")
             local other = CollectionRow(slot == 1 and 2 or 1)
-            assert(other.dropValid:IsShown() and not other.dropHighlight:IsShown(),
+            assert(other.dropIndicator:IsShown() and other.dropState == "valid",
                 "other valid rows stay marked while the cursor row is stronger")
         end
         tile:Fire("OnDragStop")
-        assert(not collection.dragPreview:IsShown() and not row.dropHighlight:IsShown(),
+        assert(not collection.dragPreview:IsShown() and not row.dropIndicator:IsShown() and row.dropState == nil,
             "ending the drag clears the preview and the destination mark")
         return row
     end
@@ -956,13 +967,13 @@ do
     cursorX, cursorY = 320, 98
     source:Fire("OnDragStart")
     collection:Fire("OnUpdate")
-    assert(target.dropHighlight:IsShown() and target.dropValid:IsShown()
-        and not source.dropValid:IsShown()
+    assert(target.dropIndicator:IsShown() and target.dropState == "target"
+        and not source.dropIndicator:IsShown() and source.dropState == nil
         and collection.dragPreview:IsShown()
         and collection.dragPreviewText:GetText() == source:GetText(),
         "reordering previews the list entry and marks the other rows")
     source:Fire("OnDragStop")
-    assert(not collection.dragPreview:IsShown() and not target.dropHighlight:IsShown())
+    assert(not collection.dragPreview:IsShown() and not target.dropIndicator:IsShown() and target.dropState == nil)
     tokens = ST.EmoteWheelTokens(3)
     assert(tokens[1] == "AGREE" and tokens[2] == "BYE" and tokens[3] == "CHEER"
         and tokens[4] == "HELLO", "right-column drag reorders the current list")

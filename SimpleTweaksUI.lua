@@ -131,20 +131,44 @@ function UI.CreatePanel(name, parent, alpha)
     return panel, true
 end
 
-function UI.CreateCompactPanel(name, parent, alpha)
-    local panel = CreateFrame("Frame", name, parent, "BackdropTemplate")
-    if panel.SetBackdrop then
-        panel:SetBackdrop({
+local SURFACE_BACKDROPS = {}
+
+local function GetSurfaceBackdrop(edgeSize, insetPad)
+    local key = edgeSize .. ":" .. insetPad
+    local backdrop = SURFACE_BACKDROPS[key]
+    if not backdrop then
+        backdrop = {
             bgFile = "Interface\\Buttons\\WHITE8X8",
             edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
             tile = false,
-            edgeSize = 12,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 },
-        })
-        panel:SetBackdropColor(0.06, 0.045, 0.03, alpha or 0.94)
-        panel:SetBackdropBorderColor(0.78, 0.58, 0.28, 0.95)
+            edgeSize = edgeSize,
+            insets = { left = insetPad, right = insetPad, top = insetPad, bottom = insetPad },
+        }
+        SURFACE_BACKDROPS[key] = backdrop
     end
-    return panel
+    return backdrop
+end
+
+function UI.CreateSurface(name, parent, edgeSize, insetPad, bgColor, borderColor)
+    local frame = CreateFrame("Frame", name, parent, "BackdropTemplate")
+    if frame.SetBackdrop then
+        frame:SetBackdrop(GetSurfaceBackdrop(edgeSize or 10, insetPad or 2))
+        if bgColor then
+            frame:SetBackdropColor(bgColor[1], bgColor[2], bgColor[3], bgColor[4])
+        end
+        if borderColor then
+            frame:SetBackdropBorderColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+        end
+    end
+    return frame
+end
+
+local COMPACT_BORDER = { 0.78, 0.58, 0.28, 0.95 }
+local INSET_BG = { 0.08, 0.06, 0.045, 0.97 }
+local INSET_BORDER = { 0.55, 0.39, 0.2, 0.9 }
+
+function UI.CreateCompactPanel(name, parent, alpha)
+    return UI.CreateSurface(name, parent, 12, 3, { 0.06, 0.045, 0.03, alpha or 0.94 }, COMPACT_BORDER)
 end
 
 function UI.SetPanelTitle(panel, title, nativeTitle)
@@ -329,16 +353,7 @@ function UI.CreateCheckbox(parent, text)
 end
 
 function UI.CreateInset(parent)
-    local inset = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    inset:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 10,
-        insets = { left = 2, right = 2, top = 2, bottom = 2 },
-    })
-    inset:SetBackdropColor(0.08, 0.06, 0.045, 0.97)
-    inset:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.9)
-    return inset
+    return UI.CreateSurface(nil, parent, 10, 2, INSET_BG, INSET_BORDER)
 end
 
 function UI.CreateSearchBox(parent, name)

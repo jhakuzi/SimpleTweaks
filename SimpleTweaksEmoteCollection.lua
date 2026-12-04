@@ -206,8 +206,15 @@ local collectionChrome = {
     resizeInterval = 0.05,
 }
 local PLAY_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\play_triangle.tga"
+local DRAG_GRIP_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\drag_grip.tga"
 local PLAY_REST = { 0.78, 0.64, 0.40, 0.72 }
 local PLAY_HOVER = { 1, 0.86, 0.48, 1 }
+local SURFACE_COLORS = {
+    confirmBg = { 0.08, 0.06, 0.045, 0.98 },
+    confirmBorder = { 0.55, 0.39, 0.2, 0.95 },
+    previewBg = { 0.10, 0.085, 0.065, 0.96 },
+    previewBorder = { 0.72, 0.56, 0.30, 0.95 },
+}
 
 local function TintPlay(play, hovering)
     local icon = play and play.playIcon
@@ -248,6 +255,18 @@ local function CreateQuietButton(parent, fontObject)
     return button
 end
 
+local function CreateQuietIconButton(parent)
+    local button = CreateFrame("Button", nil, parent)
+    button:EnableMouse(true)
+    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints(button)
+    highlight:SetColorTexture(0.82, 0.64, 0.30, 0.18)
+    button:SetHighlightTexture(highlight)
+    button.quietHighlight = highlight
+    button.quietStyle = true
+    return button
+end
+
 local function DragGripMetrics(frame)
     local px = 1
     if type(GetPhysicalScreenSize) == "function" then
@@ -261,16 +280,14 @@ local function DragGripMetrics(frame)
         end
     end
     local dotPx = math.max(2, math.floor(2 / px + 0.5))
-    local dotSize = dotPx * px
-    local step = (dotPx * 2) * px
     local width = (dotPx * 3) * px
     local height = (dotPx * 5) * px
-    return px, dotSize, step, width, height
+    return px, width, height
 end
 
-local function LayoutDragGrip(grip, px, dotSize, step, width, height)
+local function LayoutDragGrip(grip, px, width, height)
     if not px then
-        px, dotSize, step, width, height = DragGripMetrics(grip)
+        px, width, height = DragGripMetrics(grip.gripParent or panel)
     end
     local parent = grip.gripParent
     local offset = grip.gripOffset or 5
@@ -284,52 +301,36 @@ local function LayoutDragGrip(grip, px, dotSize, step, width, height)
     else
         grip:SetPoint("LEFT", parent, "LEFT", snappedX, 0)
     end
-    local index = 1
-    for row = 1, 3 do
-        for column = 1, 2 do
-            local dot = grip.dots[index]
-            dot:SetSize(dotSize, dotSize)
-            dot:ClearAllPoints()
-            dot:SetPoint("TOPLEFT", grip, "TOPLEFT", (column - 1) * step, -(row - 1) * step)
-            index = index + 1
-        end
-    end
 end
 
 local function RefreshDragGrips(force)
-    local px, dotSize, step, width, height = DragGripMetrics(panel)
+    local px, width, height = DragGripMetrics(panel)
     if not force and dragUi.lastPx == px then return end
     dragUi.lastPx = px
-    dragUi.cachedPx, dragUi.cachedDot, dragUi.cachedStep, dragUi.cachedW, dragUi.cachedH =
-        px, dotSize, step, width, height
+    dragUi.cachedPx, dragUi.cachedW, dragUi.cachedH = px, width, height
     for _, grip in ipairs(dragGrips) do
-        LayoutDragGrip(grip, px, dotSize, step, width, height)
+        LayoutDragGrip(grip, px, width, height)
     end
 end
 dragUi.refreshGrips = RefreshDragGrips
 
 local function CreateDragGrip(parent, offset)
-    local grip = CreateFrame("Frame", nil, parent)
-    grip:EnableMouse(false)
+    local grip = parent:CreateTexture(nil, "ARTWORK")
+    if grip.SetSnapToPixelGrid then grip:SetSnapToPixelGrid(false) end
+    if grip.SetTexelSnappingBias then grip:SetTexelSnappingBias(0) end
+    grip:SetTexture(DRAG_GRIP_TEXTURE, "CLAMP", "CLAMP", "NEAREST")
+    if grip.SetTexCoord then grip:SetTexCoord(0, 6 / 8, 0, 10 / 16) end
+    grip:SetVertexColor(0.78, 0.68, 0.48, 0.9)
     grip.gripParent = parent
     grip.gripOffset = offset or 5
     grip.gripStyle = "six-dots"
-    grip.dots = {}
-    for _ = 1, 6 do
-        local dot = grip:CreateTexture(nil, "ARTWORK")
-        if dot.SetSnapToPixelGrid then dot:SetSnapToPixelGrid(false) end
-        if dot.SetTexelSnappingBias then dot:SetTexelSnappingBias(0) end
-        dot:SetColorTexture(0.78, 0.68, 0.48, 0.9)
-        grip.dots[#grip.dots + 1] = dot
-    end
     dragGrips[#dragGrips + 1] = grip
     if not dragUi.cachedPx then
-        local px, dotSize, step, width, height = DragGripMetrics(panel or grip)
-        dragUi.cachedPx, dragUi.cachedDot, dragUi.cachedStep, dragUi.cachedW, dragUi.cachedH =
-            px, dotSize, step, width, height
+        local px, width, height = DragGripMetrics(panel or parent)
+        dragUi.cachedPx, dragUi.cachedW, dragUi.cachedH = px, width, height
         dragUi.lastPx = px
     end
-    LayoutDragGrip(grip, dragUi.cachedPx, dragUi.cachedDot, dragUi.cachedStep, dragUi.cachedW, dragUi.cachedH)
+    LayoutDragGrip(grip, dragUi.cachedPx, dragUi.cachedW, dragUi.cachedH)
     return grip
 end
 
@@ -631,7 +632,11 @@ local function ShowReplacementMenu(wheelIndex)
     local columnGap = 5
     local buttonWidth = math.floor((width - 16 - columnGap) / 2)
     local tokens = ST.EmoteWheelTokens(wheelIndex)
-    for slot = 1, ST.EmoteWheelSlotCount(wheelIndex) do
+    local slotCount = ST.EmoteWheelSlotCount(wheelIndex)
+    if contextMenu and contextMenu.ensureReplacements then
+        contextMenu.ensureReplacements(slotCount)
+    end
+    for slot = 1, slotCount do
         local button = replacementButtons[slot]
         button:Show()
         button.slot = slot
@@ -835,33 +840,41 @@ local function CreateContextMenu()
     panel.renameSave = renameSave
     backMenuButton = CreateMenuButton(L("emoteCollection.back"), "back")
 
+    local function OnWheelMenuClick(self)
+        menuOrigin = "lists"
+        AddToWheel(self.wheelIndex)
+    end
     for wheelIndex = 1, 3 do
         local button = CreateMenuButton("")
         button.contextWheel = wheelIndex
-        button:SetScript("OnClick", function(self)
-            menuOrigin = "lists"
-            AddToWheel(self.wheelIndex)
-        end)
+        button:SetScript("OnClick", OnWheelMenuClick)
         wheelMenuButtons[wheelIndex] = button
     end
-    for slot = 1, 20 do
-        local button = CreateMenuButton("")
-        button.contextSlot = slot
-        button:SetScript("OnClick", function(self) FinishAdding(selectedWheel, self.slot) end)
-        button:SetScript("OnEnter", function(self)
-            activeTooltip = self
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self:GetText())
-            GameTooltip:Show()
-        end)
-        button:SetScript("OnLeave", function(self)
-            if activeTooltip == self then
-                activeTooltip = nil
-                GameTooltip:Hide()
-            end
-        end)
-        replacementButtons[slot] = button
-        button:Hide()
+    local function OnReplacementClick(self)
+        FinishAdding(selectedWheel, self.slot)
+    end
+    local function OnReplacementEnter(self)
+        activeTooltip = self
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self:GetText())
+        GameTooltip:Show()
+    end
+    local function OnReplacementLeave(self)
+        if activeTooltip == self then
+            activeTooltip = nil
+            GameTooltip:Hide()
+        end
+    end
+    contextMenu.ensureReplacements = function(count)
+        for slot = #replacementButtons + 1, count do
+            local button = CreateMenuButton("")
+            button.contextSlot = slot
+            button:SetScript("OnClick", OnReplacementClick)
+            button:SetScript("OnEnter", OnReplacementEnter)
+            button:SetScript("OnLeave", OnReplacementLeave)
+            replacementButtons[slot] = button
+            button:Hide()
+        end
     end
     contextMenu:SetScript("OnHide", function()
         contextOutside:Hide()
@@ -1067,12 +1080,9 @@ local function CreateTileSlot()
     tile:SetScript("OnEnter", virtualGrid.onTileEnter)
     tile:SetScript("OnLeave", virtualGrid.onTileLeave)
 
-    local play = CreateQuietButton(tile, "GameFontHighlightSmall")
+    local play = CreateQuietIconButton(tile)
     play:SetSize(20, TILE_HEIGHT)
     play:SetPoint("RIGHT", tile, "RIGHT")
-    play:SetText("")
-    play.quietBackground:SetColorTexture(0, 0, 0, 0)
-    play.quietHighlight:SetColorTexture(0.82, 0.64, 0.30, 0.18)
     local playIcon = play:CreateTexture(nil, "ARTWORK")
     playIcon:SetSize(9, 10)
     playIcon:SetPoint("CENTER", play, "CENTER", 0, 0)
@@ -1573,19 +1583,11 @@ local function CreateCollection()
     panel.clearListButton = clearButton
     clearUi.button = clearButton
 
-    local clearConfirm = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    local clearConfirm = UI.CreateSurface(nil, panel, 10, 2, SURFACE_COLORS.confirmBg, SURFACE_COLORS.confirmBorder)
     clearConfirm:SetFrameStrata("FULLSCREEN_DIALOG")
     clearConfirm:SetClampedToScreen(true)
     clearConfirm:EnableMouse(true)
     clearConfirm:SetHeight(58)
-    clearConfirm:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 10,
-        insets = { left = 2, right = 2, top = 2, bottom = 2 },
-    })
-    clearConfirm:SetBackdropColor(0.08, 0.06, 0.045, 0.98)
-    clearConfirm:SetBackdropBorderColor(0.55, 0.39, 0.2, 0.95)
     clearConfirm:SetPoint("BOTTOMLEFT", clearButton, "TOPLEFT", 0, 6)
     clearConfirm:SetPoint("BOTTOMRIGHT", clearButton, "TOPRIGHT", 0, 6)
     clearConfirm:Hide()
@@ -1644,11 +1646,56 @@ local function CreateCollection()
     panel.listStatus = listStatus
     panel.listChoices = listChoices
 
+    local function SetRowDropState(row, state)
+        if not row or not row.dropIndicator or row.dropState == state then return end
+        row.dropState = state
+        if state == "target" then
+            row.dropIndicator:SetColorTexture(1, 0.82, 0.15, 0.30)
+            row.dropIndicator:Show()
+        elseif state == "valid" then
+            row.dropIndicator:SetColorTexture(0.82, 0.62, 0.28, 0.18)
+            row.dropIndicator:Show()
+        else
+            row.dropIndicator:Hide()
+        end
+    end
+    local function OnListRowClick(self, mouseButton)
+        if mouseButton == "RightButton" and self.listEmote then
+            OpenContextMenu(self.listEmote, self.listSlot)
+        end
+    end
+    local function OnListRowDragStart(self)
+        local emote = self.listEmote
+        if not emote then return end
+        if panel.BeginCollectionDrag then
+            panel.BeginCollectionDrag("list", emote, self.listSlot, self:GetText())
+        end
+    end
+    local function OnListRowDragStop()
+        if panel.FinishCollectionDrag then panel.FinishCollectionDrag() end
+    end
+    local function OnListRowEnter(self)
+        self.quietHighlight:Show()
+        if self.listEmote and not dragUi.state then
+            activeTooltip = self
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText(self.listSlot .. ". " .. self.listLabel)
+            GameTooltip:AddLine("/" .. self.listEmote.token, 0.9, 0.79, 0.61)
+            GameTooltip:Show()
+        end
+    end
+    local function OnListRowLeave(self)
+        self.quietHighlight:Hide()
+        if activeTooltip == self then
+            activeTooltip = nil
+            GameTooltip:Hide()
+        end
+    end
+
     for slot = 1, 20 do
         local row = CreateQuietButton(listContent)
         row:SetSize(140, 22)
-        local grip = CreateDragGrip(row, 5)
-        row.dragGrip = grip
+        row.dragGrip = CreateDragGrip(row, 5)
         local label = row.label
         label:ClearAllPoints()
         label:SetPoint("LEFT", row, "LEFT", 17, 0)
@@ -1657,52 +1704,17 @@ local function CreateCollection()
         row.listSlot = slot
         row:SetPoint("TOPLEFT", listContent, "TOPLEFT", 0, -(slot - 1) * 24)
         row:SetPoint("TOPRIGHT", listContent, "TOPRIGHT", 0, -(slot - 1) * 24)
-        local highlight = row:CreateTexture(nil, "OVERLAY")
-        highlight:SetAllPoints(row)
-        if highlight.SetColorTexture then
-            highlight:SetColorTexture(1, 0.82, 0.15, 0.24)
-        end
-        highlight:Hide()
-        row.dropHighlight = highlight
-        local valid = row:CreateTexture(nil, "BORDER")
-        valid:SetAllPoints(row)
-        valid:SetColorTexture(0.82, 0.62, 0.28, 0.18)
-        valid:Hide()
-        row.dropValid = valid
+        local dropIndicator = row:CreateTexture(nil, "OVERLAY")
+        dropIndicator:SetAllPoints(row)
+        dropIndicator:Hide()
+        row.dropIndicator = dropIndicator
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row:SetScript("OnClick", function(self, mouseButton)
-            if mouseButton == "RightButton" and self.listEmote then
-                OpenContextMenu(self.listEmote, self.listSlot)
-            end
-        end)
+        row:SetScript("OnClick", OnListRowClick)
         row:RegisterForDrag("LeftButton")
-        row:SetScript("OnDragStart", function(self)
-            local emote = self.listEmote
-            if not emote then return end
-            if panel.BeginCollectionDrag then
-                panel.BeginCollectionDrag("list", emote, self.listSlot, self:GetText())
-            end
-        end)
-        row:SetScript("OnDragStop", function()
-            if panel.FinishCollectionDrag then panel.FinishCollectionDrag() end
-        end)
-        row:SetScript("OnEnter", function(self)
-            self.quietHighlight:Show()
-            if self.listEmote and not dragUi.state then
-                activeTooltip = self
-                GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-                GameTooltip:SetText(self.listSlot .. ". " .. self.listLabel)
-                GameTooltip:AddLine("/" .. self.listEmote.token, 0.9, 0.79, 0.61)
-                GameTooltip:Show()
-            end
-        end)
-        row:SetScript("OnLeave", function(self)
-            self.quietHighlight:Hide()
-            if activeTooltip == self then
-                activeTooltip = nil
-                GameTooltip:Hide()
-            end
-        end)
+        row:SetScript("OnDragStart", OnListRowDragStart)
+        row:SetScript("OnDragStop", OnListRowDragStop)
+        row:SetScript("OnEnter", OnListRowEnter)
+        row:SetScript("OnLeave", OnListRowLeave)
         listBar.BindWheel(row)
         listRows[slot] = row
     end
@@ -1733,19 +1745,11 @@ local function CreateCollection()
         if onChanged then onChanged() end
     end
 
-    local dragPreview = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    local dragPreview = UI.CreateSurface(nil, UIParent, 8, 2, SURFACE_COLORS.previewBg, SURFACE_COLORS.previewBorder)
     dragPreview:SetFrameStrata("TOOLTIP")
     dragPreview:EnableMouse(false)
     dragPreview:SetClampedToScreen(true)
     dragPreview:SetSize(168, 24)
-    dragPreview:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 8,
-        insets = { left = 2, right = 2, top = 2, bottom = 2 },
-    })
-    dragPreview:SetBackdropColor(0.10, 0.085, 0.065, 0.96)
-    dragPreview:SetBackdropBorderColor(0.72, 0.56, 0.30, 0.95)
     dragPreview:Hide()
     dragPreview.dragGrip = CreateDragGrip(dragPreview, 6)
     local dragPreviewLabel = dragPreview:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1798,8 +1802,7 @@ local function CreateCollection()
     local function ClearCollectionDrag()
         panel:SetScript("OnUpdate", nil)
         for _, row in ipairs(listRows) do
-            if row.dropHighlight and row.dropHighlight:IsShown() then row.dropHighlight:Hide() end
-            if row.dropValid and row.dropValid:IsShown() then row.dropValid:Hide() end
+            SetRowDropState(row, nil)
         end
         dragUi.dropTarget = nil
         dragUi.state = nil
@@ -1821,8 +1824,10 @@ local function CreateCollection()
         local nextTarget = (hovered and RowCanReceive(hovered, state)) and hovered or nil
         local prevTarget = dragUi.dropTarget
         if prevTarget ~= nextTarget then
-            if prevTarget and prevTarget.dropHighlight then prevTarget.dropHighlight:Hide() end
-            if nextTarget and nextTarget.dropHighlight then nextTarget.dropHighlight:Show() end
+            if prevTarget then
+                SetRowDropState(prevTarget, RowCanReceive(prevTarget, state) and "valid" or nil)
+            end
+            if nextTarget then SetRowDropState(nextTarget, "target") end
             dragUi.dropTarget = nextTarget
         end
     end
@@ -1846,8 +1851,7 @@ local function CreateCollection()
             dragPreviewLabel:SetText(label or emote.label or emote.id)
         end
         for _, row in ipairs(listRows) do
-            if row.dropValid then row.dropValid:SetShown(RowCanReceive(row, state)) end
-            if row.dropHighlight then row.dropHighlight:Hide() end
+            SetRowDropState(row, RowCanReceive(row, state) and "valid" or nil)
         end
         panel:SetScript("OnUpdate", UpdateCollectionDrag)
         UpdateCollectionDrag()
@@ -1936,6 +1940,12 @@ local function CreateCollection()
             end
         end
     end
+    local function OnCategoryButtonClick(self)
+        pinnedCategory = self.categoryId
+        local top = self.categoryTop or 0
+        collectionScroll:SetVerticalScroll(math.min(top, collectionScroll:GetVerticalScrollRange()))
+        ApplyCategoryHighlight(pinnedCategory)
+    end
     local function CreateCategoryButton(id)
         local button = CreateQuietButton(sidebarContent)
         button:SetHeight(25)
@@ -1948,12 +1958,7 @@ local function CreateCollection()
         bar:Hide()
         button.activeBar = bar
         button.label:SetTextColor(1, 1, 1)
-        button:SetScript("OnClick", function(self)
-            pinnedCategory = self.categoryId
-            local top = self.categoryTop or 0
-            collectionScroll:SetVerticalScroll(math.min(top, collectionScroll:GetVerticalScrollRange()))
-            ApplyCategoryHighlight(pinnedCategory)
-        end)
+        button:SetScript("OnClick", OnCategoryButtonClick)
         sidebarBar.BindWheel(button)
         categoryButtons[id] = button
         return button
