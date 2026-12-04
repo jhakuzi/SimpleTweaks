@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1 - 2026-12-04
+
+- Die Emote-Liste im Spiel nutzt wieder den klassischen WoW-Fensterstil. Die Emote-Sammlung in den Einstellungen behält ihr neues Design.
+- Leere und kurze Listen behalten einen intakten Rahmen.
+
 ## 1.5.0 - 2026-12-04
 
 ### Emote-Sammlung
