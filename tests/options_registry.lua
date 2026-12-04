@@ -455,10 +455,7 @@ assert(emptyListRow and not emptyListRow.dragGrip:IsShown(), "empty destination 
 assert(collection.dragPreview.dragGrip and collection.dragPreview.dragGrip.gripStyle == "six-dots"
     and #collection.dragPreview.dragGrip.dots == 6,
     "the drag preview shares the unified six-dot grip")
-local collectionEmotes = {}
-for _, frame in ipairs(frames) do
-    if frame.emote then collectionEmotes[frame.emote.id] = true end
-end
+local collectionEmotes = assert(collection.catalogEmotes, "the collection exposes its emote catalog index")
 for _, emote in ipairs(ST.EMOTE_CATALOG) do
     assert(collectionEmotes[emote.id], "the collection includes catalog emote " .. emote.id)
 end
@@ -467,6 +464,8 @@ for _, wheel in ipairs(ST.EMOTE_WHEELS) do
         assert(collectionEmotes[emote.id], "the collection includes wheel emote " .. emote.id)
     end
 end
+assert(collection.tilePool and #collection.tilePool > 0 and #collection.tilePool < 150,
+    "viewport virtualization pools only visible and buffered emote tiles")
 local collectionScroll = collection.collectionScroll
 local greetingsButton
 for _, frame in ipairs(frames) do
@@ -568,6 +567,13 @@ do
     collectionScroll:SetVerticalScroll(0)
     search:SetText("hello")
 end
+helloButton = nil
+for _, frame in ipairs(frames) do
+    if frame.emote and frame.emote.id == "HELLO" and frame.collectionRole == "tile" and frame:IsShown() then
+        helloButton = frame
+    end
+end
+assert(helloButton and helloButton:GetText() == "Hallo")
 helloButton:Click("LeftButton")
 assert(not playedCollectionEmote, "left-clicking the emote tile does not play it")
 local helloPlayButton
@@ -635,6 +641,8 @@ local function ListRowFor(id)
         end
     end
 end
+search:SetText("hello")
+helloButton = assert(FindCollectionEmote("HELLO", "tile"))
 helloButton:Click("RightButton")
 local renameButton = FindContextFrame("contextAction", "rename")
 assert(renameButton and renameButton:GetText() == ST.GetUIString("emoteCollection.rename"),
@@ -723,6 +731,8 @@ end
 
 local tokensBeforeDuplicate = ST.EmoteWheelTokens(1)
 playedCollectionEmote = nil
+search:SetText("hello")
+helloButton = assert(FindCollectionEmote("HELLO", "tile"))
 helloButton:Click("RightButton")
 local contextList = FindContextFrame("contextAction", "list")
 local contextFavorites = FindContextFrame("contextAction", "favorites")
@@ -735,10 +745,13 @@ assert(collection.contextMenu:IsShown() and collection.contextMenu:IsClampedToSc
 assert(not playedCollectionEmote and contextList and contextFavorites,
     "right-click opens actions without playing the emote")
 collection.contextOutside:Click("LeftButton")
+helloPlayButton = assert(FindCollectionEmote("HELLO", "play"))
 helloPlayButton:Click("RightButton")
 assert(collection.contextMenu:IsShown() and not playedCollectionEmote,
     "right-clicking the play area opens the menu without playing")
 collection.contextOutside:Click("LeftButton")
+search:SetText("hello")
+helloButton = assert(FindCollectionEmote("HELLO", "tile"))
 helloButton:Click("RightButton")
 contextList = FindContextFrame("contextAction", "list")
 contextList:Click()
@@ -1011,6 +1024,7 @@ SimpleTweaksDB.emoteWheelLayout = next(originalWheelLayout) and originalWheelLay
 SimpleTweaksDB.emoteWheelFavorites = originalFavoriteSetting
 ST.SetEmoteWheelFavorites = originalSetFavorites
 search:SetText("")
+greetingsButton:Click()
 local helloTile = assert(FindCollectionEmote("HELLO", "tile"))
 helloTile:Click("RightButton")
 assert(collection.contextMenu:IsShown())
@@ -1028,6 +1042,8 @@ do
     assert(collection.registeredDrag and collection.registeredDrag[1] == "LeftButton",
         "emote collection registers left-button moving")
 
+    greetingsButton:Click()
+    helloTile = assert(FindCollectionEmote("HELLO", "tile"))
     helloTile:Click("RightButton")
     assert(collection.contextMenu:IsShown())
     collection:Fire("OnDragStart")
@@ -1099,6 +1115,70 @@ do
     UIParent:SetSize(originalScreenWidth, originalScreenHeight)
     assert(collection.width == 1100 and collection.height == 700,
         "restoring the viewport restores the saved collection dimensions")
+    SimpleTweaksDB.emoteCollectionWidth = nil
+    SimpleTweaksDB.emoteCollectionHeight = nil
+
+    -- Verify viewport virtualization pooling across full scroll range
+    collection:SetSize(900, 540)
+    collection.collectionScroll:SetVerticalScroll(0)
+    local topVisibleId
+    for _, slot in ipairs(collection.tilePool) do
+        if slot.tile:IsShown() and slot.emote then
+            topVisibleId = slot.emote.id
+            break
+        end
+    end
+    assert(topVisibleId, "top viewport renders visible emote tiles")
+    collection.collectionScroll:SetVerticalScroll(collection.collectionScroll:GetVerticalScrollRange())
+    local topStillVisible, bottomVisibleCount = false, 0
+    for _, slot in ipairs(collection.tilePool) do
+        if slot.tile:IsShown() and slot.emote then
+            bottomVisibleCount = bottomVisibleCount + 1
+            if slot.emote.id == topVisibleId then topStillVisible = true end
+        end
+    end
+    assert(bottomVisibleCount > 0 and not topStillVisible and #collection.tilePool < 150,
+        "scrolling recycles pooled tiles instead of keeping every catalog emote active")
+
+    -- Verify symmetric coalesced resize throttling and perf instrumentation
+    local prevGetTime = GetTime
+    local prevPrint = print
+    local fakeNow = 10
+    GetTime = function() return fakeNow end
+    print = function() end
+    ST.EmotePerf("start")
+    assert(ST.PerfRecord ~= nil, "EmotePerf hooks resize profiling when started")
+    collection:ClearAllPoints()
+    collection:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 20, 760)
+    collection:SetSize(1100, 620)
+    cursorX, cursorY, leftMouseDown = 500, 500, true
+    grip:Fire("OnMouseDown", "LeftButton")
+    for step = 1, 24 do
+        fakeNow = fakeNow + (1 / 120)
+        cursorX = 500 - step * 15
+        cursorY = 500 + step * 8
+        grip:Fire("OnUpdate")
+        if collection.collectionInset.scripts.OnUpdate then
+            collection.collectionInset:Fire("OnUpdate")
+        end
+    end
+    assert(SimpleTweaksEmoteCollectionSearch.points.TOPRIGHT[4]
+        <= 10 + collection.collectionScroll.width,
+        "search bar stays clamped inside the viewport even on skipped shrink frames")
+    leftMouseDown = false
+    grip:Fire("OnMouseUp", "LeftButton")
+    local perfReport = ST.EmotePerf("stop")
+    print = prevPrint
+    GetTime = prevGetTime
+    assert(ST.PerfRecord == nil, "EmotePerf removes its hook when stopped")
+    assert(collection.collectionInset.scripts.OnUpdate == nil,
+        "stopping resize detaches the layout coalescer OnUpdate")
+    assert(perfReport.stats.OnSizeChanged and perfReport.stats.OnSizeChanged.calls >= 24
+        and perfReport.stats.FlushCollectionLayout
+        and perfReport.stats.FlushCollectionLayout.calls < 10,
+        "shrinking coalesces expensive layout flushes instead of running every frame")
+    AssertCollectionNoClipping()
+
     SimpleTweaksDB.emoteCollectionWidth = nil
     SimpleTweaksDB.emoteCollectionHeight = nil
     ST.CloseEmoteCollection()

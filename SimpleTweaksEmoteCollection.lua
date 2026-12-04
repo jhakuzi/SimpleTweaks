@@ -119,7 +119,6 @@ local CategoryFromScroll
 local HideClearConfirm = function() end
 local categoryButtons = {}
 local sectionHeaders = {}
-local emoteButtons = {}
 local emptyLabel
 local currentSearch = ""
 local activeTooltip
@@ -145,6 +144,40 @@ local rootMenuRows = 3
 local menuAnchorX
 local menuAnchorY
 local dragGrips = {}
+local virtualGrid = {
+    rows = {},
+    rowCount = 0,
+    pool = {},
+    idle = {},
+    idleCount = 0,
+    activeById = {},
+    needed = {},
+    free = {},
+    visibleHeaders = {},
+    catalogEmotes = {},
+}
+local perf = {
+    enabled = false,
+    stats = {},
+}
+local function PerfNow()
+    if type(debugprofilestop) == "function" then return debugprofilestop() end
+    if os and os.clock then return os.clock() * 1000 end
+    return 0
+end
+local function PerfRecord(name, elapsedMs)
+    if not perf.enabled then return end
+    local entry = perf.stats[name]
+    if not entry then
+        entry = { calls = 0, totalMs = 0, maxMs = 0 }
+        perf.stats[name] = entry
+    end
+    entry.calls = entry.calls + 1
+    entry.totalMs = entry.totalMs + elapsedMs
+    if elapsedMs > entry.maxMs then entry.maxMs = elapsedMs end
+end
+perf.now = PerfNow
+perf.record = PerfRecord
 local CloseContextMenu = function() end
 local PositionContextMenu
 local RefreshListColumn = function() end
@@ -170,6 +203,7 @@ local collectionChrome = {
     listIdleTop = 40,
     listStatusTop = 62,
     listBottom = 40,
+    resizeInterval = 0.05,
 }
 local PLAY_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\play_triangle.tga"
 local PLAY_REST = { 0.78, 0.64, 0.40, 0.72 }
@@ -266,6 +300,8 @@ local function RefreshDragGrips(force)
     local px, dotSize, step, width, height = DragGripMetrics(panel)
     if not force and dragUi.lastPx == px then return end
     dragUi.lastPx = px
+    dragUi.cachedPx, dragUi.cachedDot, dragUi.cachedStep, dragUi.cachedW, dragUi.cachedH =
+        px, dotSize, step, width, height
     for _, grip in ipairs(dragGrips) do
         LayoutDragGrip(grip, px, dotSize, step, width, height)
     end
@@ -335,6 +371,14 @@ local function FitCollectionWindow(frame)
 end
 collectionChrome.fitWindow = FitCollectionWindow
 
+local function UpdateScrollRectTracked(scroll)
+    if not scroll then return end
+    local t0 = perf.enabled and PerfNow() or nil
+    scroll:UpdateScrollChildRect()
+    if t0 then PerfRecord("UpdateScrollChildRect", PerfNow() - t0) end
+end
+collectionChrome.updateScrollRect = UpdateScrollRectTracked
+
 local function AlignSearchBox(contentWidth)
     if not searchBox or not panel or not panel.collectionInset then return end
     local pad = collectionChrome.panePad
@@ -349,7 +393,8 @@ local function AlignSearchBox(contentWidth)
 end
 collectionChrome.alignSearch = AlignSearchBox
 
-local function ResizeCollection(width, height)
+local function ResizeChrome(width, height)
+    local t0 = perf.enabled and PerfNow() or nil
     local outerPad = collectionChrome.outerPad
     local bodyTop = -collectionChrome.bodyTop
     local bodyHeight = math.max(1, height - collectionChrome.bodyTop - outerPad)
@@ -363,76 +408,63 @@ local function ResizeCollection(width, height)
     local centerWidth = math.max(96, listLeft - centerLeft - gap)
 
     local sidebar = panel.sidebar
-    if collectionChrome.lastNavW ~= navWidth or collectionChrome.lastBodyH ~= bodyHeight then
-        sidebar:ClearAllPoints()
-        sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", outerPad, bodyTop)
+    local sidebarScrollWidth = math.max(1, navWidth - pad * 2 - barOffset)
+    local sidebarScrollHeight = math.max(1, bodyHeight - pad * 2)
+    if collectionChrome.chromeNavW ~= navWidth or collectionChrome.chromeBodyH ~= bodyHeight then
         sidebar:SetSize(navWidth, bodyHeight)
-        local sidebarScrollWidth = math.max(1, navWidth - pad * 2 - barOffset)
-        panel.sidebarScroll:ClearAllPoints()
-        panel.sidebarScroll:SetPoint("TOPLEFT", sidebar, "TOPLEFT", pad, -pad)
-        panel.sidebarScroll:SetSize(sidebarScrollWidth, math.max(1, bodyHeight - pad * 2))
-        sidebarContent:SetWidth(sidebarScrollWidth)
-        collectionChrome.lastNavW = navWidth
+        panel.sidebarScroll:SetSize(sidebarScrollWidth, sidebarScrollHeight)
+        collectionChrome.sidebarDirty = true
+        collectionChrome.chromeNavW = navWidth
     end
 
     local collectionScrollWidth = math.max(1, centerWidth - pad * 2 - barOffset)
     local collectionTop = pad + collectionChrome.searchHeight + collectionChrome.searchGap
-    if collectionChrome.lastCenterL ~= centerLeft or collectionChrome.lastCenterW ~= centerWidth
-        or collectionChrome.lastBodyH ~= bodyHeight then
-        panel.collectionInset:ClearAllPoints()
+    local collectionScrollHeight = math.max(1, bodyHeight - collectionTop - pad)
+    if collectionChrome.chromeCenterL ~= centerLeft then
         panel.collectionInset:SetPoint("TOPLEFT", panel, "TOPLEFT", centerLeft, bodyTop)
+        collectionChrome.chromeCenterL = centerLeft
+    end
+    if collectionChrome.chromeCenterW ~= centerWidth or collectionChrome.chromeBodyH ~= bodyHeight then
         panel.collectionInset:SetSize(centerWidth, bodyHeight)
-        collectionScroll:ClearAllPoints()
-        collectionScroll:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", pad, -collectionTop)
-        collectionScroll:SetSize(collectionScrollWidth, math.max(1, bodyHeight - collectionTop - pad))
-        collectionContent:SetWidth(collectionScrollWidth)
-        collectionChrome.lastCenterL = centerLeft
-        collectionChrome.lastCenterW = centerWidth
+        collectionScroll:SetSize(collectionScrollWidth, collectionScrollHeight)
+        if collectionChrome.lastSearchWidth and collectionChrome.lastSearchWidth > collectionScrollWidth then
+            AlignSearchBox(collectionScrollWidth)
+        end
+        collectionChrome.catalogDirty = true
+        collectionChrome.chromeCenterW = centerWidth
     end
 
     local listTop = (listStatus and listStatus:IsShown()) and collectionChrome.listStatusTop or collectionChrome.listIdleTop
-    if collectionChrome.lastListL ~= listLeft or collectionChrome.lastListW ~= listWidth
-        or collectionChrome.lastBodyH ~= bodyHeight or collectionChrome.lastListTop ~= listTop then
-        listInset:ClearAllPoints()
+    local listScrollWidth = math.max(1, listWidth - pad * 2 - barOffset)
+    local listScrollHeight = math.max(1, bodyHeight - listTop - collectionChrome.listBottom)
+    if collectionChrome.chromeListL ~= listLeft then
         listInset:SetPoint("TOPLEFT", panel, "TOPLEFT", listLeft, bodyTop)
+        collectionChrome.chromeListL = listLeft
+    end
+    if collectionChrome.chromeListW ~= listWidth or collectionChrome.chromeBodyH ~= bodyHeight
+        or collectionChrome.chromeListTop ~= listTop then
         listInset:SetSize(listWidth, bodyHeight)
-        if setListDropdownWidth and collectionChrome.lastListW ~= listWidth then
-            setListDropdownWidth(listWidth - pad * 2)
-        end
         if listScroll then
-            local listScrollWidth = math.max(1, listWidth - pad * 2 - barOffset)
-            local listScrollHeight = math.max(1, bodyHeight - listTop - collectionChrome.listBottom)
-            listScroll:ClearAllPoints()
-            listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", pad, -listTop)
-            listScroll:SetSize(listScrollWidth, listScrollHeight)
-            if collectionChrome.lastListScrollW ~= listScrollWidth then
-                listContent:SetWidth(listScrollWidth)
-                for _, row in ipairs(listRows) do row:SetWidth(listScrollWidth) end
-                collectionChrome.lastListScrollW = listScrollWidth
+            if collectionChrome.chromeListTop ~= listTop then
+                listScroll:ClearAllPoints()
+                listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", pad, -listTop)
             end
-            listContent:SetHeight(math.max(ST.EmoteWheelSlotCount(selectedList) * 24, listScrollHeight))
-            listScroll:UpdateScrollChildRect()
-            ClampScrollOffset(listScroll)
-            if listBar then listBar.Update() end
+            listScroll:SetSize(listScrollWidth, listScrollHeight)
         end
-        collectionChrome.lastListL = listLeft
-        collectionChrome.lastListW = listWidth
-        collectionChrome.lastListTop = listTop
+        collectionChrome.listDirty = true
+        collectionChrome.chromeListW = listWidth
+        collectionChrome.chromeListTop = listTop
     end
-    collectionChrome.lastBodyH = bodyHeight
-
-    if clearUi.confirm and clearUi.confirm:IsShown() and clearUi.button then
-        clearUi.confirm:ClearAllPoints()
-        clearUi.confirm:SetPoint("BOTTOMLEFT", clearUi.button, "TOPLEFT", 0, 6)
-        clearUi.confirm:SetPoint("BOTTOMRIGHT", clearUi.button, "TOPRIGHT", 0, 6)
-        clearUi.confirm:SetHeight(58)
-    end
-    if collectionChrome.sideY then
-        sidebarContent:SetHeight(math.max(collectionChrome.sideY, panel.sidebarScroll:GetHeight()))
-    end
-    panel.sidebarScroll:UpdateScrollChildRect()
-    ClampScrollOffset(panel.sidebarScroll)
-    if sidebarBar then sidebarBar.Update() end
+    collectionChrome.chromeBodyH = bodyHeight
+    collectionChrome.targetNavW = navWidth
+    collectionChrome.targetSidebarScrollW = sidebarScrollWidth
+    collectionChrome.targetCollectionScrollW = collectionScrollWidth
+    collectionChrome.targetCollectionScrollH = collectionScrollHeight
+    collectionChrome.targetListW = listWidth
+    collectionChrome.targetListScrollW = listScrollWidth
+    collectionChrome.targetListScrollH = listScrollHeight
+    collectionChrome.pendingLayout = true
+    if t0 then PerfRecord("ResizeChrome", PerfNow() - t0) end
 end
 
 local function SetListStatus(text)
@@ -448,7 +480,8 @@ local function SetListStatus(text)
         listStatus:Hide()
     end
     if panel and panel:GetWidth() > 0 and panel:GetHeight() > 0 then
-        ResizeCollection(panel:GetWidth(), panel:GetHeight())
+        ResizeChrome(panel:GetWidth(), panel:GetHeight())
+        if collectionChrome.flushLayout then collectionChrome.flushLayout(false, false) end
     end
 end
 collectionChrome.setStatus = SetListStatus
@@ -884,6 +917,7 @@ end
 local function UpdateFilteredSections(forceFilter)
     local query = Fold(currentSearch)
     if not forceFilter and collectionChrome.cachedQuery == query then return false end
+    local t0 = perf.enabled and PerfNow() or nil
     collectionChrome.cachedQuery = query
     local visibleCount = 0
     local sideY = 0
@@ -896,26 +930,18 @@ local function UpdateFilteredSections(forceFilter)
         end
         local count = 0
         for _, emote in ipairs(section.category.emotes) do
-            local entry = emoteButtons[emote.id]
             if Match(emote, query) then
                 count = count + 1
                 matched[count] = emote
                 visibleCount = visibleCount + 1
-                if not entry.tile:IsShown() then entry.tile:Show() end
-                if not entry.play:IsShown() then entry.play:Show() end
-            else
-                if activeTooltip == entry.tile or activeTooltip == entry.play then
-                    activeTooltip = nil
-                    GameTooltip:Hide()
-                end
-                if entry.tile:IsShown() then entry.tile:Hide() end
-                if entry.play:IsShown() then entry.play:Hide() end
             end
         end
         for index = count + 1, #matched do matched[index] = nil end
         section.matchedCount = count
         section.heading:SetText(L(section.category.key) .. "  ·  " .. count)
-        section.heading:SetShown(count > 0)
+        if count == 0 and section.heading:IsShown() then
+            section.heading:Hide()
+        end
     end
     if allButton then
         if visibleCount > 0 then
@@ -946,10 +972,7 @@ local function UpdateFilteredSections(forceFilter)
     end
     collectionChrome.visibleCount = visibleCount
     collectionChrome.sideY = sideY
-    sidebarContent:SetHeight(math.max(sideY, panel.sidebarScroll:GetHeight()))
-    panel.sidebarScroll:UpdateScrollChildRect()
-    ClampScrollOffset(panel.sidebarScroll)
-    if sidebarBar then sidebarBar.Update() end
+    collectionChrome.sidebarDirty = true
     if visibleCount == 0 then
         emptyLabel:Show()
     else
@@ -958,129 +981,492 @@ local function UpdateFilteredSections(forceFilter)
     if pinnedCategory and categoryButtons[pinnedCategory] and not categoryButtons[pinnedCategory]:IsShown() then
         pinnedCategory = nil
     end
+    virtualGrid.rowsDirty = true
     collectionChrome.gridDirty = true
+    if t0 then PerfRecord("UpdateFilteredSections", PerfNow() - t0) end
     return true
 end
 
-local function RefreshCollection(forceFilter, forceLayout)
-    if not collectionContent then return end
-    UpdateFilteredSections(forceFilter)
-    local width = collectionContent:GetWidth()
+local function BuildVirtualRows(columns)
+    local t0 = perf.enabled and PerfNow() or nil
+    local rows = virtualGrid.rows
+    local rowCount = 0
+    local y = 0
+    local stepY = TILE_HEIGHT + TILE_GAP
+    for _, section in ipairs(sectionHeaders) do
+        local count = section.matchedCount or 0
+        if count > 0 then
+            section.top = y
+            local button = categoryButtons[section.category.id]
+            if button then button.categoryTop = y end
+            rowCount = rowCount + 1
+            local headerRow = rows[rowCount]
+            if not headerRow then
+                headerRow = {}
+                rows[rowCount] = headerRow
+            end
+            headerRow.kind = "header"
+            headerRow.top = y
+            headerRow.bottom = y + 24
+            headerRow.section = section
+            headerRow.startIndex = nil
+            headerRow.count = nil
+            y = y + 24
+
+            local index = 1
+            while index <= count do
+                local itemCount = count - index + 1
+                if itemCount > columns then itemCount = columns end
+                rowCount = rowCount + 1
+                local tileRow = rows[rowCount]
+                if not tileRow then
+                    tileRow = {}
+                    rows[rowCount] = tileRow
+                end
+                tileRow.kind = "row"
+                tileRow.top = y
+                tileRow.bottom = y + TILE_HEIGHT
+                tileRow.section = section
+                tileRow.startIndex = index
+                tileRow.count = itemCount
+                y = y + stepY
+                index = index + columns
+            end
+            y = y + SECTION_GAP
+        else
+            section.top = nil
+            if section.heading:IsShown() then section.heading:Hide() end
+        end
+    end
+    virtualGrid.rowCount = rowCount
+    virtualGrid.totalHeight = y
+    virtualGrid.rowsDirty = false
+    virtualGrid.renderVersion = (virtualGrid.renderVersion or 0) + 1
+    if t0 then PerfRecord("BuildVirtualRows", PerfNow() - t0) end
+end
+
+local function CreateTileSlot()
+    local t0 = perf.enabled and PerfNow() or nil
+    local tile = CreateQuietButton(collectionContent)
+    tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
+    tile:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    tile.dragGrip = CreateDragGrip(tile, 5)
+    local tileLabel = tile:GetFontString()
+    tile:SetFontString(tileLabel)
+    tileLabel:ClearAllPoints()
+    tileLabel:SetPoint("LEFT", tile, "LEFT", 17, 0)
+    tileLabel:SetPoint("RIGHT", tile, "RIGHT", -23, 0)
+    tileLabel:SetJustifyH("LEFT")
+    if tileLabel.SetWordWrap then tileLabel:SetWordWrap(false) end
+    tile.collectionRole = "tile"
+    tile:SetScript("OnClick", virtualGrid.onTileClick)
+    if collectionBar then collectionBar.BindWheel(tile) end
+    tile:RegisterForDrag("LeftButton")
+    tile:SetScript("OnDragStart", virtualGrid.onTileDragStart)
+    tile:SetScript("OnDragStop", virtualGrid.onTileDragStop)
+    tile:SetScript("OnEnter", virtualGrid.onTileEnter)
+    tile:SetScript("OnLeave", virtualGrid.onTileLeave)
+
+    local play = CreateQuietButton(tile, "GameFontHighlightSmall")
+    play:SetSize(20, TILE_HEIGHT)
+    play:SetPoint("RIGHT", tile, "RIGHT")
+    play:SetText("")
+    play.quietBackground:SetColorTexture(0, 0, 0, 0)
+    play.quietHighlight:SetColorTexture(0.82, 0.64, 0.30, 0.18)
+    local playIcon = play:CreateTexture(nil, "ARTWORK")
+    playIcon:SetSize(9, 10)
+    playIcon:SetPoint("CENTER", play, "CENTER", 0, 0)
+    playIcon:SetTexture(PLAY_TEXTURE)
+    play.playIcon = playIcon
+    play.collectionRole = "play"
+    TintPlay(play, false)
+    play:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    play:SetScript("OnClick", virtualGrid.onPlayClick)
+    if collectionBar then collectionBar.BindWheel(play) end
+    play:SetScript("OnEnter", virtualGrid.onTileEnter)
+    play:SetScript("OnLeave", virtualGrid.onPlayLeave)
+
+    local slot = { tile = tile, play = play, width = TILE_WIDTH }
+    virtualGrid.pool[#virtualGrid.pool + 1] = slot
+    if t0 then PerfRecord("CreateTileSlot", PerfNow() - t0) end
+    return slot
+end
+
+local function RenderVisibleCatalog(force)
+    if not collectionContent or not collectionScroll then return end
+    local t0 = perf.enabled and PerfNow() or nil
+    local rowCount = virtualGrid.rowCount or 0
+    local activeById = virtualGrid.activeById
+    local idle = virtualGrid.idle
+    local idleCount = virtualGrid.idleCount or 0
+
+    if rowCount == 0 then
+        local free = virtualGrid.free
+        local freeCount = 0
+        for _, slot in pairs(activeById) do
+            freeCount = freeCount + 1
+            free[freeCount] = slot
+        end
+        for i = 1, freeCount do
+            local slot = free[i]
+            free[i] = nil
+            activeById[slot.emoteId] = nil
+            if activeTooltip == slot.tile or activeTooltip == slot.play then
+                activeTooltip = nil
+                GameTooltip:Hide()
+            end
+            if slot.tile.quietHighlight then slot.tile.quietHighlight:Hide() end
+            if slot.play.quietHighlight then slot.play.quietHighlight:Hide() end
+            TintPlay(slot.play, false)
+            if slot.tile:IsShown() then slot.tile:Hide() end
+            if slot.play:IsShown() then slot.play:Hide() end
+            slot.emote = nil
+            slot.emoteId = nil
+            slot.tile.emote = nil
+            slot.play.emote = nil
+            idleCount = idleCount + 1
+            idle[idleCount] = slot
+        end
+        virtualGrid.idleCount = idleCount
+        for _, section in ipairs(sectionHeaders) do
+            if section.heading:IsShown() then section.heading:Hide() end
+        end
+        virtualGrid.lastFirstRow = 0
+        virtualGrid.lastLastRow = 0
+        virtualGrid.lastRenderVersion = virtualGrid.renderVersion
+        if t0 then PerfRecord("RenderVisibleCatalog", PerfNow() - t0) end
+        return
+    end
+
+    local viewTop = collectionScroll:GetVerticalScroll() or 0
+    local viewHeight = collectionScroll:GetHeight() or 0
+    local buffer = TILE_HEIGHT + TILE_GAP
+    local minY = math.max(0, viewTop - buffer)
+    local maxY = viewTop + viewHeight + buffer
+    local rows = virtualGrid.rows
+
+    local lo, hi = 1, rowCount
+    while lo < hi do
+        local mid = math.floor((lo + hi) * 0.5)
+        if rows[mid].bottom < minY then
+            lo = mid + 1
+        else
+            hi = mid
+        end
+    end
+    local firstRow = lo
+    if rows[firstRow].bottom < minY then firstRow = rowCount + 1 end
+
+    lo, hi = firstRow, rowCount
+    local lastRow = firstRow - 1
+    while lo <= hi do
+        local mid = math.floor((lo + hi) * 0.5)
+        if rows[mid].top <= maxY then
+            lastRow = mid
+            lo = mid + 1
+        else
+            hi = mid - 1
+        end
+    end
+
+    local columns = collectionChrome.lastColumns or 1
+    local tileWidth = collectionChrome.lastTileWidth or TILE_WIDTH
+    local version = virtualGrid.renderVersion or 0
+    if not force
+        and virtualGrid.lastFirstRow == firstRow
+        and virtualGrid.lastLastRow == lastRow
+        and virtualGrid.lastTileWidth == tileWidth
+        and virtualGrid.lastColumns == columns
+        and virtualGrid.lastRenderVersion == version then
+        if t0 then PerfRecord("RenderVisibleCatalog", PerfNow() - t0) end
+        return
+    end
+
+    local needed = virtualGrid.needed
+    for key in pairs(needed) do needed[key] = nil end
+    local visibleHeaders = virtualGrid.visibleHeaders
+    for key in pairs(visibleHeaders) do visibleHeaders[key] = nil end
+
+    for i = firstRow, lastRow do
+        local row = rows[i]
+        if row.kind == "header" then
+            visibleHeaders[row.section] = row.top
+        else
+            local matched = row.section.matched
+            local startIndex = row.startIndex
+            for offset = 0, row.count - 1 do
+                local emote = matched[startIndex + offset]
+                if emote then needed[emote.id] = true end
+            end
+        end
+    end
+
+    local free = virtualGrid.free
+    local freeCount = 0
+    for emoteId, slot in pairs(activeById) do
+        if not needed[emoteId] then
+            freeCount = freeCount + 1
+            free[freeCount] = slot
+        end
+    end
+    for i = 1, freeCount do
+        local slot = free[i]
+        free[i] = nil
+        activeById[slot.emoteId] = nil
+        if activeTooltip == slot.tile or activeTooltip == slot.play then
+            activeTooltip = nil
+            GameTooltip:Hide()
+        end
+        if slot.tile.quietHighlight then slot.tile.quietHighlight:Hide() end
+        if slot.play.quietHighlight then slot.play.quietHighlight:Hide() end
+        TintPlay(slot.play, false)
+        if slot.tile:IsShown() then slot.tile:Hide() end
+        if slot.play:IsShown() then slot.play:Hide() end
+        slot.emote = nil
+        slot.emoteId = nil
+        slot.tile.emote = nil
+        slot.play.emote = nil
+        idleCount = idleCount + 1
+        idle[idleCount] = slot
+    end
+
+    for _, section in ipairs(sectionHeaders) do
+        local headerTop = visibleHeaders[section]
+        if headerTop ~= nil then
+            if section.headingY ~= headerTop then
+                section.heading:ClearAllPoints()
+                section.heading:SetPoint("TOPLEFT", collectionContent, "TOPLEFT", 0, -headerTop)
+                section.heading:SetPoint("TOPRIGHT", collectionContent, "TOPRIGHT", 0, -headerTop)
+                section.headingY = headerTop
+            end
+            if not section.heading:IsShown() then section.heading:Show() end
+        elseif section.heading:IsShown() then
+            section.heading:Hide()
+        end
+    end
+
+    local stepX = tileWidth + TILE_GAP
+    for i = firstRow, lastRow do
+        local row = rows[i]
+        if row.kind == "row" then
+            local tileY = -row.top
+            local matched = row.section.matched
+            local startIndex = row.startIndex
+            for col = 0, row.count - 1 do
+                local emote = matched[startIndex + col]
+                if emote then
+                    local slot = activeById[emote.id]
+                    if not slot then
+                        if idleCount > 0 then
+                            slot = idle[idleCount]
+                            idle[idleCount] = nil
+                            idleCount = idleCount - 1
+                        else
+                            slot = CreateTileSlot()
+                        end
+                        activeById[emote.id] = slot
+                        slot.emote = emote
+                        slot.emoteId = emote.id
+                        slot.tile.emote = emote
+                        slot.play.emote = emote
+                    end
+                    if slot.labelText ~= emote.label then
+                        slot.tile:SetText(emote.label)
+                        slot.labelText = emote.label
+                    end
+                    if slot.width ~= tileWidth then
+                        slot.tile:SetWidth(tileWidth)
+                        slot.width = tileWidth
+                    end
+                    local tileX = col * stepX
+                    if slot.x ~= tileX or slot.y ~= tileY then
+                        slot.tile:SetPoint("TOPLEFT", collectionContent, "TOPLEFT", tileX, tileY)
+                        slot.x = tileX
+                        slot.y = tileY
+                    end
+                    if not slot.tile:IsShown() then slot.tile:Show() end
+                    if not slot.play:IsShown() then slot.play:Show() end
+                end
+            end
+        end
+    end
+
+    virtualGrid.idleCount = idleCount
+    virtualGrid.lastFirstRow = firstRow
+    virtualGrid.lastLastRow = lastRow
+    virtualGrid.lastTileWidth = tileWidth
+    virtualGrid.lastColumns = columns
+    virtualGrid.lastRenderVersion = version
+    if t0 then PerfRecord("RenderVisibleCatalog", PerfNow() - t0) end
+end
+virtualGrid.renderVisible = RenderVisibleCatalog
+
+local function FlushCollectionLayout(forceFilter, forceLayout)
+    if not panel or not collectionContent then return end
+    local t0 = perf.enabled and PerfNow() or nil
+    collectionChrome.pendingLayout = false
+
+    local filterChanged = UpdateFilteredSections(forceFilter)
+
+    if collectionChrome.sidebarDirty or filterChanged or forceLayout then
+        local sidebarScrollW = collectionChrome.targetSidebarScrollW or panel.sidebarScroll:GetWidth()
+        local sidebarScrollH = panel.sidebarScroll:GetHeight()
+        if sidebarScrollW > 0 and sidebarContent:GetWidth() ~= sidebarScrollW then
+            sidebarContent:SetWidth(sidebarScrollW)
+        end
+        local sideH = math.max(collectionChrome.sideY or 0, sidebarScrollH)
+        if sidebarContent:GetHeight() ~= sideH then
+            sidebarContent:SetHeight(sideH)
+        end
+        UpdateScrollRectTracked(panel.sidebarScroll)
+        ClampScrollOffset(panel.sidebarScroll)
+        if sidebarBar then sidebarBar.Update() end
+        collectionChrome.sidebarDirty = false
+    end
+
+    if collectionChrome.listDirty or forceLayout then
+        local listWidth = collectionChrome.targetListW or (listInset and listInset:GetWidth()) or 230
+        local pad = collectionChrome.panePad
+        local dropdownW = math.max(100, listWidth - pad * 2)
+        if setListDropdownWidth and collectionChrome.lastDropdownW ~= dropdownW then
+            setListDropdownWidth(dropdownW)
+            collectionChrome.lastDropdownW = dropdownW
+        end
+        if listContent and listScroll then
+            local listScrollW = collectionChrome.targetListScrollW or listScroll:GetWidth()
+            local listScrollH = listScroll:GetHeight()
+            if listScrollW > 0 and listContent:GetWidth() ~= listScrollW then
+                listContent:SetWidth(listScrollW)
+                for _, row in ipairs(listRows) do
+                    row:SetWidth(listScrollW)
+                end
+            end
+            local listH = math.max(ST.EmoteWheelSlotCount(selectedList) * 24, listScrollH)
+            if listContent:GetHeight() ~= listH then
+                listContent:SetHeight(listH)
+            end
+            UpdateScrollRectTracked(listScroll)
+            ClampScrollOffset(listScroll)
+            if listBar then listBar.Update() end
+        end
+        collectionChrome.listDirty = false
+    end
+
+    local width = collectionChrome.targetCollectionScrollW or collectionScroll:GetWidth()
+    local scrollHeight = collectionScroll:GetHeight()
+    if width > 0 and collectionContent:GetWidth() ~= width then
+        collectionContent:SetWidth(width)
+    end
     local compactTileWidth = math.min(TILE_WIDTH,
         math.max(68, math.floor((width - 2 * TILE_GAP) / 3)))
     local columns = math.max(1, math.min(10,
         math.floor((width + TILE_GAP) / (compactTileWidth + TILE_GAP))))
     local tileWidth = math.max(1, math.floor((width - (columns - 1) * TILE_GAP) / columns))
     local gridWidth = math.min(width, columns * tileWidth + (columns - 1) * TILE_GAP)
-    local dirty = collectionChrome.gridDirty or forceLayout
-    local sameColumns = (columns == collectionChrome.lastColumns)
-    local sameTileWidth = (tileWidth == collectionChrome.lastTileWidth)
 
-    if not dirty and sameColumns and sameTileWidth then
-        AlignSearchBox(gridWidth)
-        local contentHeight = math.max(collectionChrome.lastContentY or 0, collectionScroll:GetHeight())
-        if collectionContent:GetHeight() ~= contentHeight then
-            collectionContent:SetHeight(contentHeight)
-        end
-        collectionScroll:UpdateScrollChildRect()
-        ClampScrollOffset(collectionScroll)
-        if collectionBar then collectionBar.Update() end
-        if (collectionChrome.visibleCount or 0) == 0 then
-            emptyLabel:SetWidth(math.max(1, width - 16))
-        end
-        return
-    end
-
-    if not dirty and sameColumns and UI.IsPanelResizing(panel) then
-        local prevTileWidth = collectionChrome.lastTileWidth or tileWidth
-        local prevGridWidth = columns * prevTileWidth + (columns - 1) * TILE_GAP
-        local now = type(GetTime) == "function" and GetTime() or 0
-        local lastTick = collectionChrome.lastResizeGridTick or 0
-        if prevGridWidth <= width and (now - lastTick) < 0.033 and math.abs(tileWidth - prevTileWidth) < 8 then
-            AlignSearchBox(math.min(width, prevGridWidth))
-            local contentHeight = math.max(collectionChrome.lastContentY or 0, collectionScroll:GetHeight())
-            if collectionContent:GetHeight() ~= contentHeight then
-                collectionContent:SetHeight(contentHeight)
-            end
-            collectionScroll:UpdateScrollChildRect()
-            ClampScrollOffset(collectionScroll)
-            if collectionBar then collectionBar.Update() end
-            return
-        end
-        collectionChrome.lastResizeGridTick = now
+    local columnsChanged = (columns ~= collectionChrome.lastColumns)
+    local widthChanged = (tileWidth ~= collectionChrome.lastTileWidth)
+    local needsRows = virtualGrid.rowsDirty or columnsChanged or forceLayout
+    if needsRows then
+        BuildVirtualRows(columns)
     end
 
     AlignSearchBox(gridWidth)
-    if not dirty and sameColumns then
-        local stepX = tileWidth + TILE_GAP
-        for _, section in ipairs(sectionHeaders) do
-            local matched = section.matched
-            local count = section.matchedCount or 0
-            for index = 1, count do
-                local tile = emoteButtons[matched[index].id].tile
-                tile:SetWidth(tileWidth)
-                local col = (index - 1) % columns
-                if col > 0 then
-                    tile:SetPoint("TOPLEFT", collectionContent, "TOPLEFT", col * stepX, tile.gridY)
-                end
-            end
-        end
-        collectionChrome.lastTileWidth = tileWidth
-        local contentHeight = math.max(collectionChrome.lastContentY or 0, collectionScroll:GetHeight())
-        if collectionContent:GetHeight() ~= contentHeight then
-            collectionContent:SetHeight(contentHeight)
-        end
-        collectionScroll:UpdateScrollChildRect()
-        ClampScrollOffset(collectionScroll)
-        if collectionBar then collectionBar.Update() end
-        return
-    end
-
-    local y = 0
-    local stepX = tileWidth + TILE_GAP
-    local stepY = TILE_HEIGHT + TILE_GAP
-    for _, section in ipairs(sectionHeaders) do
-        local matched = section.matched
-        local count = section.matchedCount or 0
-        if count > 0 then
-            section.heading:ClearAllPoints()
-            section.heading:SetPoint("TOPLEFT", collectionContent, "TOPLEFT", 0, -y)
-            section.heading:SetPoint("TOPRIGHT", collectionContent, "TOPRIGHT", 0, -y)
-            section.top = y
-            local button = categoryButtons[section.category.id]
-            if button then button.categoryTop = y end
-            y = y + 24
-            for index = 1, count do
-                local tile = emoteButtons[matched[index].id].tile
-                local gridIndex = index - 1
-                local tileY = -(y + math.floor(gridIndex / columns) * stepY)
-                tile.gridY = tileY
-                tile:SetWidth(tileWidth)
-                tile:ClearAllPoints()
-                tile:SetPoint("TOPLEFT", collectionContent, "TOPLEFT", (gridIndex % columns) * stepX, tileY)
-            end
-            local rows = math.ceil(count / columns)
-            y = y + rows * stepY + SECTION_GAP
-        end
-    end
-    collectionChrome.gridDirty = false
     collectionChrome.lastColumns = columns
     collectionChrome.lastTileWidth = tileWidth
-    collectionChrome.lastContentY = y
-    collectionContent:SetHeight(math.max(y, collectionScroll:GetHeight()))
-    collectionScroll:UpdateScrollChildRect()
-    ClampScrollOffset(collectionScroll)
-    if collectionBar then collectionBar.Update() end
+    collectionChrome.gridDirty = false
+
+    local contentHeight = math.max(virtualGrid.totalHeight or 0, scrollHeight)
+    local heightChanged = (collectionContent:GetHeight() ~= contentHeight)
+    if heightChanged then
+        collectionContent:SetHeight(contentHeight)
+    end
+    if collectionChrome.catalogDirty or needsRows or heightChanged or filterChanged or forceLayout then
+        UpdateScrollRectTracked(collectionScroll)
+        ClampScrollOffset(collectionScroll)
+        if collectionBar then collectionBar.Update() end
+        collectionChrome.catalogDirty = false
+    end
+
     if (collectionChrome.visibleCount or 0) == 0 then
         emptyLabel:ClearAllPoints()
         emptyLabel:SetWidth(math.max(1, width - 16))
         emptyLabel:SetPoint("TOP", collectionContent, "TOP", 0, -24)
     end
+
+    RenderVisibleCatalog(forceLayout or filterChanged or columnsChanged or widthChanged)
+
     if ApplyCategoryHighlight then
         ApplyCategoryHighlight(pinnedCategory or (CategoryFromScroll and CategoryFromScroll()) or "all")
     end
+    if t0 then PerfRecord("FlushCollectionLayout", PerfNow() - t0) end
 end
-collectionChrome.refreshCollection = RefreshCollection
+collectionChrome.flushLayout = FlushCollectionLayout
+
+local function DetachResizeCoalescer()
+    collectionChrome.coalescerActive = false
+    if panel and panel.collectionInset then
+        panel.collectionInset:SetScript("OnUpdate", nil)
+    end
+end
+
+local function StopResizeCoalescer()
+    DetachResizeCoalescer()
+    collectionChrome.lastResizeFlush = nil
+end
+collectionChrome.stopCoalescer = StopResizeCoalescer
+
+local function CoalescedResizeUpdate()
+    if not panel or not panel:IsShown() then
+        StopResizeCoalescer()
+        return
+    end
+    if not collectionChrome.pendingLayout then
+        DetachResizeCoalescer()
+        return
+    end
+    if not UI.IsPanelResizing(panel) or type(GetTime) ~= "function" then
+        StopResizeCoalescer()
+        FlushCollectionLayout(false, false)
+        return
+    end
+    local now = GetTime()
+    local lastFlush = collectionChrome.lastResizeFlush or 0
+    if (now - lastFlush) >= collectionChrome.resizeInterval then
+        collectionChrome.lastResizeFlush = now
+        FlushCollectionLayout(false, false)
+        if not collectionChrome.pendingLayout then
+            DetachResizeCoalescer()
+        end
+    end
+end
+
+local function HandlePanelSizeChanged(_, width, height)
+    if not (width > 0 and height > 0) then return end
+    local t0 = perf.enabled and PerfNow() or nil
+    local resizing = UI.IsPanelResizing(panel)
+    if resizing then
+        CloseContextMenu()
+        HideClearConfirm()
+    end
+    ResizeChrome(width, height)
+    if resizing and type(GetTime) == "function" then
+        local now = GetTime()
+        local lastFlush = collectionChrome.lastResizeFlush
+        if not lastFlush or (now - lastFlush) >= collectionChrome.resizeInterval then
+            collectionChrome.lastResizeFlush = now
+            FlushCollectionLayout(false, false)
+        elseif not collectionChrome.coalescerActive and panel.collectionInset then
+            collectionChrome.coalescerActive = true
+            panel.collectionInset:SetScript("OnUpdate", CoalescedResizeUpdate)
+        end
+    else
+        if collectionChrome.coalescerActive then StopResizeCoalescer() end
+        FlushCollectionLayout(false, false)
+    end
+    if t0 then PerfRecord("OnSizeChanged", PerfNow() - t0) end
+end
+collectionChrome.onSizeChanged = HandlePanelSizeChanged
 
 local function CreateCollection()
     panel = UI.CreatePanel("SimpleTweaksEmoteCollection", UIParent, 0.94)
@@ -1114,6 +1500,7 @@ local function CreateCollection()
     UI.AddPanelCloseButton(panel)
 
     panel.sidebar = UI.CreateInset(panel)
+    panel.sidebar:SetPoint("TOPLEFT", panel, "TOPLEFT", collectionChrome.outerPad, -collectionChrome.bodyTop)
     panel.collectionInset = UI.CreateInset(panel)
     listInset = UI.CreateInset(panel)
     panel.listInset = listInset
@@ -1128,12 +1515,17 @@ local function CreateCollection()
         pinnedCategory = "all"
         collectionScroll:SetVerticalScroll(0)
         panel.sidebarScroll:SetVerticalScroll(0)
-        RefreshCollection()
+        collectionChrome.flushLayout(false, false)
     end)
 
     panel.sidebarScroll, sidebarContent = UI.CreateScrollFrame(panel.sidebar, nil, 150, 400, 27, false)
+    panel.sidebarScroll:SetPoint("TOPLEFT", panel.sidebar, "TOPLEFT", collectionChrome.panePad, -collectionChrome.panePad)
     collectionScroll, collectionContent = UI.CreateScrollFrame(panel.collectionInset, nil, 600, 400, TILE_HEIGHT + TILE_GAP, false)
+    collectionScroll:SetPoint("TOPLEFT", panel.collectionInset, "TOPLEFT", collectionChrome.panePad,
+        -(collectionChrome.panePad + collectionChrome.searchHeight + collectionChrome.searchGap))
     listScroll, listContent = UI.CreateScrollFrame(listInset, nil, 180, 400, 24, false)
+    listScroll:SetPoint("TOPLEFT", listInset, "TOPLEFT", collectionChrome.panePad, -collectionChrome.listIdleTop)
+    collectionChrome.chromeListTop = collectionChrome.listIdleTop
     panel.collectionScroll = collectionScroll
     sidebarBar = UI.CreateScrollBar(panel.sidebarScroll, panel.sidebar, nil, 27, collectionChrome.barOffset)
     collectionBar = UI.CreateScrollBar(collectionScroll, panel.collectionInset, nil, TILE_HEIGHT + TILE_GAP, collectionChrome.barOffset)
@@ -1332,7 +1724,7 @@ local function CreateCollection()
             end
         end
         listContent:SetHeight(math.max(ST.EmoteWheelSlotCount(selectedList) * 24, listScroll:GetHeight()))
-        listScroll:UpdateScrollChildRect()
+        collectionChrome.updateScrollRect(listScroll)
         collectionChrome.clampScroll(listScroll)
         if listBar then listBar.Update() end
     end
@@ -1488,19 +1880,23 @@ local function CreateCollection()
         end
     end
     collectionScroll:HookScript("OnVerticalScroll", function()
+        local t0 = perf.enabled and perf.now() or nil
         CloseContextMenu()
-        if not ApplyCategoryHighlight then return end
-        if pinnedCategory then
-            local button = categoryButtons[pinnedCategory]
-            local target = button and button.categoryTop or 0
-            local clamped = math.min(target, collectionScroll:GetVerticalScrollRange())
-            if math.abs(collectionScroll:GetVerticalScroll() - clamped) > 2 then
-                pinnedCategory = nil
+        if virtualGrid.renderVisible then virtualGrid.renderVisible(false) end
+        if ApplyCategoryHighlight then
+            if pinnedCategory then
+                local button = categoryButtons[pinnedCategory]
+                local target = button and button.categoryTop or 0
+                local clamped = math.min(target, collectionScroll:GetVerticalScrollRange())
+                if math.abs(collectionScroll:GetVerticalScroll() - clamped) > 2 then
+                    pinnedCategory = nil
+                    ApplyCategoryHighlight(CategoryFromScroll())
+                end
+            else
                 ApplyCategoryHighlight(CategoryFromScroll())
             end
-            return
         end
-        ApplyCategoryHighlight(CategoryFromScroll())
+        if t0 then perf.record("OnVerticalScroll", perf.now() - t0) end
     end)
     panel.sidebarScroll:HookScript("OnVerticalScroll", function()
         CloseContextMenu()
@@ -1513,7 +1909,7 @@ local function CreateCollection()
         if offset <= 1 then return "all" end
         local active = "all"
         for _, section in ipairs(sectionHeaders) do
-            if section.heading:IsShown() and section.top and section.top <= offset + 8 then
+            if section.matchedCount and section.matchedCount > 0 and section.top and section.top <= offset + 8 then
                 active = section.category.id
             end
         end
@@ -1564,26 +1960,27 @@ local function CreateCollection()
     end
     CreateCategoryButton("all")
 
-    local function OnTileClick(self, mouseButton)
-        if mouseButton == "RightButton" then OpenContextMenu(self.emote) end
+    virtualGrid.onTileClick = function(self, mouseButton)
+        if mouseButton == "RightButton" and self.emote then OpenContextMenu(self.emote) end
     end
-    local function OnTileDragStart(self)
-        if panel.BeginCollectionDrag then
+    virtualGrid.onTileDragStart = function(self)
+        if self.emote and panel.BeginCollectionDrag then
             panel.BeginCollectionDrag("catalog", self.emote, nil, self.emote.label)
         end
     end
-    local function OnTileDragStop()
+    virtualGrid.onTileDragStop = function()
         if panel.FinishCollectionDrag then panel.FinishCollectionDrag() end
     end
-    local function OnPlayClick(self, mouseButton)
+    virtualGrid.onPlayClick = function(self, mouseButton)
+        if not self.emote then return end
         if mouseButton == "RightButton" then
             OpenContextMenu(self.emote)
         elseif ST.PerformEmote then
             ST.PerformEmote(self.emote.token)
         end
     end
-    local function ShowTileTooltip(self)
-        if dragUi.state then return end
+    virtualGrid.onTileEnter = function(self)
+        if dragUi.state or not self.emote then return end
         self.quietHighlight:Show()
         activeTooltip = self
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1595,14 +1992,14 @@ local function CreateCollection()
         end
         GameTooltip:Show()
     end
-    local function OnTileLeave(self)
+    virtualGrid.onTileLeave = function(self)
         self.quietHighlight:Hide()
         if activeTooltip == self then
             activeTooltip = nil
             GameTooltip:Hide()
         end
     end
-    local function OnPlayLeave(self)
+    virtualGrid.onPlayLeave = function(self)
         self.quietHighlight:Hide()
         TintPlay(self, false)
         if activeTooltip == self then
@@ -1615,54 +2012,17 @@ local function CreateCollection()
     for _, category in ipairs(categories) do
         local header = collectionContent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         header:SetTextColor(1, 0.82, 0.15)
+        header:Hide()
         sectionHeaders[#sectionHeaders + 1] = { category = category, heading = header }
 
         CreateCategoryButton(category.id)
 
         for _, emote in ipairs(category.emotes) do
-            local tile = CreateQuietButton(collectionContent)
-            tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
-            tile:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            tile.dragGrip = CreateDragGrip(tile, 5)
-            local tileLabel = tile:GetFontString()
-            tile:SetFontString(tileLabel)
-            tileLabel:ClearAllPoints()
-            tileLabel:SetPoint("LEFT", tile, "LEFT", 17, 0)
-            tileLabel:SetPoint("RIGHT", tile, "RIGHT", -23, 0)
-            tileLabel:SetJustifyH("LEFT")
-            if tileLabel.SetWordWrap then tileLabel:SetWordWrap(false) end
-            tile:SetText(emote.label)
-            tile.emote = emote
-            tile.collectionRole = "tile"
-            tile:SetScript("OnClick", OnTileClick)
-            collectionBar.BindWheel(tile)
-            tile:RegisterForDrag("LeftButton")
-            tile:SetScript("OnDragStart", OnTileDragStart)
-            tile:SetScript("OnDragStop", OnTileDragStop)
-            tile:SetScript("OnEnter", ShowTileTooltip)
-            tile:SetScript("OnLeave", OnTileLeave)
-            local play = CreateQuietButton(tile, "GameFontHighlightSmall")
-            play:SetSize(20, TILE_HEIGHT)
-            play:SetPoint("RIGHT", tile, "RIGHT")
-            play:SetText("")
-            play.quietBackground:SetColorTexture(0, 0, 0, 0)
-            play.quietHighlight:SetColorTexture(0.82, 0.64, 0.30, 0.18)
-            local playIcon = play:CreateTexture(nil, "ARTWORK")
-            playIcon:SetSize(9, 10)
-            playIcon:SetPoint("CENTER", play, "CENTER", 0, 0)
-            playIcon:SetTexture(PLAY_TEXTURE)
-            play.playIcon = playIcon
-            play.emote = emote
-            play.collectionRole = "play"
-            TintPlay(play, false)
-            play:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            play:SetScript("OnClick", OnPlayClick)
-            collectionBar.BindWheel(play)
-            play:SetScript("OnEnter", ShowTileTooltip)
-            play:SetScript("OnLeave", OnPlayLeave)
-            emoteButtons[emote.id] = { tile = tile, play = play }
+            virtualGrid.catalogEmotes[emote.id] = emote
         end
     end
+    panel.tilePool = virtualGrid.pool
+    panel.catalogEmotes = virtualGrid.catalogEmotes
     emptyLabel = collectionContent:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     emptyLabel:SetJustifyH("CENTER")
     if emptyLabel.SetWordWrap then emptyLabel:SetWordWrap(true) end
@@ -1670,28 +2030,20 @@ local function CreateCollection()
     emptyLabel:Hide()
 
     local resizeGrip = UI.AddPanelResizeHandle(panel, function(width, height)
+        collectionChrome.stopCoalescer()
         if SimpleTweaksDB then
             SimpleTweaksDB.emoteCollectionWidth = width
             SimpleTweaksDB.emoteCollectionHeight = height
         end
         collectionChrome.fitWindow(panel)
-        collectionChrome.refreshCollection(false, false)
+        collectionChrome.flushLayout(false, false)
     end)
     if resizeGrip and listInset then
         resizeGrip:SetFrameLevel(math.max(resizeGrip:GetFrameLevel(), listInset:GetFrameLevel() + 5))
     end
     panel.resizeGrip = resizeGrip
 
-    panel:SetScript("OnSizeChanged", function(_, width, height)
-        if width > 0 and height > 0 then
-            if UI.IsPanelResizing(panel) then
-                CloseContextMenu()
-                HideClearConfirm()
-            end
-            ResizeCollection(width, height)
-            RefreshCollection()
-        end
-    end)
+    panel:SetScript("OnSizeChanged", collectionChrome.onSizeChanged)
     panel:SetScript("OnShow", function()
         pinnedCategory = "all"
         HideClearConfirm()
@@ -1712,6 +2064,8 @@ local function CreateCollection()
         if panel:IsShown() then dragUi.refreshGrips() end
     end)
     panel:HookScript("OnHide", function()
+        collectionChrome.stopCoalescer()
+        collectionChrome.pendingLayout = false
         if panel.CancelCollectionDrag then panel.CancelCollectionDrag() end
         HideClearConfirm()
         CloseContextMenu()
@@ -1747,8 +2101,8 @@ function ST.OpenEmoteCollection(onEmoteListChanged, initialWheel)
     ST.RefreshEmoteCollection()
     SetListStatus(nil)
     panel:Show()
-    if wasShown or not collectionChrome.lastColumns then
-        RefreshCollection()
+    if wasShown or not collectionChrome.lastColumns or collectionChrome.pendingLayout then
+        collectionChrome.flushLayout(false, false)
     end
 end
 
@@ -1781,12 +2135,6 @@ function ST.RefreshEmoteCollectionLocale()
                 emote.label = L(tokenKey, emote.id)
             end
             emote.searchText = Fold(emote.label .. "\n" .. emote.id .. "\n" .. emote.token .. "\n/" .. emote.token)
-            local entry = emoteButtons[emote.id]
-            if entry then
-                entry.tile:SetText(emote.label)
-                entry.tile.emote = emote
-                entry.play.emote = emote
-            end
         end
         table.sort(section.category.emotes, function(first, second)
             if first.label == second.label then return first.id < second.id end
@@ -1809,5 +2157,51 @@ function ST.RefreshEmoteCollectionLocale()
     HideClearConfirm()
     ST.RefreshEmoteCollection()
     SetListStatus(nil)
-    RefreshCollection(true, true)
+    collectionChrome.flushLayout(true, true)
+end
+
+function ST.EmotePerf(cmd)
+    local action = type(cmd) == "string" and string.lower(cmd) or "report"
+    if action == "reset" or action == "start" then
+        for key in pairs(perf.stats) do perf.stats[key] = nil end
+    end
+    if action == "start" then
+        perf.enabled = true
+        ST.PerfRecord = PerfRecord
+        if type(print) == "function" then
+            print("|cffffd100SimpleTweaks EmotePerf:|r started")
+        end
+        return perf.stats
+    elseif action == "stop" then
+        perf.enabled = false
+        ST.PerfRecord = nil
+    end
+
+    local names = {}
+    for name in pairs(perf.stats) do names[#names + 1] = name end
+    table.sort(names)
+
+    local activeCount = 0
+    for _ in pairs(virtualGrid.activeById) do activeCount = activeCount + 1 end
+    local catalogCount = 0
+    for _ in pairs(virtualGrid.catalogEmotes) do catalogCount = catalogCount + 1 end
+
+    if type(print) == "function" and action ~= "reset" then
+        print(string.format("|cffffd100SimpleTweaks EmotePerf (%s):|r pool=%d active=%d idle=%d catalog=%d",
+            action, #virtualGrid.pool, activeCount, virtualGrid.idleCount or 0, catalogCount))
+        for _, name in ipairs(names) do
+            local entry = perf.stats[name]
+            local avg = entry.calls > 0 and (entry.totalMs / entry.calls) or 0
+            print(string.format("  %-24s calls=%-5d total=%7.2fms avg=%6.3fms max=%6.3fms",
+                name, entry.calls, entry.totalMs, avg, entry.maxMs))
+        end
+    end
+    return {
+        enabled = perf.enabled,
+        stats = perf.stats,
+        pool = #virtualGrid.pool,
+        active = activeCount,
+        idle = virtualGrid.idleCount or 0,
+        catalog = catalogCount,
+    }
 end

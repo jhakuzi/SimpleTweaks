@@ -224,21 +224,31 @@ function UI.AddPanelResizeHandle(panel, onStop)
 
     local function UpdateSizing()
         if not sizing then return end
+        local record = ST.PerfRecord
+        local t0 = record and (debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0) or nil
         if not IsMouseButtonDown("LeftButton") then
             StopSizing()
+            if record and t0 then record("UpdateSizing", (debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0) - t0) end
             return
         end
         local cursorX, cursorY = GetCursorPosition()
-        if cursorX == lastCursorX and cursorY == lastCursorY then return end
+        if cursorX == lastCursorX and cursorY == lastCursorY then
+            if record and t0 then record("UpdateSizing", (debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0) - t0) end
+            return
+        end
         lastCursorX, lastCursorY = cursorX, cursorY
         local scale = panel.GetEffectiveScale and panel:GetEffectiveScale()
             or (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
         if not scale or scale <= 0 then scale = 1 end
         local width = math.max(activeMinWidth, math.min(activeMaxWidth, startWidth + (cursorX - startCursorX) / scale))
         local height = math.max(activeMinHeight, math.min(activeMaxHeight, startHeight + (startCursorY - cursorY) / scale))
-        if width == lastWidth and height == lastHeight then return end
-        lastWidth, lastHeight = width, height
-        panel:SetSize(width, height)
+        if width ~= lastWidth or height ~= lastHeight then
+            lastWidth, lastHeight = width, height
+            panel:SetSize(width, height)
+        end
+        if record and t0 then
+            record("UpdateSizing", (debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0) - t0)
+        end
     end
 
     panel:SetResizable(true)
