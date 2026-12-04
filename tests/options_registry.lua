@@ -1102,6 +1102,24 @@ pickScroll:Fire("OnMouseWheel", -1)
 assert(pickScroll:GetVerticalScroll() == 22)
 pickScroll:Fire("OnMouseWheel", 1)
 assert(pickScroll:GetVerticalScroll() == 0)
+local thumbGrip = assert(SimpleTweaksEmotePickThumb)
+assert(thumbGrip.owner == picker and thumbGrip:GetWidth() > 5 and thumbGrip:IsShown())
+thumbGrip:Fire("OnMouseDown", "RightButton")
+assert(not thumbGrip.scripts.OnUpdate)
+cursorX, cursorY, leftMouseDown = 400, 500, true
+thumbGrip:Fire("OnMouseDown", "LeftButton")
+assert(thumbGrip.scripts.OnUpdate)
+local travel = pickScroll:GetHeight() - thumbGrip:GetHeight()
+cursorY = 500 - travel / 2
+thumbGrip:Fire("OnUpdate")
+assert(math.abs(pickScroll:GetVerticalScroll() - pickScroll:GetVerticalScrollRange() / 2) < 1)
+cursorY = 500 - travel - 40
+thumbGrip:Fire("OnUpdate")
+assert(math.abs(pickScroll:GetVerticalScroll() - pickScroll:GetVerticalScrollRange()) < 1)
+leftMouseDown = false
+thumbGrip:Fire("OnUpdate")
+assert(not thumbGrip.scripts.OnUpdate, "releasing the mouse ends the scrollbar drag")
+pickScroll:SetVerticalScroll(0)
 local bareIcon = false
 for _, row in ipairs(VisibleChoices()) do
     local emote = ST.EmoteByToken(row.emoteId)

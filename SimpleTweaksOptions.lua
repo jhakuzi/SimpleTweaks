@@ -1126,6 +1126,12 @@ local function BuildEmoteWheelSettings(page)
     local thumb = picker:CreateTexture(nil, "OVERLAY")
     thumb:SetWidth(5)
     FillTexture(thumb, 0.82, 0.62, 0.28, 1)
+    local grip = CreateFrame("Button", "SimpleTweaksEmotePickThumb", picker)
+    grip:SetWidth(12)
+    grip:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    grip:EnableMouse(true)
+    grip:EnableMouseWheel(true)
+    grip:Hide()
     local function ScrollChoices(_, delta)
         local offset = scroll:GetVerticalScroll() - delta * PICK_ROW
         if offset < 0 then
@@ -1138,19 +1144,86 @@ local function BuildEmoteWheelSettings(page)
         scroll:SetVerticalScroll(offset)
     end
     scroll:SetScript("OnMouseWheel", ScrollChoices)
-    local function LayoutThumb()
+    grip:SetScript("OnMouseWheel", ScrollChoices)
+    local thumbDrag
+    local function StopThumbDrag()
+        thumbDrag = nil
+        grip:SetScript("OnUpdate", nil)
+    end
+    local function ThumbMetrics()
         local range = scroll:GetVerticalScrollRange()
         local visible = scroll:GetHeight()
         if range <= 0 then
+            return 0, 0, 0
+        end
+        local thumbHeight = math.max(24, visible * visible / (visible + range))
+        return range, thumbHeight, math.max(0, visible - thumbHeight)
+    end
+    local function ClampScroll(offset)
+        if offset < 0 then
+            offset = 0
+        end
+        local range = scroll:GetVerticalScrollRange()
+        if offset > range then
+            offset = range
+        end
+        return offset
+    end
+    local function DragThumb()
+        if not thumbDrag or not IsMouseButtonDown("LeftButton") then
+            StopThumbDrag()
+            return
+        end
+        local _, cursorY = GetCursorPosition()
+        local scale = picker:GetEffectiveScale()
+        if not scale or scale == 0 then
+            scale = 1
+        end
+        local range, _, travel = ThumbMetrics()
+        if travel <= 0 then
+            return
+        end
+        local delta = thumbDrag.cursorY - (cursorY / scale)
+        scroll:SetVerticalScroll(ClampScroll(thumbDrag.offset + delta * range / travel))
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then
+            return
+        end
+        local range = scroll:GetVerticalScrollRange()
+        if range <= 0 then
+            return
+        end
+        local _, cursorY = GetCursorPosition()
+        local scale = picker:GetEffectiveScale()
+        if not scale or scale == 0 then
+            scale = 1
+        end
+        thumbDrag = { cursorY = cursorY / scale, offset = scroll:GetVerticalScroll() }
+        grip:SetScript("OnUpdate", DragThumb)
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then
+            StopThumbDrag()
+        end
+    end)
+    picker:HookScript("OnHide", StopThumbDrag)
+    local function LayoutThumb()
+        local range, thumbHeight, travel = ThumbMetrics()
+        if range <= 0 then
             thumb:Hide()
+            grip:Hide()
             return
         end
         thumb:Show()
-        local thumbHeight = math.max(24, visible * visible / (visible + range))
-        local travel = math.max(0, visible - thumbHeight)
+        grip:Show()
+        local along = travel * scroll:GetVerticalScroll() / range
         thumb:SetHeight(thumbHeight)
         thumb:ClearAllPoints()
-        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -travel * scroll:GetVerticalScroll() / range)
+        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
+        grip:SetHeight(thumbHeight)
+        grip:ClearAllPoints()
+        grip:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
     end
     local rows = {}
     local painting = false
