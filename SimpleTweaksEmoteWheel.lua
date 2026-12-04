@@ -2,12 +2,13 @@
 local ST = SimpleTweaks
 
 local SLOT_COUNT = 12
-local RADIUS = 116
-local SLOT_SIZE = 44
-local HUB_SIZE = 62
-local WHEEL_SIZE = RADIUS * 2 + SLOT_SIZE + 28
-local HUB_PICK_RADIUS = 46
-local OUTER_PICK_RADIUS = 148
+local RADIUS = 82
+local SLOT_SIZE = 32
+local HUB_SIZE = 46
+local WHEEL_SIZE = 210
+local HUB_PICK_RADIUS = 28
+local OUTER_PICK_RADIUS = 98
+local ARROW_Y = 100
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
 local GOLD_R, GOLD_G, GOLD_B = 0.95, 0.74, 0.32
@@ -15,67 +16,6 @@ local GOLD_R, GOLD_G, GOLD_B = 0.95, 0.74, 0.32
 local function WheelMedia(name)
     return "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga"
 end
-
-local function Emote(token, icon)
-    return {
-        token = token,
-        icon = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Emotes\\" .. icon .. ".tga",
-    }
-end
-
-ST.EMOTE_WHEELS = {
-    {
-        name = "emoteWheel.name.1",
-        emotes = {
-            Emote("WAVE", "wave"),
-            Emote("BOW", "bow"),
-            Emote("SALUTE", "salute"),
-            Emote("CHEER", "cheer"),
-            Emote("THANK", "commend"),
-            Emote("WELCOME", "greet"),
-            Emote("HELLO", "hello"),
-            Emote("BYE", "bye"),
-            Emote("FLIRT", "flirt"),
-            Emote("KISS", "kiss"),
-            Emote("HUG", "hug"),
-            Emote("DANCE", "dance"),
-        },
-    },
-    {
-        name = "emoteWheel.name.2",
-        emotes = {
-            Emote("LAUGH", "laugh"),
-            Emote("ROFL", "guffaw"),
-            Emote("CRY", "cry"),
-            Emote("RUDE", "insult"),
-            Emote("ROAR", "angry"),
-            Emote("THREATEN", "threaten"),
-            Emote("FLEX", "flex"),
-            Emote("VICTORY", "victory"),
-            Emote("POINT", "pointup"),
-            Emote("SHRUG", "shrug"),
-            Emote("NOD", "agree"),
-            Emote("NO", "disagree"),
-        },
-    },
-    {
-        name = "emoteWheel.name.3",
-        emotes = {
-            Emote("SIT", "sit"),
-            Emote("KNEEL", "kneel"),
-            Emote("SLEEP", "sleep"),
-            Emote("DRINK", "drink"),
-            Emote("EAT", "eat"),
-            Emote("YAWN", "sleepy"),
-            Emote("PRAY", "pray"),
-            Emote("TRAIN", "ding"),
-            Emote("CHARGE", "charge"),
-            Emote("APPLAUD", "applaud"),
-            Emote("SURRENDER", "surrender"),
-            Emote("WHISTLE", "breath"),
-        },
-    },
-}
 
 local trigger
 local wheel
@@ -143,7 +83,7 @@ function ST.EmoteSlotAtCursor()
     end
     local step = 2 * math.pi / SLOT_COUNT
     local raw = (math.pi / 2 - math.atan2(dy, dx)) / step
-    return math.floor(raw + 0.5) % SLOT_COUNT + 1
+    return math.floor(raw) % SLOT_COUNT + 1
 end
 
 local function WheelCount()
@@ -186,8 +126,24 @@ local function SetIcon(texture, path)
 end
 
 local function CurrentEmote(slot)
-    local wheelData = ST.EMOTE_WHEELS[page]
-    return wheelData and wheelData.emotes[slot]
+    local token = ST.EmoteWheelTokens(page)[slot]
+    return token and ST.EmoteByToken(token)
+end
+
+local function ShowCommand()
+    return not (SimpleTweaksDB and SimpleTweaksDB.emoteWheelNamesOnly)
+end
+
+local function EmoteCommand(emote)
+    return "/" .. emote.token:lower()
+end
+
+local function ShowEmoteOnHub(emote)
+    if not hub or not emote then
+        return
+    end
+    hub.nameText:SetText(L("emote." .. emote.token))
+    hub.pageText:SetText(ShowCommand() and EmoteCommand(emote) or "")
 end
 
 local function ShowSliceTooltip(button)
@@ -197,12 +153,11 @@ local function ShowSliceTooltip(button)
     end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     GameTooltip:SetText(L("emote." .. emote.token))
-    GameTooltip:AddLine("/" .. emote.token:lower(), 1, 0.82, 0)
-    GameTooltip:Show()
-    if hub then
-        hub.nameText:SetText(L("emote." .. emote.token))
-        hub.pageText:SetText("/" .. emote.token:lower())
+    if ShowCommand() then
+        GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
     end
+    GameTooltip:Show()
+    ShowEmoteOnHub(emote)
 end
 
 local function ShowTriggerTooltip(button)
@@ -263,7 +218,7 @@ local function ApplyHighlight(slot)
     if wedge then
         wedge:SetShown(slot and true or false)
         if slot and wedge.SetRotation then
-            wedge:SetRotation(-(slot - 1) * (2 * math.pi / SLOT_COUNT))
+            wedge:SetRotation(ST.EmoteSlotAngle(slot) - math.pi / 2)
         end
     end
     if not hub then
@@ -271,8 +226,7 @@ local function ApplyHighlight(slot)
     end
     local emote = slot and CurrentEmote(slot)
     if emote then
-        hub.nameText:SetText(L("emote." .. emote.token))
-        hub.pageText:SetText("/" .. emote.token:lower())
+        ShowEmoteOnHub(emote)
     else
         RefreshHub()
     end
@@ -347,7 +301,7 @@ local function CreateSlice(parent, index)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(SLOT_SIZE, SLOT_SIZE)
     button.slot = index
-    local angle = math.pi / 2 - (index - 1) * (2 * math.pi / SLOT_COUNT)
+    local angle = ST.EmoteSlotAngle(index)
     button:SetPoint("CENTER", parent, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
 
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -366,7 +320,7 @@ end
 
 local function CreateArrow(parent, delta, x, y)
     local button = CreateFrame("Button", nil, parent)
-    button:SetSize(26, 26)
+    button:SetSize(18, 18)
     button:SetPoint("CENTER", parent, "CENTER", x, y or 0)
     button.wheelDelta = delta
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -479,8 +433,8 @@ local function CreateWheel()
     hub = CreateHub(frame)
     hub:SetFrameLevel(frame:GetFrameLevel() + 3)
     arrows = {
-        CreateArrow(frame, 1, 0, 150),
-        CreateArrow(frame, -1, 0, -150),
+        CreateArrow(frame, 1, 0, ARROW_Y),
+        CreateArrow(frame, -1, 0, -ARROW_Y),
     }
     arrows[1]:SetFrameLevel(frame:GetFrameLevel() + 4)
     arrows[2]:SetFrameLevel(frame:GetFrameLevel() + 4)
@@ -666,10 +620,22 @@ function ST.SetEmoteWheelEnabled(enabled)
     ST.UpdateEmoteWheelButton()
 end
 
-function ST.RefreshEmoteWheelLocale()
+function ST.RefreshEmoteWheel()
     if wheel and wheel:IsShown() then
         RefreshWheel()
-    elseif trigger and GameTooltip:IsOwned(trigger) then
+        if slices then
+            for _, slice in ipairs(slices) do
+                if GameTooltip:IsOwned(slice) then
+                    ShowSliceTooltip(slice)
+                end
+            end
+        end
+    end
+end
+
+function ST.RefreshEmoteWheelLocale()
+    ST.RefreshEmoteWheel()
+    if (not wheel or not wheel:IsShown()) and trigger and GameTooltip:IsOwned(trigger) then
         ShowTriggerTooltip(trigger)
     end
 end

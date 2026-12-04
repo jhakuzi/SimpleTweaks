@@ -63,6 +63,8 @@ local function SetOption(setting, enabled)
         ST.SetQuestTrackerOutline(enabled)
     elseif setting == "emoteWheel" and ST.SetEmoteWheelEnabled then
         ST.SetEmoteWheelEnabled(enabled)
+    elseif setting == "emoteWheelNamesOnly" and ST.RefreshEmoteWheelLocale then
+        ST.RefreshEmoteWheelLocale()
     end
     local messageKey = (enabled and "enabled." or "disabled.") .. setting
     Print(L(messageKey, L("optionChanged")))
@@ -792,8 +794,147 @@ local function BuildEmoteWheelSettings(page)
     resetLayout.arrange = function(width)
         return FitPageButton(reset, math.min(220, width))
     end
+
+    PageSection(page, "section.emoteWheelEdit")
+    local namesOnly = PageCheckbox(page, "control.emoteWheelNamesOnly", function(on)
+        SetOption("emoteWheelNamesOnly", on)
+    end)
+    local editWheel = 1
+    local selectedSlot
+    local refreshPreview
+    local refreshEditWheel = PageChoices(page, "control.emoteWheelEdit", {
+        { 1, "emoteWheel.name.1" },
+        { 2, "emoteWheel.name.2" },
+        { 3, "emoteWheel.name.3" },
+    }, 96, function() return editWheel end, function(index)
+        editWheel = index
+        selectedSlot = nil
+        refreshPreview()
+    end)
+
+    local previewSize, previewRadius, previewSlot = 188, 70, 28
+    local previewRow, previewLayout = PageRow(page, previewSize)
+    local function PreviewLayer(name, r, g, b)
+        local texture = previewRow:CreateTexture(nil, "BACKGROUND")
+        texture:SetSize(previewSize, previewSize)
+        texture:SetPoint("CENTER", previewRow, "CENTER", 0, 0)
+        texture:SetTexture("Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga")
+        if texture.SetVertexColor then
+            texture:SetVertexColor(r, g, b)
+        end
+    end
+    PreviewLayer("wheel_disc", 0.07, 0.05, 0.035)
+    PreviewLayer("wheel_lines", 0.95, 0.74, 0.32)
+    PreviewLayer("wheel_rim", 0.95, 0.74, 0.32)
+    local previewSlots = {}
+    for index = 1, 12 do
+        local button = CreateFrame("Button", nil, previewRow)
+        button:SetSize(previewSlot, previewSlot)
+        button.slot = index
+        local angle = ST.EmoteSlotAngle(index)
+        button:SetPoint("CENTER", previewRow, "CENTER", math.cos(angle) * previewRadius, math.sin(angle) * previewRadius)
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        if icon.SetAllPoints then
+            icon:SetAllPoints(button)
+        end
+        button.icon = icon
+        if button.RegisterForClicks then
+            button:RegisterForClicks("LeftButtonUp")
+        end
+        button:SetScript("OnClick", function(self)
+            if selectedSlot and selectedSlot ~= self.slot then
+                ST.SwapEmoteWheelSlots(editWheel, selectedSlot, self.slot)
+            end
+            selectedSlot = self.slot
+            refreshPreview()
+        end)
+        previewSlots[index] = button
+    end
+    previewLayout.arrange = function() return previewSize end
+
+    local hintRow, hintLayout = PageRow(page, 22)
+    local hint = PageText(page, hintRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "emoteWheel.editHint")
+    hint:SetPoint("LEFT")
+    hint:SetJustifyH("LEFT")
+    hintLayout.arrange = function(width) return math.max(22, WrapText(hint, width) + 2) end
+
+    local emoteChoices = {}
+    local seenEmote = {}
+    for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
+        for _, emote in ipairs(wheelData.emotes) do
+            if not seenEmote[emote.token] then
+                seenEmote[emote.token] = true
+                emoteChoices[#emoteChoices + 1] = { value = emote.token }
+            end
+        end
+    end
+    local function RefreshChoiceLabels()
+        for _, choice in ipairs(emoteChoices) do
+            choice.label = L("emote." .. choice.value)
+        end
+    end
+    RefreshChoiceLabels()
+    local emoteRow, emoteLayout = PageRow(page, 24)
+    local emoteDropdown, refreshEmoteDropdown, setEmoteWidth = UI.CreateDropdown(
+        emoteRow, "SimpleTweaksEmoteWheelEmote", 220, emoteChoices,
+        function()
+            local tokens = ST.EmoteWheelTokens(editWheel)
+            return tokens[selectedSlot or 1]
+        end,
+        function(token)
+            if not selectedSlot then
+                selectedSlot = 1
+            end
+            ST.SetEmoteWheelSlot(editWheel, selectedSlot, token)
+            refreshPreview()
+        end
+    )
+    AlignPageControl(page, emoteRow, emoteLayout, "control.emoteWheelEmote", emoteDropdown, 220, function(width)
+        local dropdownWidth = math.min(220, width)
+        if setEmoteWidth then
+            setEmoteWidth(dropdownWidth)
+        end
+        return 24
+    end)
+
+    local resetWheelRow, resetWheelLayout = PageRow(page, 24, 8)
+    local resetWheel = PageButton(page, resetWheelRow, "control.emoteWheelResetLayout", 220, function()
+        ST.ResetEmoteWheelLayout(editWheel)
+        selectedSlot = nil
+        refreshPreview()
+    end)
+    resetWheel:SetPoint("LEFT")
+    resetWheelLayout.arrange = function(width)
+        return FitPageButton(resetWheel, math.min(220, width))
+    end
+
+    refreshPreview = function()
+        local tokens = ST.EmoteWheelTokens(editWheel)
+        for index, button in ipairs(previewSlots) do
+            local emote = ST.EmoteByToken(tokens[index])
+            if emote and button.icon and button.icon.SetTexture then
+                button.icon:SetTexture(emote.icon)
+            end
+            button.chosen = index == selectedSlot or nil
+            if button.icon and button.icon.SetVertexColor then
+                if index == selectedSlot then
+                    button.icon:SetVertexColor(1, 0.86, 0.45)
+                else
+                    button.icon:SetVertexColor(1, 1, 1)
+                end
+            end
+        end
+        RefreshChoiceLabels()
+        if refreshEmoteDropdown then
+            refreshEmoteDropdown(true)
+        end
+    end
+
     page.enter = function()
         refreshCount()
+        refreshEditWheel()
+        namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
+        refreshPreview()
         stopBinding()
         bindingListener:RegisterEvent("UPDATE_BINDINGS")
         bindingListener:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -805,7 +946,10 @@ local function BuildEmoteWheelSettings(page)
         bindingListener:UnregisterEvent("PLAYER_REGEN_ENABLED")
         stopBinding()
     end
-    page.refreshLocale = refreshBinding
+    page.refreshLocale = function()
+        refreshBinding()
+        refreshPreview()
+    end
     bindingListener:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" or not bindingListener.keyboard then
             stopBinding()

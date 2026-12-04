@@ -187,7 +187,8 @@ local wheel = assert(SimpleTweaksEmoteWheel)
 assert(wheel:IsShown() and wheel.strata == "HIGH" and wheel.mouseClick == false and wheel.mouseWheel)
 assert(#wheel.slices == 12)
 local first = wheel.slices[1]
-assert(math.abs(first.points[1][4]) < 0.001 and math.abs(first.points[1][5] - 116) < 0.001)
+assert(math.abs(first.points[1][4]) > 8, "the first emote sits in the gap beside the top spoke")
+assert(first.points[1][5] > 60 and first.points[1][5] < 90)
 assert(first.icon.texture:find("Emotes\\wave.tga", 1, true), first.icon.texture)
 local waveFile = assert(io.open("Media/Emotes/wave.tga", "rb"))
 waveFile:close()
@@ -209,13 +210,20 @@ for _, child in ipairs(wheel.children) do
     if child.wheelDelta then arrows[#arrows + 1] = child end
 end
 assert(#arrows == 2 and arrows[1]:IsShown() and arrows[2]:IsShown())
-assert(arrows[1].points[1][4] == 0 and arrows[1].points[1][5] == 150)
-assert(arrows[2].points[1][4] == 0 and arrows[2].points[1][5] == -150)
+assert(arrows[1].points[1][4] == 0 and arrows[1].points[1][5] == 100)
+assert(arrows[2].points[1][4] == 0 and arrows[2].points[1][5] == -100)
 assert(arrows[1].children[1].texture:find("chevron.tga", 1, true))
 
 first:Fire("OnEnter")
 assert(tooltip.owner == first and tooltip.lines[1] == "Winken" and tooltip.lines[2] == "/wave")
-assert(wheel.hub.nameText.text == "Winken")
+assert(wheel.hub.nameText.text == "Winken" and wheel.hub.pageText.text == "/wave")
+SimpleTweaksDB.emoteWheelNamesOnly = true
+first:Fire("OnEnter")
+assert(tooltip.lines[1] == "Winken" and tooltip.lines[2] == nil)
+assert(wheel.hub.pageText.text == "")
+SimpleTweaksDB.emoteWheelNamesOnly = false
+first:Fire("OnEnter")
+assert(tooltip.lines[2] == "/wave")
 first:Fire("OnLeave")
 assert(not tooltip.shown and wheel.hub.nameText.text == "Sozial")
 
@@ -307,7 +315,8 @@ cursorX, cursorY = 700, 420
 ST.EmoteWheelKey("down")
 assert(wheel.points[1][4] == 200 and wheel.points[1][5] == 120)
 local wheelX, wheelY = wheel:GetCenter()
-cursorX, cursorY = wheelX, wheelY + 116
+local slotX, slotY = wheel.slices[1]:GetCenter()
+cursorX, cursorY = slotX, slotY
 assert(ST.EmoteSlotAtCursor() == 1)
 ST.EmoteWheelKey("up")
 assert(not wheel:IsShown() and emotes[#emotes] == "WAVE")
@@ -322,7 +331,8 @@ assert(not wheel:IsShown() and #emotes == quiet, "key up after close does not ca
 cursorX, cursorY = 800, 500
 ST.EmoteWheelKey("down")
 wheelX, wheelY = wheel:GetCenter()
-cursorX, cursorY = wheelX + 116, wheelY
+slotX, slotY = wheel.slices[4]:GetCenter()
+cursorX, cursorY = slotX, slotY
 assert(ST.EmoteSlotAtCursor() == 4)
 ST.EmoteWheelKey("up")
 assert(emotes[#emotes] == "CHEER")
@@ -335,5 +345,13 @@ assert(ST.EmoteSlotAtCursor() == nil)
 local outside = #emotes
 ST.EmoteWheelKey("up")
 assert(not wheel:IsShown() and #emotes == outside, "release outside the disc cancels")
+
+ST.OpenEmoteWheel()
+ST.SwapEmoteWheelSlots(1, 1, 4)
+assert(wheel.slices[1].icon.texture:find("cheer.tga", 1, true), wheel.slices[1].icon.texture)
+wheel.slices[1]:Fire("OnClick")
+assert(emotes[#emotes] == "CHEER" and not wheel:IsShown())
+ST.ResetEmoteWheelLayout(1)
+assert(ST.EmoteWheelTokens(1)[1] == "WAVE" and ST.EmoteWheelTokens(1)[4] == "CHEER")
 
 print("emote wheel count, paging, activation, drag, locale, escape, and hold passed")

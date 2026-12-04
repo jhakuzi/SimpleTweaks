@@ -32,6 +32,7 @@ ST.DEFAULTS = {
     questTrackerOutline = false,
     emoteWheel = false,
     emoteWheelCount = 3,
+    emoteWheelNamesOnly = false,
     emoteWheelX = 340,
     emoteWheelY = 40,
     swingTimer = false,
@@ -111,6 +112,169 @@ end
 
 function ST.GetEmoteWheelCount()
     return ST.NormalizeEmoteWheelCount(SimpleTweaksDB and SimpleTweaksDB.emoteWheelCount)
+end
+
+local EMOTE_SLOT_COUNT = 12
+
+local function EmoteDefinition(token, icon)
+    return {
+        token = token,
+        icon = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Emotes\\" .. icon .. ".tga",
+    }
+end
+
+ST.EMOTE_WHEELS = {
+    {
+        name = "emoteWheel.name.1",
+        emotes = {
+            EmoteDefinition("WAVE", "wave"),
+            EmoteDefinition("BOW", "bow"),
+            EmoteDefinition("SALUTE", "salute"),
+            EmoteDefinition("CHEER", "cheer"),
+            EmoteDefinition("THANK", "commend"),
+            EmoteDefinition("WELCOME", "greet"),
+            EmoteDefinition("HELLO", "hello"),
+            EmoteDefinition("BYE", "bye"),
+            EmoteDefinition("FLIRT", "flirt"),
+            EmoteDefinition("KISS", "kiss"),
+            EmoteDefinition("HUG", "hug"),
+            EmoteDefinition("DANCE", "dance"),
+        },
+    },
+    {
+        name = "emoteWheel.name.2",
+        emotes = {
+            EmoteDefinition("LAUGH", "laugh"),
+            EmoteDefinition("ROFL", "guffaw"),
+            EmoteDefinition("CRY", "cry"),
+            EmoteDefinition("RUDE", "insult"),
+            EmoteDefinition("ROAR", "angry"),
+            EmoteDefinition("THREATEN", "threaten"),
+            EmoteDefinition("FLEX", "flex"),
+            EmoteDefinition("VICTORY", "victory"),
+            EmoteDefinition("POINT", "pointup"),
+            EmoteDefinition("SHRUG", "shrug"),
+            EmoteDefinition("NOD", "agree"),
+            EmoteDefinition("NO", "disagree"),
+        },
+    },
+    {
+        name = "emoteWheel.name.3",
+        emotes = {
+            EmoteDefinition("SIT", "sit"),
+            EmoteDefinition("KNEEL", "kneel"),
+            EmoteDefinition("SLEEP", "sleep"),
+            EmoteDefinition("DRINK", "drink"),
+            EmoteDefinition("EAT", "eat"),
+            EmoteDefinition("YAWN", "sleepy"),
+            EmoteDefinition("PRAY", "pray"),
+            EmoteDefinition("TRAIN", "ding"),
+            EmoteDefinition("CHARGE", "charge"),
+            EmoteDefinition("APPLAUD", "applaud"),
+            EmoteDefinition("SURRENDER", "surrender"),
+            EmoteDefinition("WHISTLE", "breath"),
+        },
+    },
+}
+
+local emoteByToken
+
+local function IndexEmotes()
+    if emoteByToken then
+        return
+    end
+    emoteByToken = {}
+    for _, wheelData in ipairs(ST.EMOTE_WHEELS) do
+        for _, emote in ipairs(wheelData.emotes) do
+            emoteByToken[emote.token] = emote
+        end
+    end
+end
+
+function ST.EmoteByToken(token)
+    IndexEmotes()
+    return emoteByToken[token]
+end
+
+function ST.EmoteSlotAngle(index)
+    return math.pi / 2 - (index - 0.5) * (2 * math.pi / EMOTE_SLOT_COUNT)
+end
+
+function ST.EmoteWheelTokens(wheelIndex)
+    local defaults = ST.EMOTE_WHEELS[wheelIndex]
+    local saved = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout
+    saved = type(saved) == "table" and saved[wheelIndex] or nil
+    local tokens = {}
+    for index = 1, EMOTE_SLOT_COUNT do
+        local token = type(saved) == "table" and saved[index] or nil
+        if type(token) ~= "string" or not ST.EmoteByToken(token) then
+            local emote = defaults and defaults.emotes[index]
+            token = emote and emote.token or nil
+        end
+        tokens[index] = token
+    end
+    return tokens
+end
+
+local function StoreEmoteWheelTokens(wheelIndex, tokens)
+    if not SimpleTweaksDB then
+        return
+    end
+    local layout = SimpleTweaksDB.emoteWheelLayout
+    if type(layout) ~= "table" then
+        layout = {}
+        SimpleTweaksDB.emoteWheelLayout = layout
+    end
+    layout[wheelIndex] = tokens
+    if ST.RefreshEmoteWheel then
+        ST.RefreshEmoteWheel()
+    end
+end
+
+local function ValidEmoteWheel(wheelIndex, slot)
+    wheelIndex = tonumber(wheelIndex)
+    slot = tonumber(slot)
+    if wheelIndex ~= 1 and wheelIndex ~= 2 and wheelIndex ~= 3 then
+        return nil
+    end
+    if not slot or slot < 1 or slot > EMOTE_SLOT_COUNT then
+        return nil
+    end
+    return wheelIndex, slot
+end
+
+function ST.SetEmoteWheelSlot(wheelIndex, slot, token)
+    wheelIndex, slot = ValidEmoteWheel(wheelIndex, slot)
+    if not wheelIndex or not ST.EmoteByToken(token) then
+        return
+    end
+    local tokens = ST.EmoteWheelTokens(wheelIndex)
+    tokens[slot] = token
+    StoreEmoteWheelTokens(wheelIndex, tokens)
+end
+
+function ST.SwapEmoteWheelSlots(wheelIndex, firstSlot, secondSlot)
+    local _
+    wheelIndex, firstSlot = ValidEmoteWheel(wheelIndex, firstSlot)
+    _, secondSlot = ValidEmoteWheel(wheelIndex, secondSlot)
+    if not wheelIndex or not secondSlot or firstSlot == secondSlot then
+        return
+    end
+    local tokens = ST.EmoteWheelTokens(wheelIndex)
+    tokens[firstSlot], tokens[secondSlot] = tokens[secondSlot], tokens[firstSlot]
+    StoreEmoteWheelTokens(wheelIndex, tokens)
+end
+
+function ST.ResetEmoteWheelLayout(wheelIndex)
+    wheelIndex = tonumber(wheelIndex)
+    local layout = SimpleTweaksDB and SimpleTweaksDB.emoteWheelLayout
+    if type(layout) ~= "table" or (wheelIndex ~= 1 and wheelIndex ~= 2 and wheelIndex ~= 3) then
+        return
+    end
+    layout[wheelIndex] = nil
+    if ST.RefreshEmoteWheel then
+        ST.RefreshEmoteWheel()
+    end
 end
 
 function ST.NamePlateFor(unit)

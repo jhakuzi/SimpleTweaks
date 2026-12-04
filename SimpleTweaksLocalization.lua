@@ -42,6 +42,7 @@ local strings = {
     ["section.quality"] = { "Bildqualität", "Image quality" },
     ["section.vistas"] = { "Forever Vistas", "Forever Vistas" },
     ["section.emoteWheel"] = { "Räder", "Wheels" },
+    ["section.emoteWheelEdit"] = { "Rad anpassen", "Edit wheel" },
 
     ["control.size"] = { "Größe", "Size" },
     ["control.direction"] = { "Füllrichtung", "Fill direction" },
@@ -71,6 +72,10 @@ local strings = {
     ["control.emoteWheel2"] = { "2 Räder", "2 wheels" },
     ["control.emoteWheel3"] = { "3 Räder", "3 wheels" },
     ["control.emoteWheelReset"] = { "Position zurücksetzen", "Reset position" },
+    ["control.emoteWheelNamesOnly"] = { "Nur den Namen anzeigen", "Show only the name" },
+    ["control.emoteWheelEdit"] = { "Dieses Rad", "This wheel" },
+    ["control.emoteWheelEmote"] = { "Emote", "Emote" },
+    ["control.emoteWheelResetLayout"] = { "Rad zurücksetzen", "Reset wheel" },
     ["control.capture"] = { "Forever Vistas Capture aktivieren", "Enable Forever Vistas Capture" },
     ["control.optimize"] = { "Screenshot-Qualität optimieren", "Optimize screenshot quality" },
     ["control.revert"] = { "Originale Einstellungen wiederherstellen", "Restore original settings" },
@@ -190,8 +195,8 @@ local strings = {
     ["description.suppressAddonToasts"] = { "Blendet beim Einloggen oder Neuladen Chatmeldungen anderer Addons aus.", "Hide chat messages from other addons during login or reload." },
     ["description.questTrackerOutline"] = { "Umrandet Schrift im Questverfolger für bessere Lesbarkeit.", "Add a dark outline to text in the quest tracker." },
     ["description.emoteWheel"] = {
-        "Drei feste Räder mit je zwölf Emotes. Das Mausrad wechselt; Einstellungen behalten 1, 2 oder 3 Räder. Die gebundene Taste öffnet das Rad am Cursor, loslassen löst das Emote aus.",
-        "Three fixed wheels of twelve emotes. The mouse wheel switches them; settings keep 1, 2, or 3 wheels. The bound key opens the wheel at the cursor, and releasing it uses the emote.",
+        "Drei feste Räder mit je zwölf Emotes. Das Mausrad wechselt; Einstellungen behalten 1, 2 oder 3 Räder. In der Vorschau lassen sich Emotes tauschen. Die gebundene Taste öffnet das Rad am Cursor, loslassen löst das Emote aus.",
+        "Three fixed wheels of twelve emotes. The mouse wheel switches them; settings keep 1, 2, or 3 wheels. The preview swaps emotes. The bound key opens the wheel at the cursor, and releasing it uses the emote.",
     },
 
     ["enabled.disableMapFade"] = { "Karten-Ausblenden deaktiviert.", "Map fading disabled." },
@@ -237,6 +242,8 @@ local strings = {
     ["disabled.suppressAddonToasts"] = { "Addon-Meldungen beim Einloggen werden angezeigt.", "Addon notifications will be shown on login." },
     ["enabled.emoteWheel"] = { "Emote-Rad aktiviert.", "Emote wheel enabled." },
     ["disabled.emoteWheel"] = { "Emote-Rad deaktiviert.", "Emote wheel disabled." },
+    ["enabled.emoteWheelNamesOnly"] = { "Nur der Emote-Name wird angezeigt.", "Only the emote name is shown." },
+    ["disabled.emoteWheelNamesOnly"] = { "Emote-Name und Befehl werden angezeigt.", "The emote name and command are shown." },
 
     ["emoteWheel.triggerTitle"] = { "Emote-Rad", "Emote wheel" },
     ["emoteWheel.open"] = { "Linksklick: öffnen oder schließen", "Left-click: open or close" },
@@ -248,6 +255,10 @@ local strings = {
         "Hold the key: wheel at the cursor, release uses the emote",
     },
     ["emoteWheel.pageCount"] = { "%d / %d", "%d / %d" },
+    ["emoteWheel.editHint"] = {
+        "Klick wählt einen Platz. Ein weiterer Klick tauscht die beiden Emotes.",
+        "Click a slot to select it. Another click swaps the two emotes.",
+    },
     ["emoteWheel.name.1"] = { "Sozial", "Social" },
     ["emoteWheel.name.2"] = { "Ausdruck", "Expression" },
     ["emoteWheel.name.3"] = { "Haltung", "Posture" },

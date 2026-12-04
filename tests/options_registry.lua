@@ -1045,6 +1045,32 @@ PageControl(emotePage, "2 Räder"):Click()
 assert(SimpleTweaksDB.emoteWheelCount == 2 and PageControl(emotePage, "2 Räder").selected)
 PageControl(emotePage, "Position zurücksetzen"):Click()
 PageRow(emotePage, "Tastenbelegung")
+PageRow(emotePage, "Rad anpassen")
+local namesOnly = PageControl(emotePage, "Nur den Namen anzeigen")
+assert(not namesOnly:GetChecked())
+namesOnly:Click()
+assert(SimpleTweaksDB.emoteWheelNamesOnly and messages[#messages]:find("Nur der Emote-Name wird angezeigt.", 1, true))
+namesOnly:Click()
+assert(not SimpleTweaksDB.emoteWheelNamesOnly)
+local previewSlots = {}
+for _, frame in ipairs(frames) do
+    if frame.slot and frame.owner and frame.owner.owner == emotePage then
+        previewSlots[frame.slot] = frame
+    end
+end
+assert(previewSlots[1] and previewSlots[2] and previewSlots[12])
+assert(math.abs(previewSlots[1].point[4]) > 8, "preview emotes sit between the spokes")
+previewSlots[1]:Click()
+assert(previewSlots[1].chosen and ST.EmoteWheelTokens(1)[1] == "WAVE")
+previewSlots[2]:Click()
+assert(ST.EmoteWheelTokens(1)[1] == "BOW" and ST.EmoteWheelTokens(1)[2] == "WAVE" and previewSlots[2].chosen)
+PageControl(emotePage, "Ausdruck"):Click()
+assert(ST.EmoteWheelTokens(2)[1] == "LAUGH")
+previewSlots[1]:Click()
+assert(ST.EmoteWheelTokens(2)[1] == "LAUGH" and previewSlots[1].chosen, "switching wheels starts a new selection")
+PageControl(emotePage, "Sozial"):Click()
+PageControl(emotePage, "Rad zurücksetzen"):Click()
+assert(ST.EmoteWheelTokens(1)[1] == "WAVE" and ST.EmoteWheelTokens(1)[2] == "BOW")
 local emoteKey = PageControl(emotePage, "Tastenkürzel: F8")
 assert(emoteKey.width == 228)
 local emoteListener
@@ -1072,6 +1098,8 @@ dropdown.choices[2].select("enUS")
 PageRow(emotePage, "Wheels")
 PageRow(emotePage, "Number of wheels")
 PageRow(emotePage, "Key binding")
+PageRow(emotePage, "Edit wheel")
+assert(PageControl(emotePage, "Show only the name"))
 assert(emoteKey:GetText() == "Shortcut: G")
 for _, label in ipairs({ "1 wheel", "2 wheels", "3 wheels", "Reset position" }) do
     PageControl(emotePage, label)

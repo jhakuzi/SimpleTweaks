@@ -6,7 +6,8 @@
 
 - Added an emote wheel with three fixed wheels of twelve emotes. The mouse wheel or the hub arrows switch wheels. Settings keep the first wheel, the first two, or all three, and can reset the trigger position.
 - Each emote uses its own silhouette icon. The wheel is drawn from the high-resolution disc, rim, divider, hub, and chevron textures. The bound key opens the wheel at the cursor while held; releasing it uses the emote under the cursor, or cancels on the hub.
-- The emote wheel settings page can set that key directly. The round trigger still opens the wheel on the button.
+- The wheel is smaller, and each emote sits in the gap between the spokes.
+- Emote wheel settings include a preview. Click a slot, then another, to swap them, or pick a different emote for the selected slot. A checkbox shows only the emote name instead of the name and slash command.
 
 ### Verification
 
