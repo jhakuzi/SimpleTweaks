@@ -205,6 +205,7 @@ function UI.AddPanelResizeHandle(panel, onStop)
     local sizing = false
     local originalClamped
     local startCursorX, startCursorY, startWidth, startHeight
+    local lastCursorX, lastCursorY, lastWidth, lastHeight
     local activeMinWidth, activeMinHeight, activeMaxWidth, activeMaxHeight
     local function StopSizing()
         if not sizing then return end
@@ -228,15 +229,16 @@ function UI.AddPanelResizeHandle(panel, onStop)
             return
         end
         local cursorX, cursorY = GetCursorPosition()
+        if cursorX == lastCursorX and cursorY == lastCursorY then return end
+        lastCursorX, lastCursorY = cursorX, cursorY
         local scale = panel.GetEffectiveScale and panel:GetEffectiveScale()
             or (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
         if not scale or scale <= 0 then scale = 1 end
-        local width = startWidth + (cursorX - startCursorX) / scale
-        local height = startHeight + (startCursorY - cursorY) / scale
-        panel:SetSize(
-            math.max(activeMinWidth, math.min(activeMaxWidth, width)),
-            math.max(activeMinHeight, math.min(activeMaxHeight, height))
-        )
+        local width = math.max(activeMinWidth, math.min(activeMaxWidth, startWidth + (cursorX - startCursorX) / scale))
+        local height = math.max(activeMinHeight, math.min(activeMaxHeight, startHeight + (startCursorY - cursorY) / scale))
+        if width == lastWidth and height == lastHeight then return end
+        lastWidth, lastHeight = width, height
+        panel:SetSize(width, height)
     end
 
     panel:SetResizable(true)
@@ -270,6 +272,8 @@ function UI.AddPanelResizeHandle(panel, onStop)
         activeMaxWidth, activeMaxHeight = maxWidth, maxHeight
         startCursorX, startCursorY = GetCursorPosition()
         startWidth, startHeight = panel:GetWidth(), panel:GetHeight()
+        lastCursorX, lastCursorY = startCursorX, startCursorY
+        lastWidth, lastHeight = startWidth, startHeight
 
         sizing = true
         panel._simpleTweaksResizing = true
@@ -418,12 +422,17 @@ function UI.CreateScrollBar(scroll, owner, name, step, trackOffset)
             return
         end
         local _, cursorY = GetCursorPosition()
+        if cursorY == thumbDrag.lastY then return end
+        thumbDrag.lastY = cursorY
         local scale = owner:GetEffectiveScale()
         if not scale or scale == 0 then scale = 1 end
         local range, _, travel = Metrics()
         if travel > 0 then
             local delta = thumbDrag.cursorY - cursorY / scale
-            scroll:SetVerticalScroll(ClampScroll(thumbDrag.offset + delta * range / travel))
+            local nextOffset = ClampScroll(thumbDrag.offset + delta * range / travel)
+            if nextOffset ~= scroll:GetVerticalScroll() then
+                scroll:SetVerticalScroll(nextOffset)
+            end
         end
     end
     grip:SetScript("OnMouseDown", function(_, button)
@@ -431,36 +440,54 @@ function UI.CreateScrollBar(scroll, owner, name, step, trackOffset)
         local _, cursorY = GetCursorPosition()
         local scale = owner:GetEffectiveScale()
         if not scale or scale == 0 then scale = 1 end
-        thumbDrag = { cursorY = cursorY / scale, offset = scroll:GetVerticalScroll() }
+        thumbDrag = { cursorY = cursorY / scale, lastY = cursorY, offset = scroll:GetVerticalScroll() }
         grip:SetScript("OnUpdate", Drag)
     end)
     grip:SetScript("OnMouseUp", function(_, button)
         if button == "LeftButton" then StopDrag() end
     end)
 
+    local lastThumbHeight, lastThumbAlong, lastThumbShown
     local function Update()
         local range, height, travel = Metrics()
         if range <= 0 then
-            thumb:Hide()
-            grip:Hide()
+            if lastThumbShown ~= false then
+                thumb:Hide()
+                grip:Hide()
+                lastThumbShown = false
+                lastThumbHeight = nil
+                lastThumbAlong = nil
+            end
             StopDrag()
             return
         end
         local along = travel * scroll:GetVerticalScroll() / range
-        thumb:SetHeight(height)
-        thumb:ClearAllPoints()
-        thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
-        grip:SetHeight(height)
-        grip:ClearAllPoints()
-        grip:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
-        thumb:Show()
-        grip:Show()
+        if height ~= lastThumbHeight then
+            thumb:SetHeight(height)
+            grip:SetHeight(height)
+            lastThumbHeight = height
+        end
+        if along ~= lastThumbAlong then
+            thumb:ClearAllPoints()
+            thumb:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
+            grip:ClearAllPoints()
+            grip:SetPoint("TOPRIGHT", track, "TOPRIGHT", 0, -along)
+            lastThumbAlong = along
+        end
+        if not lastThumbShown then
+            thumb:Show()
+            grip:Show()
+            lastThumbShown = true
+        end
     end
     scroll:HookScript("OnVerticalScroll", Update)
     owner:HookScript("OnHide", function()
         StopDrag()
         thumb:Hide()
         grip:Hide()
+        lastThumbShown = false
+        lastThumbHeight = nil
+        lastThumbAlong = nil
     end)
     owner:HookScript("OnShow", Update)
     grip:HookScript("OnHide", StopDrag)

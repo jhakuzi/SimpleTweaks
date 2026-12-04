@@ -460,14 +460,24 @@ local function CreateWheel()
         frame:SetMouseMotionEnabled(true)
     end
     EnableWheelInput(frame)
+    local lastWheelX, lastWheelY
     local function TrackWheelCursor()
+        if type(GetCursorPosition) == "function" then
+            local x, y = GetCursorPosition()
+            if x == lastWheelX and y == lastWheelY then
+                return
+            end
+            lastWheelX, lastWheelY = x, y
+        end
         ApplyHighlight(WheelSlotAtCursor())
     end
     frame:SetScript("OnShow", function(self)
+        lastWheelX, lastWheelY = nil, nil
         self:SetScript("OnUpdate", TrackWheelCursor)
     end)
     frame:SetScript("OnHide", function(self)
         self:SetScript("OnUpdate", nil)
+        lastWheelX, lastWheelY = nil, nil
         highlightedSlot = UNSET
         holding = false
         for _, slice in ipairs(slices) do
@@ -742,15 +752,25 @@ local function CreateList()
         divider:SetVertexColor(0.55, 0.39, 0.2, 0.65)
     end
     frame.divider = divider
+    local lastListX, lastListY
     local function TrackListCursor()
+        if type(GetCursorPosition) == "function" then
+            local x, y = GetCursorPosition()
+            if x == lastListX and y == lastListY then
+                return
+            end
+            lastListX, lastListY = x, y
+        end
         ShowListHover(ListRowAtCursor())
     end
     frame:SetScript("OnShow", function(self)
+        lastListX, lastListY = nil, nil
         self:SetScript("OnUpdate", TrackListCursor)
     end)
     frame:SetScript("OnHide", function(self)
         HideOutsideClick()
         self:SetScript("OnUpdate", nil)
+        lastListX, lastListY = nil, nil
         listHover = UNSET
         holding = false
         for _, row in ipairs(listRows or {}) do
@@ -900,7 +920,7 @@ function ST.ToggleEmoteWheel()
     if not Enabled() then
         return
     end
-    if wheel and wheel:IsShown() then
+    if (wheel and wheel:IsShown()) or (list and list:IsShown()) then
         ST.CloseEmoteWheel()
     else
         ST.OpenEmoteWheel()

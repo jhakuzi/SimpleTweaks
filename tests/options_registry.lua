@@ -1101,6 +1101,16 @@ do
         "restoring the viewport restores the saved collection dimensions")
     SimpleTweaksDB.emoteCollectionWidth = nil
     SimpleTweaksDB.emoteCollectionHeight = nil
+    ST.CloseEmoteCollection()
+    local physicalCalls = 0
+    local prevPhysical = GetPhysicalScreenSize
+    GetPhysicalScreenSize = function()
+        physicalCalls = physicalCalls + 1
+        return 1920, 1080
+    end
+    collection:Fire("OnEvent", "UI_SCALE_CHANGED")
+    assert(physicalCalls == 0, "hidden emote collection performs no background grip work on scale events")
+    GetPhysicalScreenSize = prevPhysical
 end
 ST.CloseEmoteCollection()
 assert(not collection:IsShown(), "settings can close the collection")
