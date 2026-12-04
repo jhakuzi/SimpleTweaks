@@ -19,8 +19,15 @@ local function WheelMedia(name)
     return "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\Wheel\\" .. name .. ".tga"
 end
 
+local LIST_TOP = 36
+local LIST_ROW = 22
+local LIST_WIDTH = 210
+local LIST_HEIGHT = LIST_TOP + SLOT_COUNT * LIST_ROW + 10
+
 local trigger
 local wheel
+local list
+local listRows
 local slices
 local arrows
 local hub
@@ -64,7 +71,38 @@ function ST.GetEmoteWheelPage()
     return page
 end
 
+local function ListRowAtCursor()
+    if not list or not list:IsShown() or type(GetCursorPosition) ~= "function" then
+        return nil
+    end
+    local centerX, centerY = list:GetCenter()
+    if not centerX then
+        return nil
+    end
+    local scale = list:GetEffectiveScale()
+    if not scale or scale == 0 then
+        scale = 1
+    end
+    local cursorX, cursorY = GetCursorPosition()
+    local x = cursorX / scale
+    local y = cursorY / scale
+    local width, height = list:GetWidth(), list:GetHeight()
+    local left = centerX - width / 2
+    local top = centerY + height / 2
+    if x < left or x > left + width then
+        return nil
+    end
+    local fromTop = top - y
+    if fromTop < LIST_TOP or fromTop >= LIST_TOP + SLOT_COUNT * LIST_ROW then
+        return nil
+    end
+    return math.floor((fromTop - LIST_TOP) / LIST_ROW) + 1
+end
+
 function ST.EmoteSlotAtCursor()
+    if ST.GetEmoteWheelStyle() == "list" then
+        return ListRowAtCursor()
+    end
     if not wheel or not wheel:IsShown() or type(GetCursorPosition) ~= "function" then
         return nil
     end
@@ -493,8 +531,8 @@ local function EnsureWheel()
     return wheel
 end
 
-local function PlaceWheelAtCursor()
-    if not wheel or type(GetCursorPosition) ~= "function" then
+local function PlaceAtCursor(frame)
+    if not frame or type(GetCursorPosition) ~= "function" then
         return
     end
     local scale = UIParent:GetEffectiveScale()
@@ -503,8 +541,129 @@ local function PlaceWheelAtCursor()
     end
     local originX, originY = UIParent:GetCenter()
     local cursorX, cursorY = GetCursorPosition()
-    wheel:ClearAllPoints()
-    wheel:SetPoint("CENTER", UIParent, "CENTER", cursorX / scale - originX, cursorY / scale - originY)
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", cursorX / scale - originX, cursorY / scale - originY)
+end
+
+local function SetListTitle(text)
+    if list.SetTitle then
+        ST.UI.SetPanelTitle(list, text, true)
+        return
+    end
+    if not list.title then
+        list.title = list:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        list.title:SetPoint("TOP", 0, -12)
+        list.title:SetJustifyH("CENTER")
+        list.title:SetWidth(LIST_WIDTH - 36)
+    end
+    list.title:SetText(text)
+end
+
+local function RefreshList()
+    if not list or not listRows then
+        return
+    end
+    SetListTitle(ST.EmoteWheelName(page))
+    local tokens = ST.EmoteWheelTokens(page)
+    local hovered = ListRowAtCursor()
+    for index, row in ipairs(listRows) do
+        local emote = ST.EmoteByToken(tokens[index])
+        if emote then
+            SetIcon(row.icon, emote.icon)
+            row.label:SetText(L("emote." .. emote.token))
+        end
+        if row.highlight and row.highlight.SetShown then
+            row.highlight:SetShown(hovered == index)
+        end
+    end
+end
+
+local function CreateList()
+    local frame = ST.UI.CreatePanel("SimpleTweaksEmoteList", UIParent)
+    frame:SetSize(LIST_WIDTH, LIST_HEIGHT)
+    frame:SetFrameStrata("HIGH")
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    EnableWheelInput(frame)
+    frame:SetScript("OnUpdate", function()
+        if not listRows then
+            return
+        end
+        local hovered = ListRowAtCursor()
+        for index, row in ipairs(listRows) do
+            if row.highlight and row.highlight.SetShown then
+                row.highlight:SetShown(hovered == index)
+            end
+        end
+    end)
+    frame:SetScript("OnHide", function()
+        holding = false
+        for _, row in ipairs(listRows) do
+            HideOwnedTooltip(row)
+        end
+    end)
+    if ST.UI.RegisterEscapeClose then
+        ST.UI.RegisterEscapeClose(frame)
+    end
+
+    listRows = {}
+    for index = 1, SLOT_COUNT do
+        local row = CreateFrame("Button", nil, frame)
+        row:SetHeight(LIST_ROW)
+        row.slot = index
+        row:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -LIST_TOP - (index - 1) * LIST_ROW)
+        row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -LIST_TOP - (index - 1) * LIST_ROW)
+        local highlight = row:CreateTexture(nil, "BACKGROUND")
+        highlight:SetAllPoints(row)
+        if highlight.SetColorTexture then
+            highlight:SetColorTexture(1, 0.82, 0.15, 0.28)
+        else
+            highlight:SetTexture("Interface\\Buttons\\WHITE8X8")
+            highlight:SetVertexColor(1, 0.82, 0.15, 0.28)
+        end
+        highlight:Hide()
+        row.highlight = highlight
+        local icon = row:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(16, 16)
+        icon:SetPoint("LEFT", row, "LEFT", 4, 0)
+        row.icon = icon
+        local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        label:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+        label:SetJustifyH("LEFT")
+        if label.SetWordWrap then
+            label:SetWordWrap(false)
+        end
+        row.label = label
+        row:RegisterForClicks("LeftButtonUp")
+        row:SetScript("OnClick", function(self)
+            UseSlot(self.slot)
+        end)
+        row:SetScript("OnEnter", function(self)
+            local emote = CurrentEmote(self.slot)
+            if not emote or not GameTooltip then
+                return
+            end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L("emote." .. emote.token))
+            if ShowCommand() then
+                GameTooltip:AddLine(EmoteCommand(emote), 1, 0.82, 0)
+            end
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", function(self)
+            HideOwnedTooltip(self)
+        end)
+        EnableWheelInput(row)
+        listRows[index] = row
+    end
+    frame:Hide()
+    return frame
+end
+
+local function EnsureList()
+    list = list or CreateList()
+    return list
 end
 
 function ST.EmoteWheelKey(state)
@@ -528,16 +687,29 @@ function ST.EmoteWheelKey(state)
         return
     end
     ClampPage()
-    local frame = EnsureWheel()
-    PlaceWheelAtCursor()
+    local listMode = ST.GetEmoteWheelStyle() == "list"
+    if listMode and wheel then
+        wheel:Hide()
+    elseif list then
+        list:Hide()
+    end
+    local frame = listMode and EnsureList() or EnsureWheel()
+    PlaceAtCursor(frame)
     holding = true
     frame:Show()
-    RefreshWheel()
+    if listMode then
+        RefreshList()
+    else
+        RefreshWheel()
+    end
 end
 
 function ST.CloseEmoteWheel()
     if wheel then
         wheel:Hide()
+    end
+    if list then
+        list:Hide()
     end
 end
 
@@ -546,6 +718,21 @@ function ST.OpenEmoteWheel()
         return
     end
     ClampPage()
+    local listMode = ST.GetEmoteWheelStyle() == "list"
+    if listMode then
+        if wheel then
+            wheel:Hide()
+        end
+        local frame = EnsureList()
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", EnsureTrigger(), "CENTER", 0, 0)
+        RefreshList()
+        frame:Show()
+        return
+    end
+    if list then
+        list:Hide()
+    end
     local frame = EnsureWheel()
     RefreshWheel()
     frame:Show()
@@ -564,7 +751,9 @@ end
 
 function ST.CycleEmoteWheel(delta)
     page = ST.StepEmoteWheel(page, delta, WheelCount())
-    if wheel and wheel:IsShown() then
+    if list and list:IsShown() then
+        RefreshList()
+    elseif wheel and wheel:IsShown() then
         RefreshWheel()
     elseif trigger and GameTooltip:IsOwned(trigger) then
         ShowTriggerTooltip(trigger)
@@ -581,6 +770,9 @@ function ST.SetEmoteWheelCount(count)
     end
     if wheel and wheel:IsShown() then
         RefreshWheel()
+    end
+    if list and list:IsShown() then
+        RefreshList()
     end
 end
 
@@ -605,10 +797,23 @@ function ST.UpdateEmoteWheelButton()
 end
 
 function ST.SetEmoteWheelEnabled(enabled)
-    if not enabled and wheel then
-        wheel:Hide()
+    if not enabled then
+        ST.CloseEmoteWheel()
     end
     ST.UpdateEmoteWheelButton()
+end
+
+local rememberStyle = ST.SetEmoteWheelStyle
+function ST.SetEmoteWheelStyle(style)
+    style = rememberStyle(style)
+    if style == "list" then
+        if wheel then
+            wheel:Hide()
+        end
+    elseif list then
+        list:Hide()
+    end
+    return style
 end
 
 function ST.RefreshEmoteWheel()
@@ -622,11 +827,14 @@ function ST.RefreshEmoteWheel()
             end
         end
     end
+    if list and list:IsShown() then
+        RefreshList()
+    end
 end
 
 function ST.RefreshEmoteWheelLocale()
     ST.RefreshEmoteWheel()
-    if (not wheel or not wheel:IsShown()) and trigger and GameTooltip:IsOwned(trigger) then
+    if (not wheel or not wheel:IsShown()) and (not list or not list:IsShown()) and trigger and GameTooltip:IsOwned(trigger) then
         ShowTriggerTooltip(trigger)
     end
 end

@@ -695,9 +695,9 @@ local function SortPageRows(page)
     local rows = {}
     local bottom = 0
     for _, frame in ipairs(frames) do
-        if frame.owner == page and frame.points.TOPLEFT then
+        if frame.owner == page and frame.points.TOPLEFT and frame.height > 0 then
             local top = -frame.points.TOPLEFT[3]
-            assert(top > bottom and frame.height > 0)
+            assert(top > bottom)
             bottom = top + frame.height
             assert(bottom < page.height)
             rows[#rows + 1] = frame
@@ -1125,6 +1125,32 @@ for _, row in ipairs(SortPageRows(emotePage)) do
     end
 end
 assert(hint and hint.justifyH == "CENTER" and hint.points.TOPLEFT and hint.points.TOPRIGHT)
+PageControl(emotePage, "Liste"):Click()
+assert(SimpleTweaksDB.emoteWheelStyle == "list")
+PageRow(emotePage, "Liste anpassen")
+PageRow(emotePage, "Diese Liste")
+PageRow(emotePage, "Anzahl Listen")
+assert(PageControl(emotePage, "Liste zurücksetzen"))
+local listRow
+for _, frame in ipairs(frames) do
+    if frame.listSlot == 1 and frame.owner and frame.owner.owner == emotePage then
+        listRow = frame
+    end
+end
+assert(listRow and listRow.owner:IsShown() and not previewSlots[1].owner:IsShown())
+listRow:Click()
+assert(listRow.menuOpen and ST.EmoteWheelTokens(1)[1] == "WAVE")
+local bowChoice
+for _, choice in ipairs(listRow.menu) do
+    if choice.value == "BOW" then bowChoice = choice end
+end
+assert(bowChoice and bowChoice.label == "Verbeugen")
+bowChoice.select("BOW")
+assert(ST.EmoteWheelTokens(1)[1] == "BOW")
+PageControl(emotePage, "Liste zurücksetzen"):Click()
+assert(ST.EmoteWheelTokens(1)[1] == "WAVE")
+PageControl(emotePage, "Rad"):Click()
+assert(SimpleTweaksDB.emoteWheelStyle == "wheel" and previewSlots[1].owner:IsShown())
 nameBox:SetText("Freunde")
 assert(ST.EmoteWheelName(1) == "Freunde" and PageControl(emotePage, "Freunde"))
 nameBox:SetText("")
@@ -1163,7 +1189,7 @@ PageRow(emotePage, "Edit wheel")
 assert(PageControl(emotePage, "Show only the name"))
 assert(PageControl(emotePage, "Show click button"))
 assert(emoteKey:GetText() == "Shortcut: G")
-for _, label in ipairs({ "1 wheel", "2 wheels", "3 wheels", "Reset position" }) do
+for _, label in ipairs({ "1 wheel", "2 wheels", "3 wheels", "Reset position", "Wheel", "List" }) do
     PageControl(emotePage, label)
 end
 assert(PageControl(emotePage, "2 wheels").selected)

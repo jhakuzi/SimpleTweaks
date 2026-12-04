@@ -374,4 +374,34 @@ SimpleTweaksDB.emoteWheelShowButton = true
 ST.UpdateEmoteWheelButton()
 assert(button:IsShown())
 
+ST.SetEmoteWheelStyle("list")
+assert(ST.GetEmoteWheelStyle() == "list")
+cursorX, cursorY = 900, 480
+ST.EmoteWheelKey("down")
+local list = assert(SimpleTweaksEmoteList)
+assert(list:IsShown() and not wheel:IsShown())
+assert(list:GetHeight() == 36 + 12 * 22 + 10)
+local function PointAtListRow(index)
+    local centerX, centerY = list:GetCenter()
+    local top = centerY + list:GetHeight() / 2
+    local scale = list:GetEffectiveScale()
+    cursorX = centerX * scale
+    cursorY = (top - 36 - (index - 0.5) * 22) * scale
+end
+PointAtListRow(1)
+assert(ST.EmoteSlotAtCursor() == 1)
+ST.EmoteWheelKey("up")
+assert(not list:IsShown() and emotes[#emotes] == "WAVE")
+cursorX, cursorY = 900, 480
+ST.EmoteWheelKey("down")
+cursorX, cursorY = 0, 0
+ST.EmoteWheelKey("up")
+assert(not list:IsShown() and emotes[#emotes] == "WAVE", "release outside the list cancels")
+ST.SetEmoteWheelStyle("wheel")
+cursorX, cursorY = 900, 480
+ST.EmoteWheelKey("down")
+assert(wheel:IsShown() and not list:IsShown())
+cursorX, cursorY = 0, 0
+ST.EmoteWheelKey("up")
+
 print("emote wheel count, paging, activation, drag, locale, escape, and hold passed")

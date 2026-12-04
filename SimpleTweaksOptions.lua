@@ -784,7 +784,38 @@ local function BuildEmoteWheelSettings(page)
         return count * buttonWidth + (count - 1) * GAP
     end
 
+    local function CurrentStyle()
+        if ST.GetEmoteWheelStyle then
+            return ST.GetEmoteWheelStyle()
+        end
+        return ST.NormalizeEmoteWheelStyle(SimpleTweaksDB and SimpleTweaksDB.emoteWheelStyle)
+    end
+    local function PageLabel(key)
+        for _, entry in ipairs(page.labels) do
+            if entry.key == key then
+                return entry.widget
+            end
+        end
+    end
+    local ApplyStyle
+
     PageSection(page, "section.emoteWheel")
+    local refreshStyle = PageChoices(page, "control.emoteWheelStyle", {
+        { "wheel", "control.emoteWheelStyleWheel" },
+        { "list", "control.emoteWheelStyleList" },
+    }, (FIELD - GAP) / 2, CurrentStyle, function(style)
+        if ST.SetEmoteWheelStyle then
+            ST.SetEmoteWheelStyle(style)
+        elseif SimpleTweaksDB then
+            SimpleTweaksDB.emoteWheelStyle = ST.NormalizeEmoteWheelStyle(style)
+        end
+        if ApplyStyle then
+            ApplyStyle()
+        end
+        if page.reflow then
+            page.reflow()
+        end
+    end)
     local refreshCount = PageChoices(page, "control.emoteWheels", {
         { 1, "control.emoteWheel1" },
         { 2, "control.emoteWheel2" },
@@ -925,7 +956,52 @@ local function BuildEmoteWheelSettings(page)
         end)
         previewSlots[index] = button
     end
-    previewLayout.arrange = function() return previewSize end
+    previewLayout.arrange = function()
+        local wheelMode = CurrentStyle() ~= "list"
+        previewRow:SetShown(wheelMode)
+        return wheelMode and previewSize or 0
+    end
+
+    local listRowHeight = 22
+    local listPreviewRow, listPreviewLayout = PageRow(page, listRowHeight * 12)
+    local listEditor = {}
+    for index = 1, 12 do
+        local button = CreateFrame("Button", nil, listPreviewRow)
+        button:SetHeight(listRowHeight)
+        button.listSlot = index
+        button:SetPoint("TOPLEFT", listPreviewRow, "TOPLEFT", 0, -(index - 1) * listRowHeight)
+        button:SetPoint("TOPRIGHT", listPreviewRow, "TOPRIGHT", 0, -(index - 1) * listRowHeight)
+        local highlight = button:CreateTexture(nil, "BACKGROUND")
+        highlight:SetAllPoints(button)
+        if highlight.SetColorTexture then
+            highlight:SetColorTexture(1, 0.82, 0.15, 0.28)
+        end
+        highlight:Hide()
+        button.highlight = highlight
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(16, 16)
+        icon:SetPoint("LEFT", button, "LEFT", 2, 0)
+        button.icon = icon
+        local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        label:SetPoint("RIGHT", button, "RIGHT", -4, 0)
+        label:SetJustifyH("LEFT")
+        button.label = label
+        if button.RegisterForClicks then
+            button:RegisterForClicks("LeftButtonUp")
+        end
+        button:SetScript("OnClick", function(self)
+            selectedSlot = self.listSlot
+            refreshPreview()
+            OpenEmoteList(self)
+        end)
+        listEditor[index] = button
+    end
+    listPreviewLayout.arrange = function()
+        local listMode = CurrentStyle() == "list"
+        listPreviewRow:SetShown(listMode)
+        return listMode and listRowHeight * 12 or 0
+    end
 
     local hintRow, hintLayout = PageRow(page, 22)
     local hint = PageText(page, hintRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "emoteWheel.editHint")
@@ -1008,8 +1084,29 @@ local function BuildEmoteWheelSettings(page)
         return FitPageButton(resetWheel, math.min(FIELD, width))
     end
 
+    local function StyleText(listMode, wheelKey, listKey)
+        local widget = PageLabel(wheelKey)
+        if widget then
+            widget:SetText(L(listMode and listKey or wheelKey))
+        end
+    end
+    ApplyStyle = function()
+        local listMode = CurrentStyle() == "list"
+        StyleText(listMode, "control.emoteWheels", "control.emoteLists")
+        StyleText(listMode, "section.emoteWheelEdit", "section.emoteListEdit")
+        StyleText(listMode, "control.emoteWheelEdit", "control.emoteListEdit")
+        StyleText(listMode, "control.emoteWheelResetLayout", "control.emoteListResetLayout")
+        if hint then
+            hint:SetText(L(listMode and "emoteWheel.listHint" or "emoteWheel.editHint"))
+        end
+        if refreshPreview then
+            refreshPreview()
+        end
+    end
+
     refreshPreview = function()
         local tokens = ST.EmoteWheelTokens(editWheel)
+        local listMode = CurrentStyle() == "list"
         previewTitle:SetText(ST.EmoteWheelName(editWheel))
         previewNumber:SetText(tostring(editWheel))
         for index, button in ipairs(previewSlots) do
@@ -1026,11 +1123,28 @@ local function BuildEmoteWheelSettings(page)
                 end
             end
         end
+        for index, button in ipairs(listEditor) do
+            local emote = ST.EmoteByToken(tokens[index])
+            if emote then
+                if button.icon and button.icon.SetTexture then
+                    button.icon:SetTexture(emote.icon)
+                end
+                if button.label then
+                    button.label:SetText(L("emote." .. emote.token))
+                end
+            end
+            button.chosen = listMode and index == selectedSlot or nil
+            if button.highlight and button.highlight.SetShown then
+                button.highlight:SetShown(listMode and index == selectedSlot)
+            end
+        end
     end
 
     page.enter = function()
+        refreshStyle()
         refreshCount()
         refreshEditWheel()
+        ApplyStyle()
         namesOnly:SetChecked(SimpleTweaksDB.emoteWheelNamesOnly == true)
         showButton:SetChecked(SimpleTweaksDB.emoteWheelShowButton ~= false)
         refreshPreview()
@@ -1054,6 +1168,7 @@ local function BuildEmoteWheelSettings(page)
             ShowName()
         end
         refreshPreview()
+        ApplyStyle()
     end
     bindingListener:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" or not bindingListener.keyboard then

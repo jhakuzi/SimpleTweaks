@@ -34,6 +34,7 @@ ST.DEFAULTS = {
     emoteWheelCount = 3,
     emoteWheelNamesOnly = false,
     emoteWheelShowButton = true,
+    emoteWheelStyle = "wheel",
     emoteWheelX = 340,
     emoteWheelY = 40,
     swingTimer = false,
@@ -101,6 +102,25 @@ function ST.GetRangeIndicatorPosition()
         return position
     end
     return ST.DEFAULTS.hunterRangeIndicatorPosition
+end
+
+function ST.NormalizeEmoteWheelStyle(value)
+    if value == "list" then
+        return "list"
+    end
+    return "wheel"
+end
+
+function ST.GetEmoteWheelStyle()
+    return ST.NormalizeEmoteWheelStyle(SimpleTweaksDB and SimpleTweaksDB.emoteWheelStyle)
+end
+
+function ST.SetEmoteWheelStyle(style)
+    style = ST.NormalizeEmoteWheelStyle(style)
+    if SimpleTweaksDB then
+        SimpleTweaksDB.emoteWheelStyle = style
+    end
+    return style
 end
 
 function ST.NormalizeEmoteWheelCount(value)
