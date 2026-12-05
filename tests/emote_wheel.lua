@@ -480,33 +480,33 @@ cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
 local list = assert(SimpleTweaksEmoteList)
 assert(list:IsShown() and not wheel:IsShown())
-assert(list.template == "DefaultPanelTemplate" and list.nativePanel,
-    "the in-game emote list uses the classic DefaultPanelTemplate WoW frame")
-assert(list.Bg and list.Bg.colorTexture
-    and list.Bg.colorTexture[1] == 0.06 and list.Bg.colorTexture[2] == 0.045
-    and list.Bg.colorTexture[3] == 0.03 and list.Bg.colorTexture[4] == 0.9,
-    "the in-game emote list restores the original panel background color and alpha")
-assert(list.TopTileStreaks and not list.TopTileStreaks:IsShown(),
-    "DefaultPanelTemplate top tile streaks stay hidden")
-assert(list.titleText == "Sozial" and list.TitleContainer.TitleText.text == "Sozial"
-    and list.TitleContainer.TitleText.textColor[1] == 1
-    and list.TitleContainer.TitleText.textColor[2] == 0.82
-    and list.TitleContainer.TitleText.textColor[3] == 0.15
-    and list.divider == nil,
-    "the in-game emote list uses the separate native title bar instead of an inline divider")
-assert(list:GetHeight() == 28 + 12 * 22 + 10)
+assert(list.template == "BackdropTemplate" and not list.nativePanel,
+    "the in-game emote list uses the earlier tooltip window")
+assert(list.backdrop and list.backdrop.edgeFile == "Interface\\Tooltips\\UI-Tooltip-Border"
+    and list.backdrop.edgeSize == 12
+    and list.backdropColor[1] == 0.06 and list.backdropColor[2] == 0.045
+    and list.backdropColor[3] == 0.03 and list.backdropColor[4] == 0.9
+    and list.backdropBorderColor[1] == 0.78 and list.backdropBorderColor[2] == 0.58
+    and list.backdropBorderColor[3] == 0.28,
+    "the in-game emote list keeps the original dark fill and bronze edge")
+assert(list.title and list.title.text == "Sozial" and list.title.font == "GameFontNormal"
+    and list.title.textColor[1] == 1 and list.title.textColor[2] == 0.82
+    and list.title.textColor[3] == 0.15 and list.title.points[1][1] == "TOP"
+    and list.title.points[1][3] == -12 and not list.TitleContainer,
+    "the in-game emote list keeps the gold title inside the old window")
+assert(list:GetHeight() == 36 + 12 * 22 + 10)
 local function PointAtListRow(index)
     local centerX, centerY = list:GetCenter()
     local top = centerY + list:GetHeight() / 2
     local scale = list:GetEffectiveScale()
     cursorX = centerX * scale
-    cursorY = (top - 28 - (index - 0.5) * 22) * scale
+    cursorY = (top - 36 - (index - 0.5) * 22) * scale
 end
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)
 ST.SetEmoteWheelSlot(1, 20, "BOW")
 ST.RefreshEmoteWheel()
-assert(list:GetHeight() == 28 + 13 * 22 + 10, "the list expands to show a twentieth-slot emote")
+assert(list:GetHeight() == 36 + 13 * 22 + 10, "the list expands to show a twentieth-slot emote")
 PointAtListRow(13)
 assert(ST.EmoteSlotAtCursor() == 20, "the final indexed list item remains selectable")
 ST.EmoteWheelKey("up")
@@ -586,9 +586,8 @@ ST.SetEmoteWheelStyle("list")
 cursorX, cursorY = 900, 480
 local beforeFavorites = #emotes
 ST.EmoteWheelKey("down")
--- Mock NineSlice corners: top reach (54 - 6 = 48) + bottom reach (50 - 6 = 44) + margin (4) = 96.
-assert(list:IsShown() and list:GetHeight() == 96,
-    "short two-emote lists keep enough height for DefaultPanelTemplate NineSlice corners")
+assert(list:IsShown() and list:GetHeight() == 36 + 2 * 22 + 10,
+    "a two-emote list sizes to the old window instead of a native panel floor")
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1)
 PointAtListRow(2)
@@ -602,8 +601,8 @@ assert(not list:IsShown() and #emotes == beforeFavorites, "release outside the f
 ST.ClearEmoteWheelSlot(4, 13)
 cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 96,
-    "a single-emote list stays tall enough for its NineSlice borders so corners never protrude")
+assert(list:IsShown() and list:GetHeight() == 36 + 22 + 10,
+    "a single-emote list sizes to the old window")
 PointAtListRow(1)
 assert(ST.EmoteSlotAtCursor() == 1, "the single emote row is selectable")
 PointAtListRow(2)
@@ -612,24 +611,11 @@ PointAtListRow(1)
 ST.EmoteWheelKey("up")
 assert(not list:IsShown() and emotes[#emotes] == "DANCE", "releasing on the single emote performs it")
 
--- Verify fallback floor when NineSlice corner metrics are unavailable on a native panel.
-local savedNineSlice = list.NineSlice
-list.NineSlice = nil
-list.minNineSliceHeight = nil
-cursorX, cursorY = 900, 480
-ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 120,
-    "without inspectable NineSlice corners a native single-emote list falls back to 120px")
-cursorX, cursorY = 0, 0
-ST.EmoteWheelKey("up")
-list.NineSlice = savedNineSlice
-list.minNineSliceHeight = nil
-
 ST.ResetEmoteWheelLayout(4)
 cursorX, cursorY = 900, 480
 ST.EmoteWheelKey("down")
-assert(list:IsShown() and list:GetHeight() == 96,
-    "an empty list also keeps enough height for its DefaultPanelTemplate frame")
+assert(list:IsShown() and list:GetHeight() == 46,
+    "an empty list keeps only the old window's border height")
 cursorX, cursorY = 0, 0
 ST.EmoteWheelKey("up")
 ST.SetEmoteWheelSlot(4, 1, "DANCE")
