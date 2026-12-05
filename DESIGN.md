@@ -17,9 +17,20 @@ Players open settings during a game session to find a tweak, check or change its
 | Slim bronze scrollbar | Use the shared dark bronze track and brighter bronze thumb as the default for addon-owned scroll panes. Hide the stock arrows and hide the bar when all content fits. |
 | Native feedback and no added motion | Checkmarks and page changes confirm actions. The timer preview uses the existing timer motion. |
 
-`SimpleTweaksUI.lua` uses `DefaultPanelTemplate` where available for windows including the in-game emote list (which clamps its minimum height to the frame's `NineSlice` corner reach so borders never protrude on short or single-emote lists) and provides a `BackdropTemplate` fallback (`UI-Tooltip-Border`, `edgeSize = 12`) when `DefaultPanelTemplate` is unavailable. Close buttons use `UIPanelCloseButtonDefaultAnchors`. Rows use `UICheckButtonTemplate`, and navigation and settings use `GameMenuButtonTemplate` with `GameFontNormalSmall`. The selected category keeps the button's native highlight. The settings window takes those visuals from the client.
+`SimpleTweaksUI.lua` uses `DefaultPanelTemplate` where available for windows including the in-game emote list (which clamps its minimum height to the frame's `NineSlice` corner reach so borders never protrude on short or single-emote lists) and provides a `BackdropTemplate` fallback (`UI-Tooltip-Border`, `edgeSize = 12`) when `DefaultPanelTemplate` is unavailable. Close buttons use `UIPanelCloseButtonDefaultAnchors`. Rows use `UICheckButtonTemplate`. The category sidebar uses `GameMenuButtonTemplate` with `GameFontNormalSmall`, and the selected category keeps that button's native highlight. Other addon-owned action and list buttons use the quiet button below. Checkboxes, dropdowns, close buttons, and resize grips keep their native controls.
 
 Addon-owned scroll panes use the shared slim bronze scrollbar by default instead of the stock scrollbar. The settings list, the emote choice list, and all three emote-collection panes use it and hide the stock arrows. Collection rows that can be dragged use the same dark brown and bronze, drawn as quiet rows rather than menu buttons.
+
+## Quiet button design
+
+The Emote Collection is the visual reference for the following two variants. These are the target style for addon-owned action and list buttons throughout SimpleTweaks. The existing red `GameMenuButtonTemplate` buttons in the settings window's far-left category sidebar (including **Alle Tweaks**) are the explicit exception and retain their existing look and selected state.
+
+| Variant | Appearance and use |
+| --- | --- |
+| Normal | A quiet, flat dark-brown button with no red fill or prominent border. Use the collection's background RGBA `0.10, 0.085, 0.065, 0.94` and subtle bronze hover `0.72, 0.56, 0.30, 0.14` as the reference. Keep labels readable using the existing client font objects. Suitable for actions and selectable rows; preserve the alignment appropriate to their context. No drag grip. |
+| Draggable | The same quiet button, with the existing pixel-aligned, muted-gold six-dot grip on the left. Use `Media/drag_grip.tga`, the collection's grip tint `0.78, 0.68, 0.48, 0.9`, and the existing scaling and pixel-snapping logic. Reserve space between the grip and label. Show the grip only when the item is actually draggable. Preserve existing drag preview, drop feedback and interaction behavior. |
+
+`UI.CreateQuietButton` and `UI.CreateDragGrip` in `SimpleTweaksUI.lua` are the shared implementation. The Emote Collection, settings actions, choice buttons, and Forever Vistas capture rows use them. The right-hand play chevron in catalog tiles is a separate action, not part of the generic button. The category sidebar remains the red menu-button exception. Capture rows and other selectable entries use the normal variant, left-aligned when they read as a list. Action buttons stay centered in their existing widths. The six-dot grip appears only on emote tiles, occupied list rows, and drag previews.
 
 ## Settings window
 
@@ -33,7 +44,7 @@ The search field uses `SearchBoxTemplate` and preserves its native clear button.
 
 ## Integrated settings pages
 
-The swing timer, five-second rule, FarmHUD, instant loot, screenshots, and emote wheel each have a settings page. A row’s settings button replaces the list in the right pane with that page. The sidebar stays visible, and the pane heading and native **Zurück** button stay fixed above the same scroll frame. The page starts at the top.
+The swing timer, five-second rule, FarmHUD, instant loot, screenshots, and emote wheel each have a settings page. A row’s settings button replaces the list in the right pane with that page. The sidebar stays visible, and the pane heading and quiet **Zurück** button stay fixed above the same scroll frame. The page starts at the top.
 
 **Zurück** returns to the selected category with the exact search text and the previous scroll offset, clamped to the current scroll range. Clicking a sidebar category from a page clears the search and opens the chosen category at the top. Closing the window returns it to its previous list state for the next open.
 
@@ -54,7 +65,7 @@ The emote collection is a separate movable and resizable window in the same brow
 | File | Responsibility |
 | --- | --- |
 | `SimpleTweaksLocalization.lua` | German and English strings, active locale, and preference changes. |
-| `SimpleTweaksUI.lua` | Native frame, resize grip, input, scroll, bronze scrollbar, dropdown, button, and checkbox constructors. Callers own most layout and events. |
+| `SimpleTweaksUI.lua` | Native frame, resize grip, input, scroll, bronze scrollbar, dropdown, quiet button, drag grip, and checkbox constructors. Callers own most layout and events. |
 | `SimpleTweaksRegistry.lua` | Ordered categories and tweak entries with a label, description, and optional configuration page. |
 | `SimpleTweaksOptions.lua` | List and settings-page routes, sequential page layout, page entry and exit, slash routing, and toggle dispatch. |
 | `SimpleTweaks.lua` and `SimpleTweaksEvents.lua` | Saved defaults and locale initialization when the addon's saved variables load. |
@@ -82,4 +93,5 @@ The selector writes `SimpleTweaksDB.uiLanguage`. German (`deDE`) is the default 
 
 ## Client checks
 
-In WoW Forever, drag the resize grip at several UI scales and check text fit, mouse wheel and scrollbar input, and preview clipping in both languages. Confirm all six native swatches appear above the main window and that opacity, OK, and Cancel agree with the preview. In the emote collection, confirm the bronze track and thumb, drag the thumb, confirm uniform six-dot drag grips across tiles and list rows at multiple UI scales, check that a dragged emote stays at the cursor while only valid rows pick up the bronze wash, and confirm the compact context menu removes only the clicked emote from the active list. Check screenshot key capture in and out of combat and confirm that the timers and loot receipt still move in Edit Mode. The Lua regression exercises resize and saved dimensions, route restoration, wrapped layout, modern and legacy picker callbacks, localized controls and binding states, the bronze scrollbar, collection drag grips, drag preview and drop marks, compact context menu actions, and preview and key-capture cleanup. It does not render FrameXML.
+In WoW Forever, drag the resize grip at several UI scales and check text fit, mouse wheel and scrollbar input, and preview clipping in both languages. Confirm the category sidebar still uses the red menu buttons and their selected highlight, and that Zurück, Einstellungen, choice buttons, screenshot actions, and Vista capture rows use the quiet brown button with no drag grip. Confirm all six native swatches appear above the main window and that opacity, OK, and Cancel agree with the preview. In the emote collection, confirm the bronze track and thumb, drag the thumb, confirm uniform six-dot drag grips across tiles and list rows at multiple UI scales, check that a dragged emote stays at the cursor while only valid rows pick up the bronze wash, and confirm the compact context menu removes only the clicked emote from the active list. Check screenshot key capture in and out of combat and confirm that the timers and loot receipt still move in Edit Mode. The Lua regression exercises resize and saved dimensions, route restoration, wrapped layout, modern and legacy picker callbacks, localized controls and binding states, the bronze scrollbar, collection drag grips, drag preview and drop marks, compact context menu actions, and preview and key-capture cleanup. It does not render FrameXML.
+

@@ -1591,11 +1591,19 @@ for _, frame in ipairs(frames) do
     if frame.owner and frame.owner.owner == list and frame.text == "Einstellungen" then
         assert(frame.width == 108 and frame.height == 22)
         assert(frame.point[1] == "TOPRIGHT" and frame.point[2] == -8 and frame.point[3] == -6)
+        assert(frame.quietStyle and not frame.template and not frame.dragGrip and frame.label.justifyH == "CENTER",
+            "settings actions use the quiet button without a drag grip")
         pageButtons[frame.owner] = frame
     end
 end
 local back = Control(pane, "Zurück")
-assert(back.template == "GameMenuButtonTemplate" and not back:IsShown())
+assert(back.quietStyle and not back.template and not back.dragGrip and not back:IsShown()
+    and back.label.justifyH == "CENTER" and back.label.font == "GameFontNormalSmall"
+    and back.quietBackground.color[1] == 0.10 and back.quietBackground.color[2] == 0.085
+    and back.quietBackground.color[3] == 0.065
+    and back.quietHighlight.color[1] == 0.72 and back.quietHighlight.color[2] == 0.56
+    and back.quietHighlight.color[3] == 0.30,
+    "Zurück uses the quiet brown action button")
 
 local pages = {}
 local function EnterPage(key, title)
@@ -1889,6 +1897,11 @@ assert(SimpleTweaksDB.farmHudShowMinimapButton and calls[#calls][1] == "farmHud"
 assert(messages[#messages]:find("FarmHUD minimap button enabled.", 1, true))
 farmButtonCheck:Click()
 assert(farm:IsShown() and PageControl(farm, "Large").selected)
+local largeChoice = PageControl(farm, "Large")
+assert(largeChoice.quietStyle and not largeChoice.dragGrip
+    and largeChoice.quietBackground.color[1] == 0.20 and largeChoice.quietBackground.color[2] == 0.15
+    and not PageControl(farm, "Medium").quietSelected,
+    "the selected choice uses the quiet selected fill and no drag grip")
 back:Click()
 local farmMasterCheck = ST.optionChecks.farmHud
 farmMasterCheck:Click()
@@ -2475,7 +2488,10 @@ do
     local historyRows, historyInput = {}, nil
     for _, frame in ipairs(frames) do
         if frame.owner == historyPanel then
-            if frame.template == "UIPanelButtonTemplate" then
+            if frame.quietStyle and not frame.dragGrip then
+                assert(frame.label.justifyH == "LEFT" and frame.label.font == "GameFontHighlightSmall"
+                    and frame.quietBackground.color[1] == 0.10,
+                    "Vista captures are quiet selectable rows without a drag grip")
                 historyRows[#historyRows + 1] = frame
             elseif frame.template == "InputBoxTemplate" then
                 historyInput = frame

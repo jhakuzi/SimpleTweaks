@@ -332,7 +332,143 @@ function UI.IsPanelResizing(panel)
     return panel._simpleTweaksResizing == true
 end
 
-function UI.CreateButton(parent, text, width, height)
+local QUIET_BG = { 0.10, 0.085, 0.065, 0.94 }
+local QUIET_BG_SELECTED = { 0.20, 0.15, 0.08, 0.98 }
+local QUIET_HOVER = { 0.72, 0.56, 0.30, 0.14 }
+local QUIET_TEXT_SELECTED = { 1, 0.82, 0.15 }
+local QUIET_TEXT_DISABLED = { 0.55, 0.48, 0.38, 0.7 }
+local DRAG_GRIP_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\drag_grip.tga"
+local dragGrips = {}
+local dragGripPx, dragGripW, dragGripH, dragGripLastPx
+
+local function ApplyQuietButton(button)
+    local background = button.quietSelected and QUIET_BG_SELECTED or QUIET_BG
+    local alpha = button.quietEnabled == false and 0.4 or 1
+    button.quietBackground:SetColorTexture(background[1], background[2], background[3], background[4] * alpha)
+    local label = button.label
+    if not label then return end
+    if button.quietEnabled == false then
+        label:SetTextColor(QUIET_TEXT_DISABLED[1], QUIET_TEXT_DISABLED[2], QUIET_TEXT_DISABLED[3], QUIET_TEXT_DISABLED[4])
+    elseif button.quietSelected then
+        label:SetTextColor(QUIET_TEXT_SELECTED[1], QUIET_TEXT_SELECTED[2], QUIET_TEXT_SELECTED[3])
+    elseif button.quietFont and label.SetFontObject then
+        label:SetFontObject(button.quietFont)
+    end
+end
+
+function UI.CreateQuietButton(parent, fontObject, align)
+    local button = CreateFrame("Button", nil, parent)
+    button:EnableMouse(true)
+    fontObject = fontObject or "GameFontHighlightSmall"
+    align = align == "CENTER" and "CENTER" or "LEFT"
+    local inset = align == "CENTER" and 6 or 5
+    local label = button:CreateFontString(nil, "OVERLAY", fontObject)
+    label:SetPoint("LEFT", button, "LEFT", inset, 0)
+    label:SetPoint("RIGHT", button, "RIGHT", -inset, 0)
+    label:SetJustifyH(align)
+    if label.SetWordWrap then label:SetWordWrap(false) end
+    button.label = label
+    button.quietFont = fontObject
+    button:SetFontString(label)
+    local background = button:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints(button)
+    background:SetColorTexture(QUIET_BG[1], QUIET_BG[2], QUIET_BG[3], QUIET_BG[4])
+    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints(button)
+    highlight:SetColorTexture(QUIET_HOVER[1], QUIET_HOVER[2], QUIET_HOVER[3], QUIET_HOVER[4])
+    button:SetHighlightTexture(highlight)
+    button.quietBackground = background
+    button.quietHighlight = highlight
+    button.quietStyle = true
+
+    local setEnabled = button.SetEnabled
+    local lockHighlight = button.LockHighlight
+    local unlockHighlight = button.UnlockHighlight
+    function button:SetEnabled(enabled)
+        if setEnabled then setEnabled(self, enabled) end
+        self.quietEnabled = enabled ~= false
+        ApplyQuietButton(self)
+    end
+    function button:LockHighlight()
+        if lockHighlight then lockHighlight(self) end
+        self.quietSelected = true
+        ApplyQuietButton(self)
+    end
+    function button:UnlockHighlight()
+        if unlockHighlight then unlockHighlight(self) end
+        self.quietSelected = false
+        ApplyQuietButton(self)
+    end
+    return button
+end
+
+local function DragGripMetrics(frame)
+    local px = 1
+    if type(GetPhysicalScreenSize) == "function" then
+        local ok, _, screenHeight = pcall(GetPhysicalScreenSize)
+        if ok and type(screenHeight) == "number" and screenHeight > 0 then
+            local scale = frame and frame.GetEffectiveScale and frame:GetEffectiveScale()
+                or (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+                or 1
+            if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+            px = (768 / screenHeight) / scale
+        end
+    end
+    local dotPx = math.max(2, math.floor(2 / px + 0.5))
+    local width = (dotPx * 3) * px
+    local height = (dotPx * 5) * px
+    return px, width, height
+end
+
+local function LayoutDragGrip(grip, px, width, height)
+    if not px then
+        px, width, height = DragGripMetrics(grip.gripParent)
+    end
+    local parent = grip.gripParent
+    local offset = grip.gripOffset or 5
+    local snappedX = math.floor(offset / px + 0.5) * px
+    grip:SetSize(width, height)
+    grip:ClearAllPoints()
+    local parentHeight = parent and parent.GetHeight and parent:GetHeight() or 0
+    if parentHeight > 0 then
+        local snappedY = -math.floor(((parentHeight - height) / 2) / px + 0.5) * px
+        grip:SetPoint("TOPLEFT", parent, "TOPLEFT", snappedX, snappedY)
+    else
+        grip:SetPoint("LEFT", parent, "LEFT", snappedX, 0)
+    end
+end
+
+function UI.RefreshDragGrips(reference, force)
+    local px, width, height = DragGripMetrics(reference)
+    if not force and dragGripLastPx == px then return end
+    dragGripLastPx = px
+    dragGripPx, dragGripW, dragGripH = px, width, height
+    for _, grip in ipairs(dragGrips) do
+        LayoutDragGrip(grip, px, width, height)
+    end
+end
+
+function UI.CreateDragGrip(parent, offset)
+    local grip = parent:CreateTexture(nil, "ARTWORK")
+    if grip.SetSnapToPixelGrid then grip:SetSnapToPixelGrid(false) end
+    if grip.SetTexelSnappingBias then grip:SetTexelSnappingBias(0) end
+    grip:SetTexture(DRAG_GRIP_TEXTURE, "CLAMP", "CLAMP", "NEAREST")
+    if grip.SetTexCoord then grip:SetTexCoord(0, 6 / 8, 0, 10 / 16) end
+    grip:SetVertexColor(0.78, 0.68, 0.48, 0.9)
+    grip.gripParent = parent
+    grip.gripOffset = offset or 5
+    grip.gripStyle = "six-dots"
+    dragGrips[#dragGrips + 1] = grip
+    if not dragGripPx then
+        local px, width, height = DragGripMetrics(parent)
+        dragGripPx, dragGripW, dragGripH = px, width, height
+        dragGripLastPx = px
+    end
+    LayoutDragGrip(grip, dragGripPx, dragGripW, dragGripH)
+    return grip
+end
+
+function UI.CreateMenuButton(parent, text, width, height)
     local button = CreateFrame("Button", nil, parent, "GameMenuButtonTemplate")
     button:SetSize(width, height)
     if button.SetNormalFontObject then
@@ -341,6 +477,13 @@ function UI.CreateButton(parent, text, width, height)
     if button.Text and button.Text.SetFontObject then
         button.Text:SetFontObject("GameFontNormalSmall")
     end
+    button:SetText(text)
+    return button
+end
+
+function UI.CreateButton(parent, text, width, height)
+    local button = UI.CreateQuietButton(parent, "GameFontNormalSmall", "CENTER")
+    button:SetSize(width, height)
     button:SetText(text)
     return button
 end
@@ -576,7 +719,7 @@ function UI.CreateDropdown(parent, name, width, choices, getValue, setValue)
     end
 
     -- Forever loads Blizzard_Menu before addons. Keep selection usable if neither dropdown API is available.
-    local button = UI.CreateButton(parent, "", width, 24)
+    local button = UI.CreateMenuButton(parent, "", width, 24)
     local function FindChoice()
         for index, choice in ipairs(choices) do
             if IsSelected(choice.value) then return index end

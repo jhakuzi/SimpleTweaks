@@ -143,7 +143,6 @@ local menuOrigin
 local rootMenuRows = 3
 local menuAnchorX
 local menuAnchorY
-local dragGrips = {}
 local virtualGrid = {
     rows = {},
     rowCount = 0,
@@ -206,7 +205,6 @@ local collectionChrome = {
     resizeInterval = 0.05,
 }
 local PLAY_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\play_triangle.tga"
-local DRAG_GRIP_TEXTURE = "Interface\\AddOns\\" .. ST.addonName .. "\\Media\\drag_grip.tga"
 local PLAY_REST = { 0.78, 0.64, 0.40, 0.72 }
 local PLAY_HOVER = { 1, 0.86, 0.48, 1 }
 local SURFACE_COLORS = {
@@ -233,26 +231,7 @@ local function Trim(value)
 end
 
 local function CreateQuietButton(parent, fontObject)
-    local button = CreateFrame("Button", nil, parent)
-    button:EnableMouse(true)
-    local label = button:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlightSmall")
-    label:SetPoint("LEFT", button, "LEFT", 5, 0)
-    label:SetPoint("RIGHT", button, "RIGHT", -5, 0)
-    label:SetJustifyH("LEFT")
-    if label.SetWordWrap then label:SetWordWrap(false) end
-    button.label = label
-    button:SetFontString(label)
-    local background = button:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints(button)
-    background:SetColorTexture(0.10, 0.085, 0.065, 0.94)
-    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
-    highlight:SetAllPoints(button)
-    highlight:SetColorTexture(0.72, 0.56, 0.30, 0.14)
-    button:SetHighlightTexture(highlight)
-    button.quietBackground = background
-    button.quietHighlight = highlight
-    button.quietStyle = true
-    return button
+    return UI.CreateQuietButton(parent, fontObject, "LEFT")
 end
 
 local function CreateQuietIconButton(parent)
@@ -267,71 +246,13 @@ local function CreateQuietIconButton(parent)
     return button
 end
 
-local function DragGripMetrics(frame)
-    local px = 1
-    if type(GetPhysicalScreenSize) == "function" then
-        local ok, _, screenHeight = pcall(GetPhysicalScreenSize)
-        if ok and type(screenHeight) == "number" and screenHeight > 0 then
-            local scale = frame and frame.GetEffectiveScale and frame:GetEffectiveScale()
-                or (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
-                or 1
-            if type(scale) ~= "number" or scale <= 0 then scale = 1 end
-            px = (768 / screenHeight) / scale
-        end
-    end
-    local dotPx = math.max(2, math.floor(2 / px + 0.5))
-    local width = (dotPx * 3) * px
-    local height = (dotPx * 5) * px
-    return px, width, height
-end
-
-local function LayoutDragGrip(grip, px, width, height)
-    if not px then
-        px, width, height = DragGripMetrics(grip.gripParent or panel)
-    end
-    local parent = grip.gripParent
-    local offset = grip.gripOffset or 5
-    local snappedX = math.floor(offset / px + 0.5) * px
-    grip:SetSize(width, height)
-    grip:ClearAllPoints()
-    local parentHeight = parent and parent.GetHeight and parent:GetHeight() or 0
-    if parentHeight > 0 then
-        local snappedY = -math.floor(((parentHeight - height) / 2) / px + 0.5) * px
-        grip:SetPoint("TOPLEFT", parent, "TOPLEFT", snappedX, snappedY)
-    else
-        grip:SetPoint("LEFT", parent, "LEFT", snappedX, 0)
-    end
-end
-
 local function RefreshDragGrips(force)
-    local px, width, height = DragGripMetrics(panel)
-    if not force and dragUi.lastPx == px then return end
-    dragUi.lastPx = px
-    dragUi.cachedPx, dragUi.cachedW, dragUi.cachedH = px, width, height
-    for _, grip in ipairs(dragGrips) do
-        LayoutDragGrip(grip, px, width, height)
-    end
+    UI.RefreshDragGrips(panel, force)
 end
 dragUi.refreshGrips = RefreshDragGrips
 
 local function CreateDragGrip(parent, offset)
-    local grip = parent:CreateTexture(nil, "ARTWORK")
-    if grip.SetSnapToPixelGrid then grip:SetSnapToPixelGrid(false) end
-    if grip.SetTexelSnappingBias then grip:SetTexelSnappingBias(0) end
-    grip:SetTexture(DRAG_GRIP_TEXTURE, "CLAMP", "CLAMP", "NEAREST")
-    if grip.SetTexCoord then grip:SetTexCoord(0, 6 / 8, 0, 10 / 16) end
-    grip:SetVertexColor(0.78, 0.68, 0.48, 0.9)
-    grip.gripParent = parent
-    grip.gripOffset = offset or 5
-    grip.gripStyle = "six-dots"
-    dragGrips[#dragGrips + 1] = grip
-    if not dragUi.cachedPx then
-        local px, width, height = DragGripMetrics(panel or parent)
-        dragUi.cachedPx, dragUi.cachedW, dragUi.cachedH = px, width, height
-        dragUi.lastPx = px
-    end
-    LayoutDragGrip(grip, dragUi.cachedPx, dragUi.cachedW, dragUi.cachedH)
-    return grip
+    return UI.CreateDragGrip(parent, offset)
 end
 
 local function ClampScrollOffset(scroll)

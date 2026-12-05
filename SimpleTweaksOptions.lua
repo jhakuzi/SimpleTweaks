@@ -1157,7 +1157,7 @@ local function BuildOptionsContent(window)
     end
 
     local function AddCategory(category)
-        local button = UI.CreateButton(sidebar, "", SIDEBAR_WIDTH - 20, 26)
+        local button = UI.CreateMenuButton(sidebar, "", SIDEBAR_WIDTH - 20, 26)
         button:SetPoint("TOPLEFT", 10, -12 - #navigation * 31)
         button:SetScript("OnClick", function()
             if activePage then

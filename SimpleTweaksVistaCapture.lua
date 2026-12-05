@@ -329,7 +329,7 @@ function ST.CreateVistaHistoryPanel(parent, onSelect)
     historyEdit:SetScript("OnEscapePressed", historyEdit.ClearFocus)
     for index = 1, VISTA_HISTORY_LIMIT do
         local rowIndex = index
-        local row = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        local row = ST.UI.CreateQuietButton(panel, "GameFontHighlightSmall", "LEFT")
         row:SetHeight(24)
         row:SetPoint("TOPLEFT", 0, -22 - (index - 1) * 28)
         row:SetPoint("RIGHT", 0, 0)
