@@ -19,11 +19,11 @@ Players open settings during a game session to find a tweak, check or change its
 
 `SimpleTweaksUI.lua` uses `DefaultPanelTemplate` where available for windows including the in-game emote list (which clamps its minimum height to the frame's `NineSlice` corner reach so borders never protrude on short or single-emote lists) and provides a `BackdropTemplate` fallback (`UI-Tooltip-Border`, `edgeSize = 12`) when `DefaultPanelTemplate` is unavailable. Close buttons use `UIPanelCloseButtonDefaultAnchors`. Rows use `UICheckButtonTemplate`, and navigation and settings use `GameMenuButtonTemplate` with `GameFontNormalSmall`. The selected category keeps the button's native highlight. The settings window takes those visuals from the client.
 
-Addon-owned scroll panes use the shared slim bronze scrollbar by default instead of the stock scrollbar. The emote choice list and all three emote-collection panes use it and hide the stock arrows. Collection rows that can be dragged use the same dark brown and bronze, drawn as quiet rows rather than menu buttons.
+Addon-owned scroll panes use the shared slim bronze scrollbar by default instead of the stock scrollbar. The settings list, the emote choice list, and all three emote-collection panes use it and hide the stock arrows. Collection rows that can be dragged use the same dark brown and bronze, drawn as quiet rows rather than menu buttons.
 
 ## Settings window
 
-The window defaults to 780 × 540 UI units with a fixed 170-unit sidebar. It opens on **Alle Tweaks** on the first visit. The sidebar lists the four categories and keeps the language selector at the bottom. The right pane keeps its heading and search field fixed and uses `UIPanelScrollFrameTemplate` for the list.
+The window defaults to 780 × 540 UI units with a fixed 170-unit sidebar. It opens on **Alle Tweaks** on the first visit. The sidebar lists the four categories and keeps the language selector at the bottom. The right pane keeps its heading and search field fixed and scrolls its list on that bronze bar.
 
 Drag the Blizzard chat resize grip at the bottom right to change the window size. The normal minimum is 700 × 400 UI units. The maximum follows `UIParent` with a 16-unit allowance for the screen edge and is further limited by the free space to the right and below the fixed top-left corner during a drag. If the screen is smaller than the normal minimum, the window fits to the available size. The preferred dimensions are saved as `SimpleTweaksDB.optionsWidth` and `optionsHeight` when the drag ends and applied again on open. The client supplies resize bounds through `SetResizeBounds`, or `SetMinResize` and `SetMaxResize` on older clients.
 

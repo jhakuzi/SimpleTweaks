@@ -385,7 +385,7 @@ function UI.CreateScrollFrame(parent, name, width, height, step, useNativeBar)
     return frame, content
 end
 
--- Slim native bronze scrollbar used by the Emote picker and collection panes.
+-- Slim bronze scrollbar shared by the settings list and the emote collection.
 -- The scroll frame owns its content; this control only paints and drives it.
 function UI.CreateScrollBar(scroll, owner, name, step, trackOffset)
     if not scroll or not owner then return nil end
