@@ -1397,7 +1397,18 @@ local pane, list = search.owner, scroll.scrollChild
 local sidebar = pane.points.TOPLEFT[2]
 assert(sidebar.owner == window and pane.owner == window and sidebar.width == 170)
 assert(search.template == "SearchBoxTemplate" and search.Instructions.text == "Alle Tweaks durchsuchen")
-assert(scroll.template == "UIPanelScrollFrameTemplate" and scroll.owner == pane and scroll.mouseWheel)
+assert(not scroll.template and scroll.owner == pane and scroll.mouseWheel)
+local optionsBar = scroll._simpleTweaksScrollBar
+assert(optionsBar and optionsBar.track:GetWidth() == 5 and optionsBar.grip:GetWidth() == 12
+    and optionsBar.track.color[1] == 0.22 and optionsBar.track.color[2] == 0.16 and optionsBar.track.color[3] == 0.09
+    and optionsBar.thumb.color[1] == 0.82 and optionsBar.thumb.color[2] == 0.62 and optionsBar.thumb.color[3] == 0.28
+    and optionsBar.thumb:IsShown()
+    and optionsBar.track.points.TOPRIGHT[2] == scroll and optionsBar.track.points.TOPRIGHT[4] == 15,
+    "the settings list uses the shared bronze scrollbar")
+scroll:SetVerticalScroll(0)
+scroll:Fire("OnMouseWheel", -1)
+assert(scroll:GetVerticalScroll() == 51, "the settings scrollbar moves one row per wheel notch")
+scroll:SetVerticalScroll(0)
 assert(list.owner == scroll and list.width == scroll.width and list.height > scroll.height and scroll.scrollRange > 0)
 
 local function Control(parent, label)

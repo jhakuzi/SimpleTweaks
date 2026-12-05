@@ -14,6 +14,7 @@ local SIDEBAR_WIDTH = 170
 local WINDOW_INSET, COLUMN_GAP = 14, 12
 local BODY_TOP, BODY_BOTTOM = 44, 16
 local LIST_TOP, LIST_BOTTOM = 69, 10
+local SCROLL_LEFT, SCROLL_BAR_GAP, SCROLL_BAR_OFFSET = 10, 30, 15
 local ROW_HEIGHT, GROUP_HEADING_HEIGHT = 51, 26
 local ALL_CATEGORY = { id = "all", label = "category.all" }
 local LANGUAGES = {
@@ -84,6 +85,10 @@ local function SetOption(setting, enabled)
 end
 
 local PAGE_INSET, CONTROL_COLUMN, MIN_CONTROL_LABEL_WIDTH = 12, 222, 100
+local optionsScrollBar
+local function BindOptionsWheel(frame)
+    if optionsScrollBar and frame then optionsScrollBar.BindWheel(frame) end
+end
 
 local function WrapText(label, width)
     label:SetWidth(math.max(1, width))
@@ -161,6 +166,7 @@ end
 
 local function PageButton(page, row, key, width, onClick)
     local button = UI.CreateButton(row, "", width, 24)
+    BindOptionsWheel(button)
     if key then PageText(page, button, key) end
     button:SetScript("OnClick", onClick)
     return button
@@ -176,6 +182,7 @@ end
 local function PageCheckbox(page, key, onClick)
     local row, layout = PageRow(page, 28)
     local check = UI.CreateCheckbox(row, "")
+    BindOptionsWheel(check)
     PageText(page, check.Text, key)
     check:SetPoint("LEFT")
     check.Text:ClearAllPoints()
@@ -743,6 +750,7 @@ local function BuildHunterRangeSettings(page)
             refresh()
             SetNameplateIndicatorEnabled(IsEnabled("hunterRangeIndicator"))
         end)
+    BindOptionsWheel(dropdown)
     AlignPageControl(page, row, layout, "control.position", dropdown, width, function(availableWidth)
         setWidth(math.min(availableWidth, width))
         return 26
@@ -945,7 +953,8 @@ end
 
 local function ScrollViewSize(width, height)
     local paneWidth = width - WINDOW_INSET * 2 - SIDEBAR_WIDTH - COLUMN_GAP
-    return math.max(1, paneWidth - 40), math.max(1, height - BODY_TOP - BODY_BOTTOM - LIST_TOP - LIST_BOTTOM)
+    return math.max(1, paneWidth - SCROLL_LEFT - SCROLL_BAR_GAP),
+        math.max(1, height - BODY_TOP - BODY_BOTTOM - LIST_TOP - LIST_BOTTOM)
 end
 
 local function BuildOptionsContent(window)
@@ -974,8 +983,10 @@ local function BuildOptionsContent(window)
     search:SetMaxLetters(80)
 
     local viewWidth, viewHeight = ScrollViewSize(window:GetSize())
-    local scroll, list = UI.CreateScrollFrame(pane, "SimpleTweaksOptionsScroll", viewWidth, viewHeight, ROW_HEIGHT)
-    scroll:SetPoint("TOPLEFT", 10, -LIST_TOP)
+    local scroll, list = UI.CreateScrollFrame(pane, "SimpleTweaksOptionsScroll", viewWidth, viewHeight, ROW_HEIGHT, false)
+    scroll:SetPoint("TOPLEFT", SCROLL_LEFT, -LIST_TOP)
+    optionsScrollBar = UI.CreateScrollBar(scroll, pane, nil, ROW_HEIGHT, SCROLL_BAR_OFFSET)
+    BindOptionsWheel(list)
 
     local empty = list:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     empty:SetPoint("TOPLEFT", 8, -14)
@@ -1004,6 +1015,8 @@ local function BuildOptionsContent(window)
         check:SetChecked(IsEnabled(key))
         check:SetScript("OnClick", function(self) SetOption(key, self:GetChecked()) end)
         optionChecks[key] = check
+        BindOptionsWheel(row)
+        BindOptionsWheel(check)
 
         local description = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         description:SetPoint("TOPLEFT", check.Text, "BOTTOMLEFT", 0, -2)
@@ -1015,6 +1028,7 @@ local function BuildOptionsContent(window)
             settings = UI.CreateButton(row, "", 108, 22)
             settings:SetPoint("TOPRIGHT", -8, -6)
             settings:SetScript("OnClick", function() openPage(tweak) end)
+            BindOptionsWheel(settings)
         end
         local rows = groupsById[tweak.category].rows
         rows[#rows + 1] = { frame = row, tweak = tweak, check = check, description = description, settings = settings }
@@ -1030,6 +1044,7 @@ local function BuildOptionsContent(window)
         list:SetHeight(height)
         scroll:UpdateScrollChildRect()
         scroll:SetVerticalScroll(math.min(offset, height - viewHeight))
+        optionsScrollBar.Update()
     end
 
     local function RenderContent(offset)
