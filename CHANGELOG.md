@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2 - 2026-12-05
+
+- Die Tweaks-Liste im Einstellungsfenster scrollt mit der bronzenen Leiste.
+- Zurück, Einstellungen, Auswahl- und Aktionsbuttons sowie die Forever-Vistas-Aufnahmen sind ruhige dunkelbraune Buttons. Die Kategorien links bleiben die roten Menübuttons.
+- Die Emote-Liste im Spiel behält den klassischen WoW-Rahmen mit eigener Titelleiste, Icons und goldener Zeilenmarkierung.
+
 ## 1.5.1 - 2026-12-04
 
 - Die Emote-Liste im Spiel nutzt wieder den klassischen WoW-Fensterstil. Die Emote-Sammlung in den Einstellungen behält ihr neues Design.
