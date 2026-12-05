@@ -14,11 +14,12 @@ Players open settings during a game session to find a tweak, check or change its
 | Native buttons and checkboxes | Inherit the client's interaction states and keep a toggle visually distinct from opening a configuration page. |
 | Tight label and description pairs, with space between categories | Keep the explanation with its checkbox. A wider gap and a gold heading mark the next group. |
 | Two inset columns | Keep categories and language visible while the tweak list scrolls. A thin bronze border separates the two tasks. |
+| Slim bronze scrollbar | Use the shared dark bronze track and brighter bronze thumb as the default for addon-owned scroll panes. Hide the stock arrows and hide the bar when all content fits. |
 | Native feedback and no added motion | Checkmarks and page changes confirm actions. The timer preview uses the existing timer motion. |
 
 `SimpleTweaksUI.lua` uses `DefaultPanelTemplate` where available for windows including the in-game emote list (which clamps its minimum height to the frame's `NineSlice` corner reach so borders never protrude on short or single-emote lists) and provides a `BackdropTemplate` fallback (`UI-Tooltip-Border`, `edgeSize = 12`) when `DefaultPanelTemplate` is unavailable. Close buttons use `UIPanelCloseButtonDefaultAnchors`. Rows use `UICheckButtonTemplate`, and navigation and settings use `GameMenuButtonTemplate` with `GameFontNormalSmall`. The selected category keeps the button's native highlight. The settings window takes those visuals from the client.
 
-The emote collection does not use the stock scrollbar; its panes share one slim bronze bar. Collection rows that can be dragged use the same dark brown and bronze, drawn as quiet rows rather than menu buttons.
+Addon-owned scroll panes use the shared slim bronze scrollbar by default instead of the stock scrollbar. The emote choice list and all three emote-collection panes use it and hide the stock arrows. Collection rows that can be dragged use the same dark brown and bronze, drawn as quiet rows rather than menu buttons.
 
 ## Settings window
 
